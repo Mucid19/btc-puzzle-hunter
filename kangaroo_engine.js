@@ -87,12 +87,14 @@ class RealPollardKangaroo {
         if (spanBits <= 40) return null;
         // 🔧 Elle geçersiz kılma (yalnızca izleme/gösterge amaçlı): konsolda window.KANGAROO_DP_OVERRIDE = 24
         // ⚠️ Büyük aralıklarda bunu kullanırsan tuzaklar silinir, çarpışma tespiti güvenilmez olur.
-        const ov = (typeof window !== 'undefined') ? Number(window.KANGAROO_DP_OVERRIDE) : NaN;
-        if (Number.isFinite(ov) && ov >= 2) return Math.floor(ov);
+        const ov = (typeof globalThis !== 'undefined' && globalThis.KANGAROO_DP_OVERRIDE !== undefined)
+            ? Number(globalThis.KANGAROO_DP_OVERRIDE)
+            : ((typeof window !== 'undefined') ? Number(window.KANGAROO_DP_OVERRIDE) : NaN);
+        if (Number.isFinite(ov) && ov >= 2) return Math.min(58, Math.floor(ov));
         const stepBits = Math.ceil(spanBits / 2) + 1;               // ~ log2(2·sqrt(N))
         const lo = stepBits + 2 - Math.floor(Math.log2(Math.max(2, cap))); // beklenen DP sayısı depoya sığsın (~3x pay)
         const hi = stepBits - 8;                                    // DP'ye yürüme maliyeti toplamı ezmesin
-        return Math.max(2, Math.min(18, Math.min(lo, hi)));
+        return Math.max(2, Math.min(58, Math.min(lo, hi)));
     }
 
     static modInvP(a) {
@@ -115,6 +117,7 @@ class RealPollardKangaroo {
         if (x2 === 0n && y2 === 0n) return [x1, y1];
         if (x1 === x2) {
             if (y1 === y2) {
+                if (y1 === 0n) return [0n, 0n];
                 let num = (3n * x1 * x1) % SECP256K1_P;
                 let den = (2n * y1) % SECP256K1_P;
                 let lam = (num * RealPollardKangaroo.modInvP(den)) % SECP256K1_P;
@@ -397,11 +400,21 @@ class RealPollardKangaroo {
             }
         }
 
-        // 📐 SOTA K=1.15 Simetrik Sıçrama Ölçeği (RCKangaroo / Van Oorschot-Wiener Optimal μ ≈ 0.43·√N):
-        //    Aşırı büyük sıçramalar (1.5·√N) hedef bölgenin üzerinden atlamaya (overshoot) yol açtığı için
-        //    SOTA K=1.15 simetri katsayısıyla uyumlu √Span * 0.43 (4-Way GPR için √Span / 4) ölçeği kullanılır.
+        // 📐 Paralel Van Oorschot-Wiener Sıçrama Ölçeği:
+        //    M paralel kanguru için optimal ortalama sıçrama μ_opt ∝ (M / 2) · 0.43 · √N ölçeğindedir.
+        //    Küçük aralıklarda aşırı aşmayı (overshoot) önlemek için span/16 tavanı uygulanır.
+        const totalWorkers = BigInt(Math.max(1, (this.options && this.options.totalWorkers) || 1));
+        const totalTabs = BigInt(Math.max(1, (this.options && this.options.totalTabs) || 1));
+        const totalM = BigInt(this.herdSize || 64) * totalWorkers * totalTabs;
+        const maxSafeMean = (effSpan >> 4n) > 0n ? (effSpan >> 4n) : 1n;
         if (!isKroneckerLattice) {
-            const scaledMean = this.isGpr4Way ? (sqrtSpan / 4n) : ((sqrtSpan * 43n) / 100n);
+            const numCoeff = this.isGpr4Way ? 25n : 43n;
+            let scaledMean = (sqrtSpan * totalM * numCoeff) / 200n;
+            if (scaledMean > maxSafeMean) scaledMean = maxSafeMean;
+            meanJump = scaledMean > 0n ? scaledMean : 1n;
+        } else {
+            let scaledMean = (sqrtSpan * totalM) / 4n;
+            if (scaledMean > maxSafeMean) scaledMean = maxSafeMean;
             meanJump = scaledMean > 0n ? scaledMean : 1n;
         }
         const targetTotalSum = meanJump * BigInt(JUMP_COUNT);
@@ -433,42 +446,41 @@ class RealPollardKangaroo {
         this.maxJump = this.jumps.reduce((max, v) => v > max ? v : max, 1n);
         this._fastDistMode = (this.maxJump < (1n << 36n)) ? 1 : ((this.maxJump < (1n << 108n)) ? 2 : 0);
 
-        // 🎯 Poisson Süreci DP Optimizasyonu (D4-GPR Düşük Gecikmeli Tuzak Maskesi):
-        if (isKroneckerLattice) {
-            // 🌟 Kronecker 8D Kafes için analitik Poisson DP Maskesi
-            const spanBits = effSpan.toString(2).length;
+        this._calibrateDP(effSpan, sqrtSpan, isKroneckerLattice);
+    }
+
+    _calibrateDP(effSpan, sqrtSpan, isKroneckerLattice = null) {
+        const isKron = (isKroneckerLattice !== null)
+            ? isKroneckerLattice
+            : Boolean(this.isKroneckerLattice || (this.options && this.options.herdMode === 'KRONECKER_LATTICE'));
+        const spanBits = effSpan.toString(2).length;
+
+        // 🎯 Poisson Süreci DP Optimizasyonu (Monoton artan, WASM batch verimli tuzak maskesi):
+        if (isKron) {
             if (spanBits <= 26) {
-                this.dpMask = 0x3n;
                 this.dpBits = 2;
             } else if (spanBits <= 40) {
-                this.dpMask = 0xFn;
-                this.dpBits = 4;
+                this.dpBits = 6;
             } else if (spanBits <= 64) {
-                // #57 vb. için 3 bit (her 8 adımda tuzak) çoklu sekmede taşmaya yol açıyordu
-                this.dpMask = 0xFFn;
                 this.dpBits = 8;
             } else if (spanBits <= 96) {
-                this.dpMask = 0xFn;
-                this.dpBits = 4;
+                this.dpBits = 10;
             } else if (spanBits <= 130) {
-                this.dpMask = 0x1Fn;
-                this.dpBits = 5;
+                this.dpBits = 12;
             } else {
-                this.dpMask = 0x3Fn;
-                this.dpBits = 6;
+                this.dpBits = 14;
             }
+            this.dpMask = (1n << BigInt(this.dpBits)) - 1n;
         } else {
             const sqrtBits = sqrtSpan.toString(2).length;
             if (sqrtBits <= 11) {
                 this.dpBits = 2;
             } else if (sqrtBits <= 14) {
-                this.dpBits = 3;
+                this.dpBits = (spanBits >= 28) ? 6 : 4;
             } else if (sqrtBits <= 20) {
-                this.dpBits = Math.max(5, Math.min(8, Math.floor(sqrtBits * 0.30)));
+                this.dpBits = Math.max(6, Math.min(8, Math.floor(sqrtBits * 0.35)));
             } else {
-                // ⚠️ Alt sınır 8 bit: #57 gibi orta aralıklarda eski formül 4 bit (her 16 adımda 1 tuzak) veriyordu
-                // ve çoklu sekmede BroadcastChannel'ı boğup tarayıcıyı çökertiyordu.
-                this.dpBits = Math.max(8, Math.min(10, Math.floor(sqrtBits * 0.12)));
+                this.dpBits = Math.max(8, Math.min(12, Math.floor(sqrtBits * 0.20)));
             }
             this.dpMask = (1n << BigInt(this.dpBits)) - 1n;
         }
@@ -487,10 +499,13 @@ class RealPollardKangaroo {
         return (Number.isFinite(c) && c >= 1000) ? Math.floor(c) : 1000000;
     }
 
-    // trapCap kurucudan sonra atandığı için DP sıklığı yeniden hesaplanmalı (tüm sekmeler lider cap'iyle aynı dp'yi kullanmalı)
+    // trapCap kurucudan sonra atandığı için yalnızca DP sıklığı yeniden hesaplanır (64x G.mul tekrarı yok)
     setTrapCap(cap) {
         this.trapCap = cap;
-        if (this.isInitialized) this.calibrateJumpsAndDP(this.span);
+        if (this.isInitialized) {
+            const effSpan = (this.span > 0n) ? this.span : 1n;
+            this._calibrateDP(effSpan, this.bigIntSqrt(effSpan));
+        }
     }
 
     _pruneTraps(map) {
@@ -533,13 +548,11 @@ class RealPollardKangaroo {
 
             // 2. Dinamik Sıçrama ve Tuzak Kalibrasyonu
             this.span = (this.rangeMax > this.rangeMin) ? (this.rangeMax - this.rangeMin) : 1n;
+            this._lastCalibratedSpan = this.span;
             this.calibrateJumpsAndDP(this.span);
 
             // 3. Başlangıç Noktalarını Kur
             this.resetWalk(false);
-            if (this.options && this.options.herdMode === 'BSGS_BLOOM' && this.targetPoint) {
-                this._initBsgs();
-            }
             this.isInitialized = true;
             return true;
         } catch(e) {
@@ -562,20 +575,102 @@ class RealPollardKangaroo {
 
     _tameStartPpm() {
         const s = (this.baseStrategy || (this.options && this.options.baseStrategy) || 'START_0');
-        switch (s) {
+        return RealPollardKangaroo.strategyPpm(s);
+    }
+
+    static strategyPpm(strategy) {
+        switch (strategy) {
             case 'START_0':
             case 'SAF':
             case 'PURE':
-            case 'PURE_START': return 0n; // Saf Konum (%0)
-            case 'CENTER': return 500000n;
+            case 'PURE_START': return 0n;
+            case 'LOW_05':     return 50000n;
+            case 'LOW_BASE':   return 100000n;
+            case 'Q1_25':      return 250000n;
             case 'GOLDEN_LOW': return 382000n;
-            case 'GOLDEN_HIGH': return 618000n;
-            case 'HIGH_ROOF': return 900000n;
-            case 'LOW_BASE': return 100000n;
+            case 'CENTER':     return 500000n;
+            case 'GOLDEN_HIGH':return 618000n;
+            case 'Q3_75':      return 750000n;
+            case 'HIGH_85':    return 850000n;
+            case 'HIGH_ROOF':  return 900000n;
             case 'AUTO':
             default:
                 return 100000n;
         }
+    }
+
+    static _feistelRoundF(val, rk, mask) {
+        let z = (val ^ rk) & 0xFFFFFFFFFFFFFFFFn;
+        z = ((z ^ (z >> 30n)) * 0xBF58476D1CE4E5B9n) & 0xFFFFFFFFFFFFFFFFn;
+        z = ((z ^ (z >> 27n)) * 0x94D049BB133111EBn) & 0xFFFFFFFFFFFFFFFFn;
+        return ((z ^ (z >> 31n)) & 0xFFFFFFFFFFFFFFFFn) & mask;
+    }
+
+    static _feistelPermute(idx, B, seed64) {
+        if (B <= 1n) return 0n;
+        const bits = (B - 1n).toString(2).length;
+        const halfBits = Math.max(1, Math.ceil(bits / 2));
+        const halfMask = (1n << BigInt(halfBits)) - 1n;
+        const hShift = BigInt(halfBits);
+        const rks = [
+            (seed64 ^ 0x6A09E667F3BCC908n) & 0xFFFFFFFFFFFFFFFFn,
+            (seed64 ^ 0xBB67AE8584CAA73Bn) & 0xFFFFFFFFFFFFFFFFn,
+            (seed64 ^ 0x3C6EF372FE94F82Bn) & 0xFFFFFFFFFFFFFFFFn,
+            (seed64 ^ 0xA54FF53A5F1D36F1n) & 0xFFFFFFFFFFFFFFFFn
+        ];
+        let x = ((idx % B) + B) % B;
+        do {
+            let L = (x >> hShift) & halfMask, R = x & halfMask;
+            for (let r = 0; r < 4; r++) {
+                const f = RealPollardKangaroo._feistelRoundF(R, rks[r], halfMask);
+                const nL = R; R = L ^ f; L = nL;
+            }
+            x = (L << hShift) | R;
+        } while (x >= B);
+        return x;
+    }
+
+    static _hexFreqMask256(seed64) {
+        const nibTop = [12n,12n,12n,7n,7n,13n,13n,3n,11n,10n,4n,5n,0n,2n,8n,15n];
+        const hotPairs = [0x11n,0xbbn,0x22n,0x33n,0x44n,0xeen,0xccn,0x88n,0x55n,0x77n,0x00n,0x66n,0x99n,0xaan,0xffn,0xddn];
+        let out = 0n;
+        let h = (seed64 ^ 0xC11BB4488CC33221n) & 0xFFFFFFFFFFFFFFFFn;
+        for (let w = 0; w < 4; w++) {
+            h = ((h ^ (h >> 30n)) * 0xBF58476D1CE4E5B9n + BigInt(w + 1) * 0x9E3779B97F4A7C15n) & 0xFFFFFFFFFFFFFFFFn;
+            let word = (nibTop[Number(h & 15n)] << 60n) | (nibTop[Number((h >> 4n) & 15n)] << 56n);
+            const hp = hotPairs[Number((h >> 8n) & 15n)];
+            const hpPos = Number((h >> 12n) % 7n) * 8;
+            for (let b = 0; b < 56; b += 4) {
+                h = (h * 0xD1342543DE82EF95n + 0x9E3779B97F4A7C15n) & 0xFFFFFFFFFFFFFFFFn;
+                word |= (nibTop[Number((h >> 58n) & 15n)] << BigInt(b));
+            }
+            word = (word & ~(0xFFn << BigInt(hpPos))) | (hp << BigInt(hpPos));
+            out = (out << 64n) | (word & 0xFFFFFFFFFFFFFFFFn);
+        }
+        return out;
+    }
+
+    static resolveStrategyBaseOffset(strategy, spanEff, seed64 = 0n) {
+        const span = (spanEff > 0n) ? spanEff : 1n;
+        if (strategy === 'HEX_FREQ_FULL') {
+            return RealPollardKangaroo._hexFreqMask256(seed64 ^ 0x4B414E4746524551n) % span;
+        }
+        if (strategy === 'FEISTEL_PRP' || strategy === 'SEQ_BLOCK_PERM') {
+            const numBlocks = span > 4096n ? 4096n : span;
+            if (numBlocks <= 1n) return 0n;
+            const permIdx = RealPollardKangaroo._feistelPermute(seed64, numBlocks, seed64 ^ (span & 0xFFFFFFFFFFFFFFFFn));
+            return (permIdx * span) / numBlocks;
+        }
+        return (span * RealPollardKangaroo.strategyPpm(strategy)) / 1000000n;
+    }
+
+    _resolveTameBaseOffset(spanEff, seedSalt = 0n) {
+        const s = (this.baseStrategy || (this.options && this.options.baseStrategy) || 'START_0');
+        let sessSeed = 0n;
+        if (this.options && this.options.sessionSeedHex) {
+            try { sessSeed = BigInt('0x' + String(this.options.sessionSeedHex).replace(/[^0-9a-f]/gi, '').slice(-16) || '0'); } catch (_) {}
+        }
+        return RealPollardKangaroo.resolveStrategyBaseOffset(s, spanEff, sessSeed ^ seedSalt);
     }
 
     resetWalk(keepTraps = false) {
@@ -650,17 +745,17 @@ class RealPollardKangaroo {
         }
 
         // 🎯 EVCİL (TAME) KANGURULAR:
-        // Tüm kanguru sürüleri ve algoritmaları seçilen başlangıç noktasına (baseStrategy / _tameStartPpm) bağlanır
+        // Tüm kanguru sürüleri ve algoritmaları seçilen başlangıç noktasına (baseStrategy / _resolveTameBaseOffset) bağlanır
         const spanEff = (this.span > 0n) ? this.span : 1n;
-        const basePpm = this._tameStartPpm();
-        const baseStart = (spanEff * basePpm) / 1000000n;
+        const baseStart = this._resolveTameBaseOffset(spanEff, combinedId);
         const halfTame = Math.max(1, Math.floor(tameCount / 2));
         const halfTameBig = BigInt(halfTame);
-        // İlk yarı kanguru ana yörüngeyi korur; ikinci yarı D4-GPR Weyl altın-oran simetrik sürüdür
+        // İlk yarı kanguru ana yörüngeyi korur; ikinci yarı D4-GPR Weyl altın-oran simetrik sürüdür.
+        // NOT: İkinci yarının effIdx'i ayrı bir sabitle kaydırılır; aksi halde ALIGNED/KRONECKER yerleşimlerinde iki yarı birebir aynı başlangıç noktalarını alır (sürünün yarısı kopya olur).
         for (let k = 0; k < tameCount; k++) {
             const effIdx = (k < halfTame)
                 ? (combinedId * halfTameBig + BigInt(k))
-                : (combinedId * halfTameBig + BigInt(k - halfTame));
+                : (combinedId * halfTameBig + BigInt(k - halfTame) + 0x51ED270B0A2C1F3Dn);
             let tDist;
             if (this.options && this.options.herdMode === 'KRONECKER_LATTICE') {
                 const KRON_CONSTS = RealPollardKangaroo.KRONECKER_IRRATIONAL_CONSTANTS;
@@ -691,6 +786,7 @@ class RealPollardKangaroo {
                     : (initialShift + effIdx * stepStride) % spanEff;
                 tDist = this.rangeMin + ((baseStart + kShift) % spanEff);
             }
+            if (tDist <= 0n) tDist = 1n;
             if (this.G) {
                 if (k > 0 && strideX !== 0n && tDist === this.kangDist[k - 1] + stepStride) {
                     const nextPt = RealPollardKangaroo.pointAddAffine(this.kangX[k - 1], this.kangY[k - 1], strideX, strideY);
@@ -737,11 +833,14 @@ class RealPollardKangaroo {
 
         const halfWild = Math.max(1, Math.floor(wildCount / 2));
         const halfWildBig = BigInt(halfWild);
+        const wildCountBig = BigInt(wildCount);
         for (let w = 0; w < wildCount; w++) {
             const idx = tameCount + w;
-            const effIdx = (w < halfWild)
-                ? (combinedId * halfWildBig + BigInt(w))
-                : (combinedId * halfWildBig + BigInt(w - halfWild));
+            const effIdx = d4Targets
+                ? ((w < halfWild)
+                    ? (combinedId * halfWildBig + BigInt(w))
+                    : (combinedId * halfWildBig + BigInt(w - halfWild)))
+                : (combinedId * wildCountBig + BigInt(w));
             let wShift;
             if (this.options && this.options.herdMode === 'KRONECKER_LATTICE') {
                 const KRON_CONSTS = RealPollardKangaroo.KRONECKER_IRRATIONAL_CONSTANTS;
@@ -811,6 +910,32 @@ class RealPollardKangaroo {
             }
         }
 
+        // 🔄 Sonsuz-çeşitlilikli Weyl/Kronecker Overshoot Reset durumu (64 sabit noktada sürü birleşmesini önler)
+        this._overshootCount = 0n;
+        const resetSpan = (this.span > 16n) ? this.span : 16n;
+        let rStride = (resetSpan / 1000003n) | 1n;
+        if (rStride <= 0n) rStride = 1n;
+        this._overshootStride = rStride;
+        this._tameResetOffset = (combinedId * 131071n + 1n) * rStride % resetSpan;
+        this._wildResetOffset = (combinedId * 196613n + 1n) * rStride % resetSpan;
+        if (this.G) {
+            const sPt = this.G.mul(rStride.toString(16));
+            this._overshootStrideX = BigInt('0x' + sPt.getX().toString(16));
+            this._overshootStrideY = BigInt('0x' + sPt.getY().toString(16));
+            const tInitOff = this._tameResetOffset > 0n ? this._tameResetOffset : 1n;
+            const wInitOff = this._wildResetOffset > 0n ? this._wildResetOffset : 1n;
+            const tOffPt = this.G.mul(tInitOff.toString(16));
+            const wOffPt = this.G.mul(wInitOff.toString(16));
+            this._tameResetOffX = BigInt('0x' + tOffPt.getX().toString(16));
+            this._tameResetOffY = BigInt('0x' + tOffPt.getY().toString(16));
+            this._wildResetOffX = BigInt('0x' + wOffPt.getX().toString(16));
+            this._wildResetOffY = BigInt('0x' + wOffPt.getY().toString(16));
+        } else {
+            this._overshootStrideX = 0n; this._overshootStrideY = 0n;
+            this._tameResetOffX = 0n; this._tameResetOffY = 0n;
+            this._wildResetOffX = 0n; this._wildResetOffY = 0n;
+        }
+
         this.tameDist = (tameCount > 0) ? this.kangDist[0] : 0n;
         this.wildDist = (wildCount > 0) ? this.kangDist[M - 1] : 0n;
 
@@ -824,6 +949,96 @@ class RealPollardKangaroo {
         this.newTrapsToBroadcast = [];
     }
 
+    static isOnCurve(x, y) {
+        if (x <= 0n || x >= SECP256K1_P || y <= 0n || y >= SECP256K1_P) return false;
+        const lhs = (y * y) % SECP256K1_P;
+        const rhs = (x * x % SECP256K1_P * x + 7n) % SECP256K1_P;
+        return lhs === rhs;
+    }
+
+    _resetOvershootKangaroo(i, isWild, writeWasm) {
+        this._overshootCount = (this._overshootCount || 0n) + 1n;
+        const spanMod = (this.span > 4n) ? (this.span >> 2n) : 1n;
+        if (isWild) {
+            if (this._overshootStrideX) {
+                this._wildResetOffset = (this._wildResetOffset + this._overshootStride) % SECP256K1_N;
+                const adv = RealPollardKangaroo.pointAddAffine(
+                    this._wildResetOffX, this._wildResetOffY,
+                    this._overshootStrideX, this._overshootStrideY
+                );
+                this._wildResetOffX = adv[0];
+                this._wildResetOffY = adv[1];
+                if (this._wildResetOffset > spanMod && this.G) {
+                    this._wildResetOffset = (this._wildResetOffset % spanMod) + 1n;
+                    const rePt = this.G.mul(this._wildResetOffset.toString(16));
+                    this._wildResetOffX = BigInt('0x' + rePt.getX().toString(16));
+                    this._wildResetOffY = BigInt('0x' + rePt.getY().toString(16));
+                }
+                this.kangDist[i] = this._wildResetOffset;
+                const bx = this.kangWildBaseX[i] || this.targetX;
+                const by = this.kangWildBaseY[i] || this.targetY;
+                if (bx) {
+                    const wPt = RealPollardKangaroo.pointAddAffine(bx, by, this._wildResetOffX, this._wildResetOffY);
+                    this.kangX[i] = wPt[0];
+                    this.kangY[i] = wPt[1];
+                    if (writeWasm && this._wasmMem64) {
+                        this._writeWasmFe(0x0800 + (i << 5), wPt[0]);
+                        this._writeWasmFe(0x1000 + (i << 5), wPt[1]);
+                    }
+                }
+                return;
+            }
+            const resetIdx = Number((this._overshootCount * 7n + BigInt(i)) & 63n);
+            this.kangDist[i] = this.jumps[resetIdx];
+            const bx = this.kangWildBaseX[i] || this.targetX;
+            const by = this.kangWildBaseY[i] || this.targetY;
+            if (bx) {
+                const wPt = RealPollardKangaroo.pointAddAffine(bx, by, this.jumpX[resetIdx], this.jumpY[resetIdx]);
+                this.kangX[i] = wPt[0];
+                this.kangY[i] = wPt[1];
+                if (writeWasm && this._wasmMem64) {
+                    this._writeWasmFe(0x0800 + (i << 5), wPt[0]);
+                    this._writeWasmFe(0x1000 + (i << 5), wPt[1]);
+                }
+            }
+        } else if (this.tameBaseX) {
+            if (this._overshootStrideX) {
+                this._tameResetOffset = (this._tameResetOffset + this._overshootStride) % SECP256K1_N;
+                const adv = RealPollardKangaroo.pointAddAffine(
+                    this._tameResetOffX, this._tameResetOffY,
+                    this._overshootStrideX, this._overshootStrideY
+                );
+                this._tameResetOffX = adv[0];
+                this._tameResetOffY = adv[1];
+                const maxTameOff = (this.span > 2n) ? (this.span >> 1n) : 1n;
+                if (this._tameResetOffset > maxTameOff && this.G) {
+                    this._tameResetOffset = (this._tameResetOffset % maxTameOff) + 1n;
+                    const rePt = this.G.mul(this._tameResetOffset.toString(16));
+                    this._tameResetOffX = BigInt('0x' + rePt.getX().toString(16));
+                    this._tameResetOffY = BigInt('0x' + rePt.getY().toString(16));
+                }
+                this.kangDist[i] = this.tameBaseScalar + this._tameResetOffset;
+                const tPt = RealPollardKangaroo.pointAddAffine(this.tameBaseX, this.tameBaseY, this._tameResetOffX, this._tameResetOffY);
+                this.kangX[i] = tPt[0];
+                this.kangY[i] = tPt[1];
+                if (writeWasm && this._wasmMem64) {
+                    this._writeWasmFe(0x0800 + (i << 5), tPt[0]);
+                    this._writeWasmFe(0x1000 + (i << 5), tPt[1]);
+                }
+                return;
+            }
+            const resetIdx = Number((this._overshootCount * 7n + BigInt(i)) & 63n);
+            this.kangDist[i] = this.tameBaseScalar + this.jumps[resetIdx];
+            const tPt = RealPollardKangaroo.pointAddAffine(this.tameBaseX, this.tameBaseY, this.jumpX[resetIdx], this.jumpY[resetIdx]);
+            this.kangX[i] = tPt[0];
+            this.kangY[i] = tPt[1];
+            if (writeWasm && this._wasmMem64) {
+                this._writeWasmFe(0x0800 + (i << 5), tPt[0]);
+                this._writeWasmFe(0x1000 + (i << 5), tPt[1]);
+            }
+        }
+    }
+
     /**
      * 🎯 ANLIK ARALIK VE ÖLÇEK GÜNCELLEMESİ (Dinamik Slider / Crop Uyumlu)
      */
@@ -832,6 +1047,15 @@ class RealPollardKangaroo {
         const e = typeof newMax === 'bigint' ? newMax : BigInt('0x' + newMax.toString().replace(/^0x/i, ''));
         if (!forceRecalibrate && s === this.rangeMin && e === this.rangeMax) return;
 
+        if (this.rangeMin !== undefined && this.rangeMax !== undefined && this.span > 0n) {
+            if (!this._d4BoundsHistory) this._d4BoundsHistory = [];
+            const prevSum = this.rangeMin + this.rangeMax;
+            const prevHalf = this.span / 2n;
+            if (!this._d4BoundsHistory.some(b => b.sumBounds === prevSum && b.halfSpan === prevHalf)) {
+                this._d4BoundsHistory.push({ sumBounds: prevSum, halfSpan: prevHalf });
+                if (this._d4BoundsHistory.length > 8) this._d4BoundsHistory.shift();
+            }
+        }
         this.rangeMin = s;
         this.rangeMax = e;
         this.span = (e > s) ? (e - s) : 1n;
@@ -839,10 +1063,6 @@ class RealPollardKangaroo {
             this.baseStrategy = this.options.baseStrategy;
         }
 
-        if (this._bsgsActive && this.targetPoint) {
-            this._initBsgs();
-            return;
-        }
         // Adımları ve tuzak maskesini yalnızca aralık genişliği (span) anlamlı değiştiyse veya zorunluysa yeniden hesapla
         const prevSpan = this._lastCalibratedSpan || 0n;
         const spanDiff = (this.span >= prevSpan) ? (this.span - prevSpan) : (prevSpan - this.span);
@@ -850,11 +1070,12 @@ class RealPollardKangaroo {
         if (forceRecalibrate || spanChangedSignificantly || !this.jumps || this.jumps.length === 0) {
             this._lastCalibratedSpan = this.span;
             this.calibrateJumpsAndDP(this.span);
-            const shouldKeep = (keepTraps !== null)
-                ? keepTraps
-                : Boolean(this.options && this.options.herdMode === 'GLOBAL_ANCHOR');
-            this.resetWalk(shouldKeep);
         }
+        // Sabit genişlikli pencere kaydırmalarında dahi kangurular yeni [rangeMin, rangeMax] aralığına taşınmalı
+        const shouldKeep = (keepTraps !== null)
+            ? keepTraps
+            : Boolean(this.options && this.options.herdMode === 'GLOBAL_ANCHOR');
+        this.resetWalk(shouldKeep);
     }
 
     addRemoteTrap(pointKeyOrHex, herd, dist, branch = 0) {
@@ -866,6 +1087,8 @@ class RealPollardKangaroo {
             let key = String(pointKeyOrHex).trim().toLowerCase().replace(/^0x/i, '');
             if (key.length === 66 && (key.startsWith('02') || key.startsWith('03'))) {
                 key = key.substring(2);
+            } else if (key.length === 130 && key.startsWith('04')) {
+                key = key.substring(2, 66);
             }
             try {
                 keyBig = BigInt('0x' + (key || '0'));
@@ -873,22 +1096,28 @@ class RealPollardKangaroo {
                 return;
             }
         }
-        const distBig = typeof dist === 'bigint' ? dist : BigInt('0x' + dist.toString().replace(/^0x/i, ''));
+        let distBig;
+        try {
+            distBig = typeof dist === 'bigint' ? dist : BigInt('0x' + dist.toString().replace(/^0x/i, ''));
+        } catch (e) {
+            return;
+        }
         const dpKey = keyBig & 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFn; // 128-bit Kompakt DP Anahtarı (PSCKangaroo stili bellek tasarrufu)
         const brNum = Number(branch) || 0;
         const trapData = (brNum === 0) ? distBig : { dist: distBig, branch: brNum };
         if (herd === 'TAME') {
-            this._pruneTraps(this.tameTraps);
-            this.tameTraps.set(dpKey, trapData);
+            if (!this.tameTraps.has(dpKey)) {
+                this._pruneTraps(this.tameTraps);
+                this.tameTraps.set(dpKey, trapData);
+            }
             if (this.wildTraps.has(dpKey)) {
                 this.checkCollision(dpKey, trapData, this.wildTraps.get(dpKey));
             }
         } else if (herd === 'WILD') {
             if (this.wildTraps.has(dpKey)) {
                 const prevWild = this.wildTraps.get(dpKey);
-                const prevDist = (typeof prevWild === 'object' && prevWild !== null) ? prevWild.dist : prevWild;
-                if (prevWild && prevDist !== distBig) {
-                    this.checkCollision(dpKey, prevWild, trapData);
+                if (prevWild !== undefined && prevWild !== null) {
+                    if (this.checkCollision(dpKey, prevWild, trapData)) return;
                 }
             }
             this._pruneTraps(this.wildTraps);
@@ -930,29 +1159,40 @@ class RealPollardKangaroo {
                 ((L_inv * wDist - tDist) % SECP256K1_N + SECP256K1_N) % SECP256K1_N
             );
         }
-        const sumBounds = this.rangeMin + this.rangeMax;
-        const halfSpan = this.span / 2n;
+        const boundsList = [{ sumBounds: this.rangeMin + this.rangeMax, halfSpan: this.span / 2n }];
+        if (this._d4BoundsHistory && this._d4BoundsHistory.length > 0) {
+            for (let bi = this._d4BoundsHistory.length - 1; bi >= 0; bi--) {
+                const b = this._d4BoundsHistory[bi];
+                if (b.sumBounds !== boundsList[0].sumBounds || b.halfSpan !== boundsList[0].halfSpan) {
+                    boundsList.push(b);
+                }
+            }
+        }
         const candidates = [];
         for (const bc of baseCandidates) {
             candidates.push(bc);
-            candidates.push(((sumBounds - bc) % SECP256K1_N + SECP256K1_N) % SECP256K1_N);
-            candidates.push(((bc - halfSpan) % SECP256K1_N + SECP256K1_N) % SECP256K1_N);
-            candidates.push(((bc + halfSpan) % SECP256K1_N + SECP256K1_N) % SECP256K1_N);
-            candidates.push(((sumBounds - bc - halfSpan) % SECP256K1_N + SECP256K1_N) % SECP256K1_N);
-            candidates.push(((sumBounds - bc + halfSpan) % SECP256K1_N + SECP256K1_N) % SECP256K1_N);
+            for (const { sumBounds, halfSpan } of boundsList) {
+                candidates.push(((sumBounds - bc) % SECP256K1_N + SECP256K1_N) % SECP256K1_N);
+                candidates.push(((bc - halfSpan) % SECP256K1_N + SECP256K1_N) % SECP256K1_N);
+                candidates.push(((bc + halfSpan) % SECP256K1_N + SECP256K1_N) % SECP256K1_N);
+                candidates.push(((sumBounds - bc - halfSpan) % SECP256K1_N + SECP256K1_N) % SECP256K1_N);
+                candidates.push(((sumBounds - bc + halfSpan) % SECP256K1_N + SECP256K1_N) % SECP256K1_N);
+            }
         }
 
         // 📐 Galbraith-Pollard-Ruprai Wild ↔ Reflected-Wild (Q ↔ (a+b)G - Q) doğrudan çarpışma çözücü:
         // k + d1 ≡ a + b - k + d2  ==>  2k = a + b + d2 - d1
-        for (const dDiff of [wDist - tDist, tDist - wDist, tDist + wDist, -(tDist + wDist)]) {
-            const twoK1 = sumBounds + dDiff;
-            if (twoK1 > 0n) candidates.push(twoK1 >> 1n);
-            const twoK2 = sumBounds - halfSpan + dDiff;
-            if (twoK2 > 0n) candidates.push(twoK2 >> 1n);
-            const twoK3 = sumBounds + halfSpan + dDiff;
-            if (twoK3 > 0n) candidates.push(twoK3 >> 1n);
-            const twoK4 = sumBounds - (halfSpan * 2n) + dDiff;
-            if (twoK4 > 0n) candidates.push(twoK4 >> 1n);
+        for (const { sumBounds, halfSpan } of boundsList) {
+            for (const dDiff of [wDist - tDist, tDist - wDist, tDist + wDist, -(tDist + wDist)]) {
+                const twoK1 = sumBounds + dDiff;
+                if (twoK1 > 0n) candidates.push((twoK1 >> 1n) % SECP256K1_N);
+                const twoK2 = sumBounds - halfSpan + dDiff;
+                if (twoK2 > 0n) candidates.push((twoK2 >> 1n) % SECP256K1_N);
+                const twoK3 = sumBounds + halfSpan + dDiff;
+                if (twoK3 > 0n) candidates.push((twoK3 >> 1n) % SECP256K1_N);
+                const twoK4 = sumBounds - (halfSpan * 2n) + dDiff;
+                if (twoK4 > 0n) candidates.push((twoK4 >> 1n) % SECP256K1_N);
+            }
         }
 
         // Önce arama aralığı [baseMin, baseMax] içindeki adayları test et (O(1) filtre ile %90 gereksiz G.mul elenir)
@@ -967,7 +1207,8 @@ class RealPollardKangaroo {
             const testKeys = [diff];
 
             for (let tk of testKeys) {
-                if (tk <= 0n) continue;
+                tk = ((tk % SECP256K1_N) + SECP256K1_N) % SECP256K1_N;
+                if (tk === 0n) continue;
                 const negTk = (SECP256K1_N - tk) % SECP256K1_N;
                 for (const candidate of [tk, negTk]) {
                     if (candidate <= 0n || seenKeys.has(candidate)) continue;
@@ -981,8 +1222,8 @@ class RealPollardKangaroo {
             }
         }
 
-        const orderedKeys = inRangeKeys.concat(outRangeKeys);
-        for (let testKey of orderedKeys) {
+        // Yalnızca arama aralığı [rMin, rMax] içindeki adayları test et (sahte Wild↔Wild çarpışmalarında 50-200 gereksiz G.mul donmasını önler)
+        for (let testKey of inRangeKeys) {
             if (this.targetPoint && this.G) {
                 const checkPt = this.G.mul(testKey.toString(16));
                 const cx = BigInt('0x' + checkPt.getX().toString(16));
@@ -1001,144 +1242,6 @@ class RealPollardKangaroo {
         return false;
     }
 
-    // ============================================================
-    // 🎯 DETERMİNİSTİK BSGS + BLOOM (BABY-STEP GIANT-STEP O(√N))
-    // ============================================================
-    _initBsgs() {
-        this._bsgsActive = true;
-        const P = SECP256K1_P;
-        const sqrtS = this.bigIntSqrt(this.span > 0n ? this.span : 1n);
-        const mNum = sqrtS < 65536n ? Math.max(256, Number(sqrtS)) : 65536;
-        this._bsgsM = BigInt(mNum);
-        this._bsgsTwoM = this._bsgsM * 2n;
-        this._bsgsMap = new Map();
-        // Bloom-benzeri hızlı 24-bit ön filtre (16M bit = 2MB)
-        this._bsgsBloom = new Uint32Array(524288);
-
-        // Baby Steps: j = 0 .. M-1 -> j*G (Montgomery toplu ekleme ile ~10ms'de kurulur)
-        const Gx = SECP256K1_Gx, Gy = SECP256K1_Gy;
-        this._bsgsMap.set(0n, 0); // 0*G
-        let curX = Gx, curY = Gy;
-        const CHUNK = 512;
-        const gx2 = (2n * Gx) % P;
-        for (let base = 1; base < mNum; base += CHUNK) {
-            const count = Math.min(CHUNK, mNum - base);
-            // Tekil adımla hızlı ve kesin kurulum (65k nokta)
-            for (let i = 0; i < count; i++) {
-                const j = base + i;
-                const x64 = curX & 0xFFFFFFFFFFFFFFFFn;
-                if (!this._bsgsMap.has(x64)) this._bsgsMap.set(x64, j);
-                const bIdx = Number(x64 & 0xFFFFFFn);
-                this._bsgsBloom[bIdx >>> 5] |= (1 << (bIdx & 31));
-                if (curX === Gx && curY === Gy) {
-                    const dbl = RealPollardKangaroo.pointAddAffine(Gx, Gy, Gx, Gy);
-                    curX = dbl[0]; curY = dbl[1];
-                } else {
-                    const dx = (Gx - curX + P) % P;
-                    if (dx === 0n) { curX = 0n; curY = 0n; }
-                    else {
-                        const lam = ((Gy - curY + P) * RealPollardKangaroo.modInvP(dx)) % P;
-                        const nx = (lam * lam - curX - Gx + 2n * P) % P;
-                        const ny = (lam * (curX - nx + P) - curY + P) % P;
-                        curX = nx; curY = ny;
-                    }
-                }
-            }
-        }
-
-        // 64 paralel Giant-Step imleci (totalTabs paylaştırmalı)
-        const B = 64;
-        const tabIdx = BigInt((this.options && this.options.tabIndex) ? this.options.tabIndex : 0);
-        const totalTabs = BigInt((this.options && this.options.totalTabs > 0) ? this.options.totalTabs : 1);
-        this._bsgsGiantX = new Array(B);
-        this._bsgsGiantY = new Array(B);
-        this._bsgsGiantK = new Array(B);
-        const totalStride = BigInt(B) * totalTabs * this._bsgsTwoM;
-        const stridePt = this.G.mul(totalStride.toString(16));
-        this._bsgsNegStrideX = BigInt('0x' + stridePt.getX().toString(16));
-        this._bsgsNegStrideY = (P - BigInt('0x' + stridePt.getY().toString(16))) % P;
-
-        for (let i = 0; i < B; i++) {
-            const kBase = this.rangeMin + this._bsgsM + ((tabIdx * BigInt(B) + BigInt(i)) * this._bsgsTwoM);
-            this._bsgsGiantK[i] = kBase;
-            const kPt = this.G.mul((kBase % SECP256K1_N).toString(16));
-            const kx = BigInt('0x' + kPt.getX().toString(16));
-            const ky = (P - BigInt('0x' + kPt.getY().toString(16))) % P; // -kBase*G
-            const qPt = RealPollardKangaroo.pointAddAffine(this.targetX, this.targetY, kx, ky);
-            this._bsgsGiantX[i] = qPt[0];
-            this._bsgsGiantY[i] = qPt[1];
-        }
-        this._bsgsTotalStride = totalStride;
-        this._bsgsDx = new Array(B);
-        this._bsgsC = new Array(B);
-    }
-
-    _stepBsgs(steps = 2048) {
-        const B = 64;
-        const cycles = Math.max(1, Math.floor(steps / B));
-        const P = SECP256K1_P;
-        const gx = this._bsgsGiantX, gy = this._bsgsGiantY, gk = this._bsgsGiantK;
-        const sx = this._bsgsNegStrideX, sy = this._bsgsNegStrideY;
-        const dx = this._bsgsDx, c = this._bsgsC;
-        const bloom = this._bsgsBloom;
-        let stepsDone = 0;
-
-        for (let cyc = 0; cyc < cycles; cyc++) {
-            // 1. Önce mevcut 64 Giant-Step noktasını Bloom + Map ile kontrol et
-            for (let i = 0; i < B; i++) {
-                const x64 = gx[i] & 0xFFFFFFFFFFFFFFFFn;
-                const bIdx = Number(x64 & 0xFFFFFFn);
-                if ((bloom[bIdx >>> 5] & (1 << (bIdx & 31))) !== 0 || x64 === 0n) {
-                    const j = this._bsgsMap.get(x64);
-                    if (j !== undefined) {
-                        const jBig = BigInt(j);
-                        for (const cand of [gk[i] + jBig, gk[i] - jBig]) {
-                            if (cand > 0n && cand < SECP256K1_N) {
-                                const pt = this.G.mul(cand.toString(16));
-                                if (BigInt('0x' + pt.getX().toString(16)) === this.targetX) {
-                                    this.isSolved = true;
-                                    this.solvedKey = cand;
-                                    this.totalSteps += stepsDone;
-                                    return { status: 'WIN', solvedKey: cand, steps: this.totalSteps, stepsDelta: stepsDone };
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 2. Montgomery toplu ters alma ile 64 Giant Step ilerle
-            let fallback = false;
-            for (let i = 0; i < B; i++) {
-                const diff = (sx - gx[i] + P) % P;
-                if (diff === 0n) { fallback = true; break; }
-                dx[i] = diff;
-                c[i] = (i === 0) ? diff : (c[i - 1] * diff) % P;
-            }
-            if (fallback) {
-                for (let i = 0; i < B; i++) {
-                    const pt = RealPollardKangaroo.pointAddAffine(gx[i], gy[i], sx, sy);
-                    gx[i] = pt[0]; gy[i] = pt[1];
-                    gk[i] += this._bsgsTotalStride;
-                }
-            } else {
-                let invAll = RealPollardKangaroo.modInvP(c[B - 1]);
-                for (let i = B - 1; i >= 0; i--) {
-                    const invDx = (i === 0) ? invAll : (invAll * c[i - 1]) % P;
-                    if (i > 0) invAll = (invAll * dx[i]) % P;
-                    const lam = ((sy - gy[i] + P) * invDx) % P;
-                    const nx = (lam * lam - gx[i] - sx + 2n * P) % P;
-                    const ny = (lam * (gx[i] - nx + P) - gy[i] + P) % P;
-                    gx[i] = nx; gy[i] = ny;
-                    gk[i] += this._bsgsTotalStride;
-                }
-            }
-            stepsDone += B;
-        }
-        this.totalSteps += stepsDone;
-        return { status: 'RUNNING', solvedKey: null, steps: this.totalSteps, stepsDelta: stepsDone };
-    }
-
     /**
      * 🚀 SIMD MONTGOMERY BATCH POINT ADDITION STEP
      * 64 kanguruyu aynı anda tek bir modüler ters alma ile zıplatır.
@@ -1149,9 +1252,6 @@ class RealPollardKangaroo {
         }
         if (this.isSolved) {
             return { status: 'WIN', solvedKey: this.solvedKey, steps: this.totalSteps, stepsDelta: 0 };
-        }
-        if (this._bsgsActive) {
-            return this._stepBsgs(steps);
         }
 
         const M = this.herdSize;
@@ -1252,36 +1352,23 @@ class RealPollardKangaroo {
                 }
             };
 
+            const overshootInterval = (this.maxJump < (1n << 118n)) ? 256 : 32;
+            const overshootMask = overshootInterval - 1;
+
             if (hasBatchWasm) {
                 let c = 0;
                 let nextOvershootCheck = 0;
                 while (c < cycles) {
                     if (c >= nextOvershootCheck) {
-                        nextOvershootCheck = (c & ~31) + 32;
+                        nextOvershootCheck = (c & ~overshootMask) + overshootInterval;
                         for (let i = 0; i < M; i++) {
                             flushDistOne(i);
                             if (kangIsWild[i] !== 0) {
                                 if (kangDist[i] > maxAllowedWildDist) {
-                                    const resetIdx = (c + i) & 63;
-                                    kangDist[i] = jumps[resetIdx];
-                                    const bx = kangWildBaseX[i] || this.targetX;
-                                    const by = kangWildBaseY[i] || this.targetY;
-                                    if (bx) {
-                                        const wPt = RealPollardKangaroo.pointAddAffine(bx, by, jumpX[resetIdx], jumpY[resetIdx]);
-                                        kangX[i] = wPt[0];
-                                        kangY[i] = wPt[1];
-                                        this._writeWasmFe(0x0800 + (i << 5), wPt[0]);
-                                        this._writeWasmFe(0x1000 + (i << 5), wPt[1]);
-                                    }
+                                    this._resetOvershootKangaroo(i, true, true);
                                 }
                             } else if (kangDist[i] > maxAllowedTameDist && this.tameBaseX) {
-                                const resetIdx = (c + i) & 63;
-                                kangDist[i] = this.tameBaseScalar + jumps[resetIdx];
-                                const tPt = RealPollardKangaroo.pointAddAffine(this.tameBaseX, this.tameBaseY, jumpX[resetIdx], jumpY[resetIdx]);
-                                kangX[i] = tPt[0];
-                                kangY[i] = tPt[1];
-                                this._writeWasmFe(0x0800 + (i << 5), tPt[0]);
-                                this._writeWasmFe(0x1000 + (i << 5), tPt[1]);
+                                this._resetOvershootKangaroo(i, false, true);
                             }
                         }
                     }
@@ -1294,14 +1381,28 @@ class RealPollardKangaroo {
 
                     let hitMask = BigInt.asUintN(64, rawHitMask);
                     if (hitMask !== 0n) {
-                        while (hitMask !== 0n) {
-                            const lowBit = hitMask & (-hitMask);
-                            let i = 0;
-                            let tmpB = lowBit;
-                            while (tmpB > 1n) { tmpB >>= 1n; i++; }
-                            hitMask ^= lowBit;
+                        let maskLo = Number(hitMask & 0xFFFFFFFFn) >>> 0;
+                        let maskHi = Number((hitMask >> 32n) & 0xFFFFFFFFn) >>> 0;
+                        while (maskLo !== 0 || maskHi !== 0) {
+                            let i;
+                            if (maskLo !== 0) {
+                                const lb = (maskLo & -maskLo) >>> 0;
+                                i = 31 - Math.clz32(lb);
+                                maskLo = (maskLo ^ lb) >>> 0;
+                            } else {
+                                const lb = (maskHi & -maskHi) >>> 0;
+                                i = 32 + (31 - Math.clz32(lb));
+                                maskHi = (maskHi ^ lb) >>> 0;
+                            }
 
                             flushDistOne(i);
+                            const rawX = this._readWasmFe(0x0800 + (i << 5));
+                            const rawY = this._readWasmFe(0x1000 + (i << 5));
+                            if (!RealPollardKangaroo.isOnCurve(rawX, rawY)) {
+                                // WASM dx==0 nadir kenar durumunda eğri dışına çıkan kanguruyu kurtar
+                                this._resetOvershootKangaroo(i, kangIsWild[i] !== 0, true);
+                                continue;
+                            }
                             const canonX = this._readWasmFe(0x4100 + (i << 5));
                             const dpKey = canonX & 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFn;
                             const pBranch = wMem8[0x4040 + i];
@@ -1313,19 +1414,19 @@ class RealPollardKangaroo {
                             if (isW) {
                                 if (this.wildTraps.has(dpKey)) {
                                     const prevWild = this.wildTraps.get(dpKey);
-                                    const prevDist = (typeof prevWild === 'object' && prevWild !== null) ? prevWild.dist : prevWild;
-                                    if (prevWild && prevDist !== curDist && this.checkCollision(dpKey, prevWild, trapData)) {
+                                    if (prevWild !== undefined && prevWild !== null && this.checkCollision(dpKey, prevWild, trapData)) {
                                         flushDistAll();
                                         for (let k = 0; k < M; k++) {
                                             kangX[k] = this._readWasmFe(0x0800 + (k << 5));
                                             kangY[k] = this._readWasmFe(0x1000 + (k << 5));
                                         }
-                                        return { status: 'WIN', solvedKey: this.solvedKey, steps: this.totalSteps + M, stepsDelta: (c + 1) * M };
+                                        return { status: 'WIN', solvedKey: this.solvedKey, steps: this.totalSteps, stepsDelta: c * M };
                                     }
                                 } else {
                                     this._pruneTraps(this.wildTraps);
                                     this.wildTraps.set(dpKey, trapData);
                                     const pKey = canonX.toString(16).padStart(64, '0');
+                                    if (this.newTrapsToBroadcast.length >= 100000) this.newTrapsToBroadcast.splice(0, 10000);
                                     this.newTrapsToBroadcast.push({ pointKey: pKey, pointXHex: pKey, herd: 'WILD', dist: curDist.toString(16), branch: pBranch, cellId: pCell });
                                 }
                                 if (this.tameTraps.has(dpKey)) {
@@ -1335,7 +1436,7 @@ class RealPollardKangaroo {
                                             kangX[k] = this._readWasmFe(0x0800 + (k << 5));
                                             kangY[k] = this._readWasmFe(0x1000 + (k << 5));
                                         }
-                                        return { status: 'WIN', solvedKey: this.solvedKey, steps: this.totalSteps + M, stepsDelta: (c + 1) * M };
+                                        return { status: 'WIN', solvedKey: this.solvedKey, steps: this.totalSteps, stepsDelta: c * M };
                                     }
                                 }
                             } else {
@@ -1343,6 +1444,7 @@ class RealPollardKangaroo {
                                     this._pruneTraps(this.tameTraps);
                                     this.tameTraps.set(dpKey, trapData);
                                     const pKey = canonX.toString(16).padStart(64, '0');
+                                    if (this.newTrapsToBroadcast.length >= 100000) this.newTrapsToBroadcast.splice(0, 10000);
                                     this.newTrapsToBroadcast.push({ pointKey: pKey, pointXHex: pKey, herd: 'TAME', dist: curDist.toString(16), branch: pBranch, cellId: pCell });
                                 }
                                 if (this.wildTraps.has(dpKey)) {
@@ -1352,7 +1454,7 @@ class RealPollardKangaroo {
                                             kangX[k] = this._readWasmFe(0x0800 + (k << 5));
                                             kangY[k] = this._readWasmFe(0x1000 + (k << 5));
                                         }
-                                        return { status: 'WIN', solvedKey: this.solvedKey, steps: this.totalSteps + M, stepsDelta: (c + 1) * M };
+                                        return { status: 'WIN', solvedKey: this.solvedKey, steps: this.totalSteps, stepsDelta: c * M };
                                     }
                                 }
                             }
@@ -1364,32 +1466,16 @@ class RealPollardKangaroo {
                 }
             } else {
             for (let c = 0; c < cycles; c++) {
-                // Evcil & Vahşi kanguru aşma (overshoot) kontrolü (Her 32 döngüde bir çalışarak iç döngü yükünü %97 azaltır)
-                if ((c & 31) === 0) {
+                // Evcil & Vahşi kanguru aşma (overshoot) kontrolü
+                if ((c & overshootMask) === 0) {
                     for (let i = 0; i < M; i++) {
                         flushDistOne(i);
                         if (kangIsWild[i] !== 0) {
                             if (kangDist[i] > maxAllowedWildDist) {
-                                const resetIdx = (c + i) & 63;
-                                kangDist[i] = jumps[resetIdx];
-                                const bx = kangWildBaseX[i] || this.targetX;
-                                const by = kangWildBaseY[i] || this.targetY;
-                                if (bx) {
-                                    const wPt = RealPollardKangaroo.pointAddAffine(bx, by, jumpX[resetIdx], jumpY[resetIdx]);
-                                    kangX[i] = wPt[0];
-                                    kangY[i] = wPt[1];
-                                    this._writeWasmFe(0x0800 + (i << 5), wPt[0]);
-                                    this._writeWasmFe(0x1000 + (i << 5), wPt[1]);
-                                }
+                                this._resetOvershootKangaroo(i, true, true);
                             }
                         } else if (kangDist[i] > maxAllowedTameDist && this.tameBaseX) {
-                            const resetIdx = (c + i) & 63;
-                            kangDist[i] = this.tameBaseScalar + jumps[resetIdx];
-                            const tPt = RealPollardKangaroo.pointAddAffine(this.tameBaseX, this.tameBaseY, jumpX[resetIdx], jumpY[resetIdx]);
-                            kangX[i] = tPt[0];
-                            kangY[i] = tPt[1];
-                            this._writeWasmFe(0x0800 + (i << 5), tPt[0]);
-                            this._writeWasmFe(0x1000 + (i << 5), tPt[1]);
+                            this._resetOvershootKangaroo(i, false, true);
                         }
                     }
                 }
@@ -1398,15 +1484,28 @@ class RealPollardKangaroo {
                 const rawHitMask = wEx.kang_prepare_step(M, glvFlag, kronFlag, dpMaskLo);
                 let hitMask = BigInt.asUintN(64, rawHitMask);
 
-                // Yalnızca DP yakalandığında bitmask üzerinden işle (Sıfır gereksiz döngü yükü!)
-                while (hitMask !== 0n) {
-                    const lowBit = hitMask & (-hitMask);
-                    let i = 0;
-                    let tmpB = lowBit;
-                    while (tmpB > 1n) { tmpB >>= 1n; i++; }
-                    hitMask ^= lowBit;
+                // Yalnızca DP yakalandığında bitmask üzerinden O(1) Math.clz32 ile işle
+                let maskLo = Number(hitMask & 0xFFFFFFFFn) >>> 0;
+                let maskHi = Number((hitMask >> 32n) & 0xFFFFFFFFn) >>> 0;
+                while (maskLo !== 0 || maskHi !== 0) {
+                    let i;
+                    if (maskLo !== 0) {
+                        const lb = (maskLo & -maskLo) >>> 0;
+                        i = 31 - Math.clz32(lb);
+                        maskLo = (maskLo ^ lb) >>> 0;
+                    } else {
+                        const lb = (maskHi & -maskHi) >>> 0;
+                        i = 32 + (31 - Math.clz32(lb));
+                        maskHi = (maskHi ^ lb) >>> 0;
+                    }
 
                     flushDistOne(i);
+                    const rawX = this._readWasmFe(0x0800 + (i << 5));
+                    const rawY = this._readWasmFe(0x1000 + (i << 5));
+                    if (!RealPollardKangaroo.isOnCurve(rawX, rawY)) {
+                        this._resetOvershootKangaroo(i, kangIsWild[i] !== 0, true);
+                        continue;
+                    }
                     const canonX = this._readWasmFe(0x4100 + (i << 5));
                     const pBranch = wMem8[0x4040 + i];
                     const pCell = Number(canonX & 15n);
@@ -1418,19 +1517,19 @@ class RealPollardKangaroo {
                     if (isW) {
                         if (this.wildTraps.has(dpKey)) {
                             const prevWild = this.wildTraps.get(dpKey);
-                            const prevDist = (typeof prevWild === 'object' && prevWild !== null) ? prevWild.dist : prevWild;
-                            if (prevWild && prevDist !== curDist && this.checkCollision(dpKey, prevWild, trapData)) {
+                            if (prevWild !== undefined && prevWild !== null && this.checkCollision(dpKey, prevWild, trapData)) {
                                 flushDistAll();
                                 for (let k = 0; k < M; k++) {
                                     kangX[k] = this._readWasmFe(0x0800 + (k << 5));
                                     kangY[k] = this._readWasmFe(0x1000 + (k << 5));
                                 }
-                                return { status: 'WIN', solvedKey: this.solvedKey, steps: this.totalSteps, stepsDelta: (c + 1) * M };
+                                return { status: 'WIN', solvedKey: this.solvedKey, steps: this.totalSteps, stepsDelta: c * M };
                             }
                         } else {
                             this._pruneTraps(this.wildTraps);
                             this.wildTraps.set(dpKey, trapData);
                             const pKey = canonX.toString(16).padStart(64, '0');
+                            if (this.newTrapsToBroadcast.length >= 100000) this.newTrapsToBroadcast.splice(0, 10000);
                             this.newTrapsToBroadcast.push({ pointKey: pKey, pointXHex: pKey, herd: 'WILD', dist: curDist.toString(16), branch: pBranch, cellId: pCell });
                         }
                         if (this.tameTraps.has(dpKey)) {
@@ -1440,7 +1539,7 @@ class RealPollardKangaroo {
                                     kangX[k] = this._readWasmFe(0x0800 + (k << 5));
                                     kangY[k] = this._readWasmFe(0x1000 + (k << 5));
                                 }
-                                return { status: 'WIN', solvedKey: this.solvedKey, steps: this.totalSteps, stepsDelta: (c + 1) * M };
+                                return { status: 'WIN', solvedKey: this.solvedKey, steps: this.totalSteps, stepsDelta: c * M };
                             }
                         }
                     } else {
@@ -1448,6 +1547,7 @@ class RealPollardKangaroo {
                             this._pruneTraps(this.tameTraps);
                             this.tameTraps.set(dpKey, trapData);
                             const pKey = canonX.toString(16).padStart(64, '0');
+                            if (this.newTrapsToBroadcast.length >= 100000) this.newTrapsToBroadcast.splice(0, 10000);
                             this.newTrapsToBroadcast.push({ pointKey: pKey, pointXHex: pKey, herd: 'TAME', dist: curDist.toString(16), branch: pBranch, cellId: pCell });
                         }
                         if (this.wildTraps.has(dpKey)) {
@@ -1457,7 +1557,7 @@ class RealPollardKangaroo {
                                     kangX[k] = this._readWasmFe(0x0800 + (k << 5));
                                     kangY[k] = this._readWasmFe(0x1000 + (k << 5));
                                 }
-                                return { status: 'WIN', solvedKey: this.solvedKey, steps: this.totalSteps, stepsDelta: (c + 1) * M };
+                                return { status: 'WIN', solvedKey: this.solvedKey, steps: this.totalSteps, stepsDelta: c * M };
                             }
                         }
                     }
@@ -1494,12 +1594,8 @@ class RealPollardKangaroo {
             }
             }
 
-            // Döngü sonunda mesafe akümülatörlerini ve JS kangX / kangY dizilerini senkronize et
+            // Döngü sonunda yalnızca mesafe akümülatörlerini senkronize et (128x gereksiz BigInt kangX/kangY okuması kaldırıldı)
             flushDistAll();
-            for (let i = 0; i < M; i++) {
-                kangX[i] = this._readWasmFe(0x0800 + (i << 5));
-                kangY[i] = this._readWasmFe(0x1000 + (i << 5));
-            }
         } else {
         for (let c = 0; c < cycles; c++) {
             let hasZeroDx = false;
@@ -1520,68 +1616,57 @@ class RealPollardKangaroo {
                     if (x3 < canonX) { canonX = x3; pBranch = 2; }
                 }
 
-                // Belirgin Nokta (DP) kontrolü — kanonik GLV temsilcisi üzerinden (WASM yoluyla tutarlı)
+                // Belirgin Nokta (DP) kontrolü — 128-bit kompakt anahtar (WASM ve addRemoteTrap ile tutarlı)
                 if (((canonX >> 6n) & dpMask) === 0n) {
+                    const dpKey = canonX & 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFn;
                     const pCell = Number(canonX & 15n);
                     const curDist = kangDist[i];
                     const trapData = (pBranch === 0) ? curDist : { dist: curDist, branch: pBranch, cellId: pCell };
 
                     if (isW) {
-                        if (this.wildTraps.has(canonX)) {
-                            const prevWild = this.wildTraps.get(canonX);
-                            const prevDist = (typeof prevWild === 'object' && prevWild !== null) ? prevWild.dist : prevWild;
-                            if (prevWild && prevDist !== curDist && this.checkCollision(canonX, prevWild, trapData)) {
-                                return { status: 'WIN', solvedKey: this.solvedKey, steps: this.totalSteps, stepsDelta: (c + 1) * M };
+                        if (this.wildTraps.has(dpKey)) {
+                            const prevWild = this.wildTraps.get(dpKey);
+                            if (prevWild !== undefined && prevWild !== null && this.checkCollision(dpKey, prevWild, trapData)) {
+                                return { status: 'WIN', solvedKey: this.solvedKey, steps: this.totalSteps + M, stepsDelta: (c + 1) * M };
                             }
                         } else {
                             this._pruneTraps(this.wildTraps);
-                            this.wildTraps.set(canonX, trapData);
+                            this.wildTraps.set(dpKey, trapData);
                             const pKey = canonX.toString(16).padStart(64, '0');
+                            if (this.newTrapsToBroadcast.length >= 100000) this.newTrapsToBroadcast.splice(0, 10000);
                             this.newTrapsToBroadcast.push({ pointKey: pKey, pointXHex: pKey, herd: 'WILD', dist: curDist.toString(16), branch: pBranch, cellId: pCell });
                         }
-                        if (this.tameTraps.has(canonX)) {
-                            if (this.checkCollision(canonX, this.tameTraps.get(canonX), trapData)) {
-                                return { status: 'WIN', solvedKey: this.solvedKey, steps: this.totalSteps, stepsDelta: (c + 1) * M };
+                        if (this.tameTraps.has(dpKey)) {
+                            if (this.checkCollision(dpKey, this.tameTraps.get(dpKey), trapData)) {
+                                return { status: 'WIN', solvedKey: this.solvedKey, steps: this.totalSteps + M, stepsDelta: (c + 1) * M };
                             }
                         }
                     } else {
-                        if (!this.tameTraps.has(canonX)) {
+                        if (!this.tameTraps.has(dpKey)) {
                             this._pruneTraps(this.tameTraps);
-                            this.tameTraps.set(canonX, trapData);
+                            this.tameTraps.set(dpKey, trapData);
                             const pKey = canonX.toString(16).padStart(64, '0');
+                            if (this.newTrapsToBroadcast.length >= 100000) this.newTrapsToBroadcast.splice(0, 10000);
                             this.newTrapsToBroadcast.push({ pointKey: pKey, pointXHex: pKey, herd: 'TAME', dist: curDist.toString(16), branch: pBranch, cellId: pCell });
                         }
-                        if (this.wildTraps.has(canonX)) {
-                            if (this.checkCollision(canonX, trapData, this.wildTraps.get(canonX))) {
-                                return { status: 'WIN', solvedKey: this.solvedKey, steps: this.totalSteps, stepsDelta: (c + 1) * M };
+                        if (this.wildTraps.has(dpKey)) {
+                            if (this.checkCollision(dpKey, trapData, this.wildTraps.get(dpKey))) {
+                                return { status: 'WIN', solvedKey: this.solvedKey, steps: this.totalSteps + M, stepsDelta: (c + 1) * M };
                             }
                         }
                     }
                 }
 
-                // Evcil & Vahşi kanguru aşma (overshoot) kontrolü — Sıfır G.mul() ile hızlı affine yeniden konuşlandırma
+                // Evcil & Vahşi kanguru aşma (overshoot) kontrolü — Sonsuz-çeşitlilikli Weyl/Kronecker affine yeniden konuşlandırma
                 if (isW && kangDist[i] > maxAllowedWildDist) {
-                    const resetIdx = (c + i) & 63;
-                    const newShift = jumps[resetIdx];
-                    kangDist[i] = newShift;
-                    const bx = kangWildBaseX[i] || this.targetX;
-                    const by = kangWildBaseY[i] || this.targetY;
-                    if (bx) {
-                        const wPt = RealPollardKangaroo.pointAddAffine(bx, by, jumpX[resetIdx], jumpY[resetIdx]);
-                        curX = wPt[0];
-                        curY = wPt[1];
-                    }
-                    kangX[i] = curX;
-                    kangY[i] = curY;
+                    this._resetOvershootKangaroo(i, true, false);
+                    curX = kangX[i];
+                    curY = kangY[i];
                     canonX = curX;
                 } else if (!isW && kangDist[i] > maxAllowedTameDist && this.tameBaseX) {
-                    const resetIdx = (c + i) & 63;
-                    kangDist[i] = this.tameBaseScalar + jumps[resetIdx];
-                    const tPt = RealPollardKangaroo.pointAddAffine(this.tameBaseX, this.tameBaseY, jumpX[resetIdx], jumpY[resetIdx]);
-                    curX = tPt[0];
-                    curY = tPt[1];
-                    kangX[i] = curX;
-                    kangY[i] = curY;
+                    this._resetOvershootKangaroo(i, false, false);
+                    curX = kangX[i];
+                    curY = kangY[i];
                     canonX = curX;
                 }
 
@@ -1590,6 +1675,13 @@ class RealPollardKangaroo {
                     ? Number(((canonX * kron0) >> 58n) & 63n)
                     : Number(canonX & 63n);
                 batchJIdx[i] = jIdx;
+                if (curX === 0n && curY === 0n) {
+                    batchDx[i] = 0n;
+                    batchDy[i] = 0n;
+                    batchC[i] = accC;
+                    hasZeroDx = true;
+                    continue;
+                }
                 let dx = jumpX[jIdx] - curX;
                 if (dx < 0n) dx += P;
                 let dy = jumpY[jIdx] - curY;
@@ -1717,7 +1809,7 @@ class CoppersmithSmallRootsAnalyzer {
      * @param {bigint} maxVal - Aralık bitişi
      */
     static analyze(targetPubHex, minVal, maxVal) {
-        if (!targetPubHex || !minVal || !maxVal) return null;
+        if (!targetPubHex || minVal === null || minVal === undefined || maxVal === null || maxVal === undefined) return null;
         try {
             const el = (typeof window !== 'undefined' && window.elliptic) ? window.elliptic 
                      : ((typeof self !== 'undefined' && self.elliptic) ? self.elliptic : null);
@@ -1732,7 +1824,7 @@ class CoppersmithSmallRootsAnalyzer {
             for (const b of boundaries) {
                 if (b <= 0n) continue;
                 const pt = G.mul(b.toString(16));
-                if (pt.getX().toString(16) === targetPoint.getX().toString(16)) {
+                if (pt.getX().eq(targetPoint.getX()) && pt.getY().eq(targetPoint.getY())) {
                     return b;
                 }
             }
@@ -1746,9 +1838,9 @@ class CoppersmithSmallRootsAnalyzer {
             ];
             for (const [p, q] of phiFractions) {
                 const kCand = minVal + (span * p) / q;
-                if (kCand >= minVal && kCand <= maxVal) {
+                if (kCand > 0n && kCand < SECP256K1_N && kCand >= minVal && kCand <= maxVal) {
                     const pt = G.mul(kCand.toString(16));
-                    if (pt.getX().toString(16) === targetPoint.getX().toString(16)) {
+                    if (pt.getX().eq(targetPoint.getX()) && pt.getY().eq(targetPoint.getY())) {
                         return kCand;
                     }
                 }
@@ -1761,9 +1853,9 @@ class CoppersmithSmallRootsAnalyzer {
                 const p2 = 1n << BigInt(bit);
                 const candidates = [minVal + p2, maxVal - p2, minVal + p2 - 1n];
                 for (const c of candidates) {
-                    if (c >= minVal && c <= maxVal) {
+                    if (c > 0n && c < SECP256K1_N && c >= minVal && c <= maxVal) {
                         const pt = G.mul(c.toString(16));
-                        if (pt.getX().toString(16) === targetPoint.getX().toString(16)) {
+                        if (pt.getX().eq(targetPoint.getX()) && pt.getY().eq(targetPoint.getY())) {
                             return c;
                         }
                     }

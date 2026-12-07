@@ -1,9 +1,11 @@
-const CACHE_NAME = 'btc-puzzle-v87';
+const CACHE_NAME = 'btc-puzzle-v99';
 const ASSETS = [
   './',
   './index.html',
   './kangaroo_engine.js',
   './webgpu_engine.js',
+  './alt_engines.js',
+  './feistel_bayesian_engine.js',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',

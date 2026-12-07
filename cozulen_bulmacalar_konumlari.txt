@@ -1,0 +1,132 @@
+===================================================================================================================
+BITCOIN PUZZLE (30 - 135) COZULEN BULMACALAR VE KAYDIRAC KONUM RAPORU
+===================================================================================================================
+Bulmaca    | Kaydirac Konumu  | Odul       | Cozulen Ozel Anahtar (Hex)           | Adres
+-------------------------------------------------------------------------------------------------------------------
+#30        | %92.4414         | 3.0 BTC    | 0x3d94cd64                           | 1LHtnpd8nU5VHEMkG2TMYYNUjjLc992bps
+#31        | %95.8002         | 3.1 BTC    | 0x7d4fe747                           | 1LhE6sCTuGae42Axu1L1ZB7L96yi9irEBE
+#32        | %44.0511         | 3.2 BTC    | 0xb862a62e                           | 1FRoHA9xewq7DjrZ1psWJVeTer8gHRqEvR
+#33        | %66.1814         | 3.3 BTC    | 0x1a96ca8d8                          | 187swFMjz1G54ycVU56B7jZFHFTNVQFDiu
+#34        | %64.5306         | 3.4 BTC    | 0x34a65911d                          | 1PWABE7oUahG2AFFQhhvViQovnCr4rEv7Q
+#35        | %17.0723         | 3.5 BTC    | 0x4aed21170                          | 1PWCx5fovoEaoBowAvF5k91m2Xat9bMgwb
+#36        | %23.3646         | 3.6 BTC    | 0x9de820a7c                          | 1Be2UF9NLfyLFbtm3TCbmuocc9N1Kduci1
+#37        | %45.8852         | 3.7 BTC    | 0x1757756a93                         | 14iXhn8bGajVWegZHJ18vJLHhntcpL4dex
+#38        | %6.9359          | 3.8 BTC    | 0x22382facd0                         | 1HBtApAFA9B2YZw3G2YKSMCtb3dVnjuNe2
+#39        | %17.7705         | 3.9 BTC    | 0x4b5f8303e9                         | 122AJhKLEfkFBaGAd84pLp1kfE7xK3GdT8
+#40        | %82.5631         | 4.0 BTC    | 0xe9ae4933d6                         | 1EeAxcprB2PpCnr34VfZdFrkUWuxyiNEFv
+#41        | %32.6273         | 4.1 BTC    | 0x153869acc5b                        | 1L5sU9qvJeuwQUdt4y1eiLmquFxKjtHr3E
+#42        | %31.6664         | 4.2 BTC    | 0x2a221c58d8f                        | 1E32GPWgDyeyQac4aJxm9HVoLrrEYPnM4N
+#43        | %68.4796         | 4.3 BTC    | 0x6bd3b27c591                        | 1PiFuqGpG8yGM5v6rNHWS3TjsG6awgEGA1
+#44        | %75.1319         | 4.4 BTC    | 0xe02b35a358f                        | 1CkR2uS7LmFwc3T2jV8C1BhWb5mQaoxedF
+#45        | %13.6667         | 4.5 BTC    | 0x122fca143c05                       | 1NtiLNGegHWE3Mp9g2JPkgx6wUg4TW7bbk
+#46        | %46.1122         | 4.6 BTC    | 0x2ec18388d544                       | 1F3JRMWudBaj48EhwcHDdpeuy2jwACNxjP
+#47        | %70.0566         | 4.7 BTC    | 0x6cd610b53cba                       | 1Pd8VvT49sHKsmqrQiP61RsVwmXCZ6ay7Z
+#48        | %35.8607         | 4.8 BTC    | 0xade6d7ce3b9b                       | 1DFYhaB2J9q1LLZJWKTnscPWos9VBqDHzv
+#49        | %45.3482         | 4.9 BTC    | 0x174176b015f4d                      | 12CiUhYVTTH33w3SPUBqcpMoqnApAV4WCF
+#50        | %8.5604          | 5.0 BTC    | 0x22bd43c2e9354                      | 1MEzite4ReNuWaL5Ds17ePKt2dCxWEofwk
+#51        | %82.8555         | 5.1 BTC    | 0x75070a1a009d4                      | 1NpnQyZ7x24ud82b7WiRNvPm6N8bqGQnaS
+#52        | %87.2500         | 5.2 BTC    | 0xefae164cb9e3c                      | 15z9c9sVpu6fwNiK7dMAFgMYSK4GqsGZim
+#53        | %50.1840         | 5.3 BTC    | 0x180788e47e326c                     | 15K1YKJMiJ4fpesTVUcByoz334rHmknxmT
+#54        | %10.7387         | 5.4 BTC    | 0x236fb6d5ad1f43                     | 1KYUv7nSvXx4642TKeuC2SNdTk326uUpFy
+#55        | %66.7854         | 5.5 BTC    | 0x6abe1f9b67e114                     | 1LzhS3k3e9Ub8i2W1V8xQFdB8n2MYCHPCa
+#56        | %22.7317         | 5.6 BTC    | 0x9d18b63ac4ffdf                     | 17aPYR1m6pVAacXg1PTDDU7XafvK1dxvhi
+#57        | %91.8545         | 5.7 BTC    | 0x1eb25c90795d61c                    | 15c9mPGLku1HuW9LRtBf4jcHVpBUt8txKz
+#58        | %38.7617         | 5.8 BTC    | 0x2c675b852189a21                    | 1Dn8NF8qDyyfHMktmuoQLGyjWmZXgvosXf
+#59        | %82.1704         | 5.9 BTC    | 0x7496cbb87cab44f                    | 1HAX2n9Uruu9YDt4cqRgYcvtGvZj1rbUyt
+#60        | %96.8983         | 6.0 BTC    | 0xfc07a1825367bbe                    | 1Kn5h2qpgw9mWE5jKpk8PP4qvvJ1QVy8su
+#61        | %23.6674         | 6.1 BTC    | 0x13c96a3742f64906                   | 1AVJKwzs9AskraJLGHAZPiaZcrpDr1U6AB
+#62        | %69.4986         | 6.2 BTC    | 0x363d541eb611abee                   | 1Me6EfpwZK5kQziBwBfvLiHjaPGxCKLoJi
+#63        | %95.0096         | 6.3 BTC    | 0x7cce5efdaccf6808                   | 1NpYjtLira16LfGbGwZJ5JbDPh3ai9bjf4
+#64        | %92.9844         | 6.4 BTC    | 0xf7051f27b09112d4                   | 16jY7qLJnxb7CHZyqBP8qca9d51gAjyXQN
+#65        | %65.7115         | 6.5 BTC    | 0x1a838b13505b26867                  | 18ZMbwUFLMHoZBbfpCjUJQTCMCbktshgpe
+#66        | %25.6217         | 6.6 BTC    | 0x2832ed74f2b5e35ee                  | 13zb1hQbWVsc2S7ZTZnP2G4undNNpdh5so
+#67        | %79.7837         | 6.7 BTC    | 0x730fc235c1942c1ae                  | 1BY8GQbnueYofwSuFAT3USAhGjPrkxDdW9
+#68        | %49.0089         | 6.8 BTC    | 0xbebb3940cd0fc1491                  | 1MVDYgVaSN6iKKEsbzRUAYFrYJadLYZvvZ
+#69        | %0.7205          | 6.9 BTC    | 0x101d83275fb2bc7e0c                 | 19vkiEajfhuZ8bs8Zu2jgmC6oqZbWqhxhG
+#70        | %64.3984         | 7.0 BTC    | 0x349b84b6431a6c4ef1                 | 19YZECXj3SxEZMoUeJ1yiPsw8xANe7M7QR
+#75        | %19.3169         | 7.5 BTC    | 0x4c5ce114686a1336e07                | 1J36UjUByGroXcCvmj13U6uwaVv9caEeAt
+#80        | %82.8929         | 8.0 BTC    | 0xea1a5c66dcc11b5ad180               | 1BCf6rHUW6m3iH2ptsvnjgLruAiPQQepLe
+#85        | %9.0344          | 8.5 BTC    | 0x11720c4f018d51b8cebba8             | 1Kh22PvXERd2xpTQk3ur6pPEqFeckCJfAr
+#90        | %40.2349         | 9.0 BTC    | 0x2ce00bb2136a445c71e85bf            | 1L12FHH2FHjvTviyanuiFVfmzCy46RRATU
+#95        | %28.8725         | 9.5 BTC    | 0x527a792b183c7f64a0e8b1f4           | 19eVSDuizydXxhohGh8Ki9WY9KsHdSwoQC
+#100       | %36.9812         | 10.0 BTC   | 0xaf55fc59c335c8ec67ed24826          | 1KCgMv8fo2TPBpddVi9jqmMmcne9uSNJ5F
+#105       | %43.3914         | 10.5 BTC   | 0x16f14fc2054cd87ee6396b33df3        | 1CMjscKB3QW7SDyQ4c3C3DEUHiHRhiZVib
+#110       | %67.9790         | 11.0 BTC   | 0x35c0d7234df7deb0f20cf7062444       | 12JzYkkN76xkwvcPT6AWKZtGX6w2LAgsJg
+#115       | %51.4942         | 11.5 BTC   | 0x60f4d11574f5deee49961d9609ac6      | 1NLbHuJebVwUZ1XqDjsAyfTRUPwDQbemfv
+#120       | %38.3274         | 12.0 BTC   | 0xb10f22572c497a836ea187f2e1fc23     | 17s2b9ksz5y7abUm92cHwG8jEPCzK3dLnT
+#125       | %77.0320         | 12.5 BTC   | 0x1c533b6bb7f0804e09960225e44877ac   | 1PXAyUB8ZoH3WD8n5zoAthYjN15yN5CVq5
+#130       | %62.1997         | 13.0 BTC   | 0x33e7665705359f04f28b88cf897c603c9  | 1Fo65aKq8s8iquMt6weF1rku1moWVEd5Ua
+#135       | %71.2132         | 13.5 BTC   | 0x6d9392a16883f90903d5f78da57af07eb2 | 16RGFo6hjq9ym6Pj7N5H7L1NR1rVPJyw2v
+===================================================================================================================
+
+ISTATISTIKSEL DAGILIM & ANALIZ:
+- Toplam Cozulen Bulmaca (30-135): 54 adet
+- Ceyrek 1  (%0.00 - %25.00):  12 bulmaca (%22.2)
+- Ceyrek 2 (%25.00 - %50.00):  15 bulmaca (%27.8)
+- Ceyrek 3 (%50.00 - %75.00):  13 bulmaca (%24.1)
+- Ceyrek 4 (%75.00 - %100.00): 14 bulmaca (%25.9)
+
+NOT: Anahtarlar kriptografik olarak rastgele (Uniform) uretildigi icin 4 ceyrege neredeyse esit (%25'er) dagilmistir.
+(%75-%100 araliginda #30, #31, #40, #44, #51, #52, #57, #59, #60, #63, #64, #67, #80 ve #125 olmak uzere tam 14 bulmaca mevcuttur).
+
+===================================================================================================================
+%2'LIK DILIMLER (50 DILIM) DETAYLI DAGILIM TABLOSU (TOPLAM 54 BULMACA):
+===================================================================================================================
+Dilim Araligi   | Adet   | Bulmacalar ve Kesin Yuzdeleri
+-------------------------------------------------------------------------------------------------------------------
+%00.0 - %02.0   |  1     | #69 (%0.7205)
+%02.0 - %04.0   |  0     | -
+%04.0 - %06.0   |  0     | -
+%06.0 - %08.0   |  1     | #38 (%6.9359)
+%08.0 - %10.0   |  2     | #50 (%8.5604), #85 (%9.0344)
+%10.0 - %12.0   |  1     | #54 (%10.7387)
+%12.0 - %14.0   |  1     | #45 (%13.6667)
+%14.0 - %16.0   |  0     | -
+%16.0 - %18.0   |  2     | #39 (%17.7705), #35 (%17.0723)
+%18.0 - %20.0   |  1     | #75 (%19.3169)
+%20.0 - %22.0   |  0     | -
+%22.0 - %24.0   |  3     | #56 (%22.7317), #36 (%23.3646), #61 (%23.6674)
+%24.0 - %26.0   |  1     | #66 (%25.6217)
+%26.0 - %28.0   |  0     | -
+%28.0 - %30.0   |  1     | #95 (%28.8725)
+%30.0 - %32.0   |  1     | #42 (%31.6664)
+%32.0 - %34.0   |  1     | #41 (%32.6273)
+%34.0 - %36.0   |  1     | #48 (%35.8607)
+%36.0 - %38.0   |  1     | #100 (%36.9812)
+%38.0 - %40.0   |  2     | #120 (%38.3274), #58 (%38.7617)
+%40.0 - %42.0   |  1     | #90 (%40.2349)
+%42.0 - %44.0   |  1     | #105 (%43.3914)
+%44.0 - %46.0   |  3     | #32 (%44.0511), #49 (%45.3482), #37 (%45.8852)
+%46.0 - %48.0   |  1     | #46 (%46.1122)
+%48.0 - %50.0   |  1     | #68 (%49.0089)
+%50.0 - %52.0   |  2     | #53 (%50.1840), #115 (%51.4942)
+%52.0 - %54.0   |  0     | -
+%54.0 - %56.0   |  0     | -
+%56.0 - %58.0   |  0     | -
+%58.0 - %60.0   |  0     | -
+%60.0 - %62.0   |  0     | -
+%62.0 - %64.0   |  1     | #130 (%62.1997)
+%64.0 - %66.0   |  3     | #70 (%64.3984), #34 (%64.5306), #65 (%65.7115)
+%66.0 - %68.0   |  3     | #33 (%66.1814), #55 (%66.7854), #110 (%67.9790)
+%68.0 - %70.0   |  2     | #43 (%68.4796), #62 (%69.4986)
+%70.0 - %72.0   |  2     | #47 (%70.0566), #135 (%71.2132)
+%72.0 - %74.0   |  0     | -
+%74.0 - %76.0   |  1     | #44 (%75.1319)
+%76.0 - %78.0   |  1     | #125 (%77.0320)
+%78.0 - %80.0   |  1     | #67 (%79.7837)
+%80.0 - %82.0   |  0     | -
+%82.0 - %84.0   |  4     | #59 (%82.1704), #40 (%82.5631), #51 (%82.8555), #80 (%82.8929)
+%84.0 - %86.0   |  0     | -
+%86.0 - %88.0   |  1     | #52 (%87.2500)
+%88.0 - %90.0   |  0     | -
+%90.0 - %92.0   |  1     | #57 (%91.8545)
+%92.0 - %94.0   |  2     | #30 (%92.4414), #64 (%92.9844)
+%94.0 - %96.0   |  2     | #63 (%95.0096), #31 (%95.8002)
+%96.0 - %98.0   |  1     | #60 (%96.8983)
+%98.0 - %100.0   |  0     | -
+-------------------------------------------------------------------------------------------------------------------
+KRITIK GOZLEMLER VE EN YOGUN KUMELER (HOTSPOTS):
+1. EN YOGUN TEK DILIM: %82.0 - %84.0 araligi (Tam 4 bulmaca: #59, #40, #51, #80)
+2. EN YOGUN BOLGE: %64.0 - %70.0 araligi (%6'lik pencerede tam 8 bulmaca! 2/3 Attractor bolgesi)
+3. EN BUYUK BOSLUK (DEAD ZONE): %52.0 - %62.0 araligi (%10 boyunca hic bulmaca yok, 0 adet!)
+===================================================================================================================
