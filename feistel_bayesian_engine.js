@@ -23,7 +23,9 @@
     'use strict';
 
     const VALID_BITS = [8, 10, 12, 14];
-    const VALID_MODES = ['HYBRID_2ADIC_FEISTEL', 'FEISTEL', 'VDC2'];
+    const VALID_MODES = ['HYBRID_2ADIC_FEISTEL', 'PRIME_WEYL', 'HILBERT_2ADIC', 'FEISTEL', 'VDC2'];
+    const GOLDEN_PRIMES = { 8: 157, 10: 631, 12: 2531, 14: 10133 };
+    const SOLVED_PUZZLE_POSITIONS = [[30,92.4414],[31,95.8002],[32,44.0511],[33,66.1814],[34,64.5306],[35,17.0723],[36,23.3646],[37,45.8852],[38,6.9359],[39,17.7705],[40,82.5631],[41,32.6273],[42,31.6664],[43,68.4796],[44,75.1319],[45,13.6667],[46,46.1122],[47,70.0566],[48,35.8607],[49,45.3482],[50,8.5604],[51,82.8555],[52,87.25],[53,50.184],[54,10.7387],[55,66.7854],[56,22.7317],[57,91.8545],[58,38.7617],[59,82.1704],[60,96.8983],[61,23.6674],[62,69.4986],[63,95.0096],[64,92.9844],[65,65.7115],[66,25.6217],[67,79.7837],[68,49.0089],[69,0.7205],[70,64.3984],[75,19.3169],[80,82.8929],[85,9.0344],[90,40.2349],[95,28.8725],[100,36.9812],[105,43.3914],[110,67.979],[115,51.4942],[120,38.3274],[125,77.032],[130,62.1997],[135,71.2132]];
     const DEFAULT_BITS = 10; // 1024 blok
     const DEFAULT_MODE = 'HYBRID_2ADIC_FEISTEL';
     const DEFAULT_SEED = 0x51A105; // Deterministik SiriuS varsayilan tohum
@@ -168,6 +170,27 @@
             return rev >>> 0;
         },
 
+        hilbertXY2D(n, x, y) {
+            let d = 0;
+            let px = x;
+            let py = y;
+            for (let s = n >>> 1; s > 0; s >>>= 1) {
+                const rx = (px & s) > 0 ? 1 : 0;
+                const ry = (py & s) > 0 ? 1 : 0;
+                d += s * s * ((3 * rx) ^ ry);
+                if (ry === 0) {
+                    if (rx === 1) {
+                        px = s - 1 - px;
+                        py = s - 1 - py;
+                    }
+                    const tmp = px;
+                    px = py;
+                    py = tmp;
+                }
+            }
+            return d >>> 0;
+        },
+
         mapStepToBlock(stepIndex, bits = DEFAULT_BITS, mode = DEFAULT_MODE, seed = DEFAULT_SEED) {
             const b = normalizeBits(bits);
             const mask = (1 << b) - 1;
@@ -180,6 +203,23 @@
             }
             if (m === 'VDC2') {
                 return (this.reverseBits(idx, b) ^ (s & mask)) & mask;
+            }
+            if (m === 'PRIME_WEYL') {
+                // Steinhaus Uc-Mesafe Teoremi: 2^b / phi'ye en yakin tek asal adim -> en kucuk maksimum bosluk (%0 cakisma)
+                const gp = GOLDEN_PRIMES[b] || 631;
+                return ((Math.imul(idx, gp) + s) >>> 0) & mask;
+            }
+            if (m === 'HILBERT_2ADIC') {
+                // 2-Adik bit-tersleme + 2D Hilbert uzay-doldurma egrisi bijeksiyonu (%0 cakisma)
+                const half = b >>> 1;
+                const rev = this.reverseBits(idx, b);
+                let hx = 0;
+                let hy = 0;
+                for (let i = 0; i < half; i++) {
+                    hx |= ((rev >>> (2 * i)) & 1) << i;
+                    hy |= ((rev >>> (2 * i + 1)) & 1) << i;
+                }
+                return (this.hilbertXY2D(1 << half, hx, hy) ^ (s & mask)) & mask;
             }
             // HYBRID_2ADIC_FEISTEL: 2-Adik Van der Corput + 4-tur Feistel bilesimi
             const vdc = this.reverseBits(idx, b);
@@ -951,11 +991,15 @@
   <div style="background:#090f1f;border:1px solid #1e293b;border-radius:10px;padding:12px;margin-bottom:14px;">
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
       <span style="font-size:12.5px;font-weight:600;color:#cbd5e1;">Uzay Blok Isı Haritası <span style="color:#64748b;font-weight:400;">(Sol tık: bloğa zıpla • Sağ tık / Shift+tık: harici ele/aç)</span></span>
-      <div style="display:flex;gap:10px;font-size:11px;color:#94a3b8;">
+      <div style="display:flex;gap:10px;font-size:11px;color:#94a3b8;align-items:center;flex-wrap:wrap;">
         <span><span style="display:inline-block;width:10px;height:10px;background:#1e293b;border:1px solid #334155;vertical-align:middle;"></span> Açık</span>
         <span><span style="display:inline-block;width:10px;height:10px;background:#10b981;vertical-align:middle;"></span> Yerel Taranmış</span>
         <span><span style="display:inline-block;width:10px;height:10px;background:#ef4444;vertical-align:middle;"></span> Harici Elenen</span>
         <span><span style="display:inline-block;width:10px;height:10px;background:#fbbf24;vertical-align:middle;"></span> Aktif Blok</span>
+        <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;color:#f472b6;font-weight:600;">
+          <input id="bayesShowSolvedPins" type="checkbox" checked style="margin:0;cursor:pointer;">
+          <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#ec4899;border:1px solid #fff;"></span> Çözülenler (54)
+        </label>
       </div>
     </div>
     <canvas id="bayesHeatmapCanvas" width="640" height="256" style="width:100%;height:auto;border-radius:6px;cursor:crosshair;display:block;border:1px solid #1e293b;"></canvas>
@@ -969,6 +1013,8 @@
         <label style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
           <span>Algoritma Modu:</span>
           <select id="bayesCfgMode" style="background:#090f1f;color:#e2e8f0;border:1px solid #334155;border-radius:6px;padding:4px 8px;">
+            <option value="PRIME_WEYL">Altın Oran Asal (Steinhaus • Min Boşluk)</option>
+            <option value="HILBERT_2ADIC">2-Adik Hilbert Fraktal Eğrisi (2D)</option>
             <option value="HYBRID_2ADIC_FEISTEL">2-Adik + Feistel (Hibrit)</option>
             <option value="FEISTEL">Saf 4-Tur Feistel</option>
             <option value="VDC2">2-Adik Van der Corput</option>
@@ -1338,6 +1384,11 @@
             }
         });
 
+        const solvedPinsChk = document.getElementById('bayesShowSolvedPins');
+        if (solvedPinsChk) {
+            solvedPinsChk.addEventListener('change', refreshModal);
+        }
+
         const canvas = document.getElementById('bayesHeatmapCanvas');
         function hitTestBlock(evt) {
             const t = getCurrentTargetInfo();
@@ -1360,7 +1411,14 @@
             const stName = st === 1 ? 'Yerel Taranmış' : (st === 2 ? 'Harici Elenen' : (st === 3 ? 'Aktif Blok' : 'Açık (Taranmamış)'));
             const p0 = ((hit.blockId / N) * 100).toFixed(3);
             const p1 = (((hit.blockId + 1) / N) * 100).toFixed(3);
-            document.getElementById('bayesCanvasHover').textContent = `Blok #${hit.blockId} / ${N} | %${p0} – %${p1} | Durum: ${stName}`;
+            const nearSolved = SOLVED_PUZZLE_POSITIONS.filter(([, pct]) => {
+                const sb = Math.min(N - 1, Math.floor((pct / 100) * N));
+                return Math.abs(sb - hit.blockId) <= (N >= 4096 ? 1 : 0);
+            });
+            const solvedTag = nearSolved.length > 0
+                ? ' | ★ Çözülen: ' + nearSolved.map(([id, pct]) => `#${id} (%${pct.toFixed(2)})`).join(', ')
+                : '';
+            document.getElementById('bayesCanvasHover').textContent = `Blok #${hit.blockId} / ${N} | %${p0} – %${p1} | Durum: ${stName}${solvedTag}`;
         });
 
         canvas.addEventListener('click', function (evt) {
@@ -1389,6 +1447,11 @@
     }
 
     function drawHeatmap(state) {
+        const solvedPinsChk = document.getElementById('bayesShowSolvedPins');
+        if (solvedPinsChk) {
+            solvedPinsChk.addEventListener('change', refreshModal);
+        }
+
         const canvas = document.getElementById('bayesHeatmapCanvas');
         if (!canvas) return;
         const ctx = canvas.getContext('2d');
@@ -1413,6 +1476,29 @@
             const r = Math.floor(i / cols);
             ctx.fillStyle = palette[state.status[i]] || palette[0];
             ctx.fillRect(c * cw + 0.4, r * ch + 0.4, Math.max(1, cw - 0.8), Math.max(1, ch - 0.8));
+        }
+
+        const showPinsEl = document.getElementById('bayesShowSolvedPins');
+        if (!showPinsEl || showPinsEl.checked) {
+            for (let k = 0; k < SOLVED_PUZZLE_POSITIONS.length; k++) {
+                const pct = SOLVED_PUZZLE_POSITIONS[k][1];
+                const blk = Math.min(N - 1, Math.floor((pct / 100) * N));
+                const c = blk % cols;
+                const r = Math.floor(blk / cols);
+                const cx = c * cw + cw * 0.5;
+                const cy = r * ch + ch * 0.5;
+                ctx.beginPath();
+                ctx.arc(cx, cy, 4.2, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(236, 72, 153, 0.35)';
+                ctx.fill();
+                ctx.beginPath();
+                ctx.arc(cx, cy, 2.4, 0, Math.PI * 2);
+                ctx.fillStyle = '#ec4899';
+                ctx.fill();
+                ctx.lineWidth = 0.9;
+                ctx.strokeStyle = '#ffffff';
+                ctx.stroke();
+            }
         }
     }
 

@@ -40,7 +40,7 @@
     <script src="kangaroo_engine.js?v=v43"></script>
     <script src="webgpu_engine.js?v=v12"></script>
     <script src="alt_engines.js?v=v3"></script>
-    <script src="feistel_bayesian_engine.js?v=v3"></script>
+    <script src="feistel_bayesian_engine.js?v=v5"></script>
     <style>
         :root {
             --bg-color: #0b0f19;
@@ -1521,30 +1521,15 @@
                 <!-- SOL: STANDART ALGORİTMA SEÇİCİ (📐 Sembollü) -->
                 <div style="display:inline-flex; align-items:center; gap:3px; flex:1 1 auto; min-width:0;" title="Arama Algoritması">
                     <select id="algoSelect" class="range-select" style="flex:1; min-width:0; padding:1px 2px; font-size:9.5px; height:24px; border-radius:3px;" onchange="onAlgoSelectChange(this.value)">
-                        <option value="AUTO" selected>🔄 Oto (Dönüşümlü Hibrit)</option>
-                        <option value="GLV_6X_BIDIR" style="color:#22d3ee; font-weight:bold;">⚡🎯 GLV 6x + P±iG Çift Yönlü Batch (1 EC → 6 Anahtar)</option>
-                        <option value="SEQ_HASH160_PM" style="color:#38bdf8; font-weight:bold;">➡️🎯 Sıralı Hash160 (P±iG, Tek Montgomery Terslemesi)</option>
-                        <option value="HEX_FREQ_DENSITY" style="color:#10b981; font-weight:bold;">📊🔥 Yapısal CSPRNG Biijeksiyon Kafesi (Hamming + Runs + Shannon)</option>
-                        <option value="ROBERTS_R_SEQUENCE" style="color:#f59e0b; font-weight:bold;">🌟📐 Plastik Oran (R_d Harmonikleri)</option>
-                        <option value="HULL_DOBELL_LCG" style="color:#a78bfa; font-weight:bold;">🔢✨ Hull-Dobell Permütasyonu (Tam Çevrim)</option>
+                        <option value="AUTO" selected>🔄 Oto (Seçkin Hızlılar)</option>
+                        <option value="STEINHAUS_PRIME_HILBERT" style="color:#fbbf24; font-weight:bold;">⚡🌀 Steinhaus Altın Asal + 2-Adik Hilbert (%0 Tekrar, Min Boşluk)</option>
                         <option value="SEQUENTIAL">➡️ Ardışık Dilim (Örtüşmesiz, Hızlı Çapa)</option>
                         <option value="SEQ_BLOCK_JUMP" style="color:#34d399; font-weight:bold;">🔀 Blok-Sıçramalı Ardışık (131k Blok + Asal Sıçrama)</option>
-                        <option value="SCRAMBLED_SOBOL">🔀 Scrambled Sobol (Yüksek Entropi)</option>
-                        <option value="SOBOL">📐 Sobol Quasi (Q-RNG Boşluksuz)</option>
-                        <option value="KRONECKER_LATTICE" style="color:#ec4899; font-weight:bold;">🌟📐 Kronecker Kafesi (4D İrrasyonel)</option>
-                        <option value="HALTON">🎲 Halton (Çok-Boyutlu Dizi)</option>
-                        <option value="WEYL_GOLDEN">✨ Weyl Altın Kafesi (Homojen)</option>
-                        <option value="COPRIME_STRIDE">🔢 Asal Modüler Adımlama</option>
+                        <option value="SEQ_HASH160_PM" style="color:#38bdf8; font-weight:bold;">➡️🎯 Sıralı Hash160 (P±iG, Tek Montgomery Terslemesi)</option>
+                        <option value="GLV_6X_BIDIR" style="color:#22d3ee; font-weight:bold;">⚡🎯 GLV 6x + P±iG Çift Yönlü Batch (1 EC → 6 Anahtar)</option>
                         <option value="ALIGNED_PERM">🧩 Hizalı Permütasyon (Sıfır Tekrar)</option>
-                        <option value="CHAOS">🌀 Deterministik Kaos (Lojistik Harita)</option>
-                        <option value="HILBERT">🌀 Hilbert Fraktal Eğrisi (2B Uzay)</option>
-                        <option value="RANDOM">🎲 Kriptografik Rastgele (CSPRNG)</option>
-                        <option value="WEAK_ENTROPY">⚠️ Zayıf Entropi Modu</option>
-                        <option value="SPHERICAL_ORBITAL">⚛️ Küresel Kuantum Orbitali</option>
-                        <option value="ADDR_HOP_SWEEP">🦘🧹 Sıçra & Süpür (Altın Sıçrama)</option>
-                        <option value="LEVY_FLIGHT">🦅 Lévy Uçuşu (Karekök Fraktal Sıçrama)</option>
-                        <option value="CONTINUED_FRACTIONS">✨ Sürekli Kesirler (Diophantine Kafesi)</option>
-                        <option value="ULAM_SPIRAL">🌀 Ulam-Sacks Parabolik Karekök Spirali</option>
+                        <option value="ROBERTS_R_SEQUENCE" style="color:#f59e0b; font-weight:bold;">🌟📐 Plastik Oran (R_d Harmonikleri)</option>
+                        <option value="HULL_DOBELL_LCG" style="color:#a78bfa; font-weight:bold;">🔢✨ Hull-Dobell Permütasyonu (Tam Çevrim)</option>
                     </select>
                     <button id="btnAutoAlgoConfig" onclick="openAutoAlgoModal()" type="button" style="background:#1e1b4b; border:1px solid #a855f7; color:#c084fc; font-size:11px; height:24px; padding:0 5px; border-radius:3px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; font-weight:bold; transition:all 0.2s;" title="🔄 Oto Arama Algoritma Havuzunu Özelleştir">
                         ⚙️
@@ -2012,27 +1997,16 @@ if (typeof ALL_PUZZLES !== 'undefined' && Array.isArray(ALL_PUZZLES)) {
 window.HISTORICAL_SOLVED_KEYS = HISTORICAL_SOLVED_KEYS;
 
 
-let selectedAlgorithm = 'AUTO'; // 'AUTO', 'RANDOM', 'SOBOL', 'WEYL_GOLDEN', 'COPRIME_STRIDE', 'HILBERT', 'WEAK_ENTROPY', 'CHAOS', 'KANGAROO', 'HALTON', 'SCRAMBLED_SOBOL', 'MCMC', 'SPHERICAL_ORBITAL', 'ADDR_HOP_SWEEP', 'LEVY_FLIGHT', 'CONTINUED_FRACTIONS', 'ULAM_SPIRAL'
+let selectedAlgorithm = 'AUTO';
 let autoAlgoList = [
-    'GLV_6X_BIDIR',
+    'STEINHAUS_PRIME_HILBERT',
     'SEQUENTIAL',
-    'HEX_FREQ_DENSITY',
+    'SEQ_BLOCK_JUMP',
+    'SEQ_HASH160_PM',
+    'GLV_6X_BIDIR',
+    'ALIGNED_PERM',
     'ROBERTS_R_SEQUENCE',
-    'HULL_DOBELL_LCG',
-    'SCRAMBLED_SOBOL',
-    'SOBOL',
-    'KRONECKER_LATTICE',
-    'HALTON',
-    'WEYL_GOLDEN',
-    'COPRIME_STRIDE',
-    'CHAOS',
-    'HILBERT',
-    'SPHERICAL_ORBITAL',
-    'ADDR_HOP_SWEEP',
-    'LEVY_FLIGHT',
-    'CONTINUED_FRACTIONS',
-    'ULAM_SPIRAL',
-    'RANDOM'
+    'HULL_DOBELL_LCG'
 ];
 let autoAlgoIndex = 0;
 let autoAlgoStepCounter = 0;
@@ -2685,15 +2659,15 @@ function getActiveRunningAlgorithm() {
 function getAlgorithmKinematicFamily(curAlgo) {
     const a = curAlgo || getActiveRunningAlgorithm();
     // 1. Aile: Pollard Kangaroo & 2D GLV Sürüleri -> Tuzak-Koruyucu Adiabatik Kayma (%75-%80 Örtüşmeli)
-    if ((typeof a === 'string' && a.startsWith('KANGAROO')) || a === 'GLV_LATTICE_2D' || a === 'SPHERICAL_ORBITAL') {
+    if ((typeof a === 'string' && a.startsWith('KANGAROO')) || a === 'GLV_LATTICE_2D') {
         return 'KANGAROO_ADIABATIC';
     }
     // 2. Aile: Deterministik Süpürücüler -> Kiremit Adımlama (Stepping-Stone Tiling, Sıfır Başa Sarma)
-    if (a === 'SEQUENTIAL' || a === 'SEQ_BLOCK_JUMP' || a === 'ALIGNED_PERM' || a === 'COPRIME_STRIDE') {
+    if (a === 'SEQUENTIAL' || a === 'SEQ_BLOCK_JUMP' || a === 'STEINHAUS_PRIME_HILBERT' || a === 'ALIGNED_PERM') {
         return 'SWEEPER_TILING';
     }
     // 3. Aile: 511-Blok Biijeksiyon & Kuasi-Kafes -> Burst-Kilitli Coprime Sıçrama (Sıfır Örtüşme, Tam Periyot)
-    if (a === 'HEX_FREQ_DENSITY' || a === 'ROBERTS_R_SEQUENCE' || a === 'KRONECKER_LATTICE' || a === 'HULL_DOBELL_LCG' || a === 'ADDR_HOP_SWEEP' || a === 'WEYL_GOLDEN') {
+    if (a === 'ROBERTS_R_SEQUENCE' || a === 'HULL_DOBELL_LCG' || a === 'GLV_6X_BIDIR' || a === 'SEQ_HASH160_PM') {
         return 'BIJECTION_COPRIME_HOP';
     }
     // 4. Aile: Fraktal & Q-RNG Örnekleyiciler -> Çok-Ölçekli Soluklanma (Multi-Scale Breathing & √N Rezonans)
@@ -4415,27 +4389,6 @@ function stepDeterministicChaos() {
 }
 
 let chaosKeyStep = 1;
-function generateDeterministicChaosKey(rangeStart, rangeEnd) {
-    const span = rangeEnd - rangeStart;
-    if (span <= 0n) return rangeStart;
-    // Lojistik harita bit akışı; +64 bit taşma payı modulo yanlılığını ihmal edilebilir yapar
-    const bitCount = Math.min(span.toString(2).length + 64, 320);
-    const wordCount = Math.ceil(bitCount / 32);
-    let hex = '';
-    for (let w = 0; w < wordCount; w++) {
-        let u32 = 0;
-        for (let b = 0; b < 32; b++) {
-            chaosKeyStep++;
-            chaosX = 4.0 * chaosX * (1.0 - chaosX);
-            if (chaosX <= 0.000001 || chaosX >= 0.999999 || isNaN(chaosX)) {
-                chaosX = 0.14159265 + ((chaosKeyStep * 0.031) % 0.8);
-            }
-            u32 = (u32 << 1) | (chaosX > 0.5 ? 1 : 0);
-        }
-        hex += (u32 >>> 0).toString(16).padStart(8, '0');
-    }
-    return rangeStart + (BigInt('0x' + hex) % (span + 1n));
-}
 
 function getNextPhysicsPercent() {
     let pct = 0;
@@ -5020,13 +4973,9 @@ function generatePrefixKey(targetStart, targetEnd, prefixHex, suffixHex = '', al
     const bits = (entBits !== null && entBits !== undefined) ? entBits : (typeof selectedEntropyBits !== 'undefined' ? selectedEntropyBits : 0);
 
     if (!prefixHex && !suffixHex) {
-        if (activeA === 'CHAOS') return generateDeterministicChaosKey(targetStart, targetEnd);
-        if (activeA === 'SOBOL') return generateSobolKey(targetStart, targetEnd);
-        if (activeA === 'WEYL_GOLDEN') return generateWeylGoldenKey(targetStart, targetEnd);
-        if (activeA === 'COPRIME_STRIDE') return generateCoprimeStrideKey(targetStart, targetEnd);
         if (activeA === 'ALIGNED_PERM') return generateAlignedPermKey(targetStart, targetEnd);
-        if (activeA === 'HILBERT') return generateHilbertKey(targetStart, targetEnd);
-        if (activeA === 'WEAK_ENTROPY' && bits !== -1) return generateWeakEntropyKey(targetStart, targetEnd, bits);
+        if (activeA === 'ROBERTS_R_SEQUENCE') return generateRobertsRKey(targetStart, targetEnd);
+        if (activeA === 'HULL_DOBELL_LCG') return generateHullDobellKey(targetStart, targetEnd);
         if (activeA === 'KANGAROO' || activeA === 'GLV_LATTICE_2D' || activeA === 'KANGAROO_KRONECKER' || activeA === 'KANGAROO_SOBOL' || activeA === 'KANGAROO_GLV' || activeA === 'KANGAROO_MONTGOMERY' || activeA === 'KANGAROO_ANCHOR' || activeA === 'KANGAROO_ALIGNED' || activeA === 'KANGAROO_4WAY_GPR') return generateKangarooKey(targetStart, targetEnd);
         return randomBigIntInRange(targetStart, targetEnd);
     }
@@ -5077,39 +5026,8 @@ function generatePrefixKey(targetStart, targetEnd, prefixHex, suffixHex = '', al
     const middleLen = targetLen - p.length - s.length;
     for (let attempt = 0; attempt < 50; attempt++) {
         let randPart = '';
-        if (activeA === 'WEAK_ENTROPY' && bits !== -1) {
-            const wMode = attempt % 3;
-            if (wMode === 0) {
-                const ch = '0123456789abcdef'[Math.floor(Math.random() * 16)];
-                randPart = ch.repeat(middleLen);
-            } else if (wMode === 1) {
-                const arr = new Array(middleLen).fill('0');
-                const flips = Math.min(middleLen, Math.floor(Math.random() * 3) + 1);
-                for (let f = 0; f < flips; f++) {
-                    arr[Math.floor(Math.random() * middleLen)] = '0123456789abcdef'[Math.floor(Math.random() * 16)];
-                }
-                randPart = arr.join('');
-            } else {
-                let state = (Math.floor(Math.random() * 0xFFFFFFFF) >>> 0);
-                while (randPart.length < middleLen) {
-                    state = ((state * 1103515245 + 12345) >>> 0);
-                    randPart += state.toString(16).padStart(8, '0');
-                }
-                randPart = randPart.slice(0, middleLen);
-            }
-        } else if (activeA === 'HILBERT') {
-            hilbertStep++;
-            const cellIdx = (BigInt(hilbertStep) * 28657n) % 65536n;
-            let hFill = cellIdx.toString(16).padStart(4, '0');
-            while (hFill.length < middleLen) {
-                const subCoord = ((BigInt(hilbertStep) + BigInt(hFill.length)) * 104729n) & 0xFFFFFFFFn;
-                hFill += subCoord.toString(16).padStart(8, '0');
-            }
-            randPart = hFill.slice(0, middleLen);
-        } else {
-            while (randPart.length < middleLen) {
-                randPart += Math.floor(Math.random() * 0x100000000).toString(16).padStart(8, '0');
-            }
+        while (randPart.length < middleLen) {
+            randPart += Math.floor(Math.random() * 0x100000000).toString(16).padStart(8, '0');
         }
         randPart = randPart.slice(0, middleLen);
         const fullHex = p + randPart + s;
@@ -5117,13 +5035,7 @@ function generatePrefixKey(targetStart, targetEnd, prefixHex, suffixHex = '', al
         if (val >= effStart && val <= effEnd) return val;
     }
     
-    if (activeA === 'CHAOS') return generateDeterministicChaosKey(effStart, effEnd);
-    if (activeA === 'SOBOL') return generateSobolKey(effStart, effEnd);
-    if (activeA === 'WEYL_GOLDEN') return generateWeylGoldenKey(effStart, effEnd);
-    if (activeA === 'COPRIME_STRIDE') return generateCoprimeStrideKey(effStart, effEnd);
     if (activeA === 'ALIGNED_PERM') return generateAlignedPermKey(effStart, effEnd);
-    if (activeA === 'HILBERT') return generateHilbertKey(effStart, effEnd);
-    if (activeA === 'WEAK_ENTROPY' && bits !== -1) return generateWeakEntropyKey(effStart, effEnd, bits);
     if (activeA === 'KANGAROO' || activeA === 'GLV_LATTICE_2D' || activeA === 'KANGAROO_KRONECKER' || activeA === 'KANGAROO_SOBOL' || activeA === 'KANGAROO_GLV' || activeA === 'KANGAROO_MONTGOMERY' || activeA === 'KANGAROO_ANCHOR' || activeA === 'KANGAROO_ALIGNED' || activeA === 'KANGAROO_4WAY_GPR') return generateKangarooKey(effStart, effEnd);
     return randomBigIntInRange(effStart, effEnd);
 }
@@ -6856,30 +6768,16 @@ function setAlgorithm(algo, isRemoteSync = false) {
     const logAlgo = document.getElementById('logAlgo');
     if (logAlgo) {
         const algoNames = {
-            'AUTO': '🔄 Oto Hibrit Sürü (19 Algoritma Dönüşümlü)',
-            'HEX_FREQ_DENSITY': '📊🔥 Yapısal CSPRNG Biijeksiyon Kafesi (Hamming + Runs + Shannon)',
+            'AUTO': '🔄 Oto Hibrit Sürü (8 Seçkin Hızlı Algoritma)',
+            'STEINHAUS_PRIME_HILBERT': '⚡🌀 Steinhaus Altın Asal + 2-Adik Hilbert (%0 Tekrar, Min Boşluk)',
+            'SEQUENTIAL': '➡️ Ardışık Dilim (Örtüşmesiz, Hızlı Çapa)',
+            'SEQ_BLOCK_JUMP': '🔀 Blok-Sıçramalı Ardışık (131k Blok + Asal Sıçrama)',
+            'SEQ_HASH160_PM': '➡️🎯 Sıralı Hash160 (P±iG, Tek Montgomery Terslemesi)',
+            'GLV_6X_BIDIR': '⚡🎯 GLV 6x + P±iG Çift Yönlü Batch (1 EC → 6 Anahtar)',
+            'ALIGNED_PERM': '🧩 Hizalı Permütasyon (Sıfır Tekrar)',
             'ROBERTS_R_SEQUENCE': '🌟📐 Plastik Oran (R_d Harmonikleri)',
             'HULL_DOBELL_LCG': '🔢✨ Hull-Dobell Permütasyonu (Tam Çevrim)',
             'KANGAROO_4WAY_GPR': '🦘⚡ 4-Kanguru GPR Modeli (1.714√N + Negasyon)',
-            'RANDOM': '🎲 Kriptografik Rastgele (CSPRNG)',
-            'SOBOL': '🧬 Sobol Kuasi-Rastgele (Boşluksuz)',
-            'SEQUENTIAL': '➡️ Ardışık Dilim (Örtüşmesiz, Hızlı Çapa)',
-            'SEQ_BLOCK_JUMP': '🔀 Blok-Sıçramalı Ardışık (131k Blok + Asal Sıçrama)',
-            'SCRAMBLED_SOBOL': '🔀 Scrambled Sobol (Yüksek Entropi)',
-            'WEYL_GOLDEN': '✨ Weyl Altın Kafesi (Homojen)',
-            'COPRIME_STRIDE': '🔢 Asal Modüler Adımlama',
-            'ALIGNED_PERM': '🧩 Hizalı Permütasyon (Sıfır Tekrar)',
-            'KRONECKER_LATTICE': '🌟📐 Kronecker Kafesi',
-            'HALTON': '🎲 Halton (Çok-Boyutlu)',
-            'CHAOS': '🌀 Deterministik Kaos (Lojistik Harita)',
-            'HILBERT': '🌀 Hilbert Fraktal (2B Uzay)',
-            'GLV_ENDOMORPHISM': '⚡ GLV Endomorfizma Hızlandırması',
-            'CHEBYSHEV': '📈 Chebyshev Polinomik Salınım',
-            'MODULAR_INVERSE': '🔄 Modüler Ters Çevrim',
-            'SHANNON_ENTROPY': '📊 Shannon Entropi Filtresi',
-            'WEAK_ENTROPY': '⚠️ Zayıf Entropi Modu',
-            'MCMC': '🎰 MCMC (Markov Yürüyüşü)',
-            'SPHERICAL_ORBITAL': '⚛️ Küresel Kuantum Orbitali',
             'KANGAROO': '🦘 Pollard Kanguru (O(√N))',
             'GLV_LATTICE_2D': '🦘 GLV Kafes Kanguru (2D Hızlandırılmış)',
             'KANGAROO_KRONECKER': '⚡ 🦘 Kronecker-Kangaroo (8D İrrasyonel Kafes)',
@@ -6889,13 +6787,7 @@ function setAlgorithm(algo, isRemoteSync = false) {
             'KANGAROO_ANCHOR': '🦘⚓ Evrensel Çapa & Birikimli Tuzak',
             'KANGAROO_ALIGNED': '🦘🧩 Hizalı Sürü Kangaroo',
             'BSGS_BLOOM': '🎯⚡ BSGS + Bloom + P±iG (%100 Deterministik O(√N))',
-            'MULTI_TARGET_RHO': '🕸️⚡ Çoklu-Hedef Paralel Rho + GLV-6x (Tüm PubKeyler)',
-            'GLV_6X_BIDIR': '⚡🎯 GLV 6x + P±iG Çift Yönlü Batch (1 EC → 6 Anahtar)',
-            'SEQ_HASH160_PM': '➡️🎯 Sıralı Hash160 (P±iG, Tek Montgomery Terslemesi)',
-            'ADDR_HOP_SWEEP': '🦘🧹 Sıçra & Süpür (Altın Sıçrama)',
-            'LEVY_FLIGHT': '🦅 Lévy Uçuşu (Karekök Fraktal Sıçrama)',
-            'CONTINUED_FRACTIONS': '✨ Sürekli Kesirler (Diophantine Kafesi)',
-            'ULAM_SPIRAL': '🌀 Ulam-Sacks Parabolik Karekök Spirali'
+            'MULTI_TARGET_RHO': '🕸️⚡ Çoklu-Hedef Paralel Rho + GLV-6x (Tüm PubKeyler)'
         };
         logAlgo.innerText = algoNames[algo] || ('⚙️ ' + algo);
     }
@@ -7899,113 +7791,11 @@ function hilbertD2XY(order, d) {
 }
 
 let mainSobolStep = 1;
-function generateSobolKey(rangeStart, rangeEnd) {
-    mainSobolStep++;
-    const totalRange = rangeEnd - rangeStart;
-    // Başlangıç ofseti (Standart Başlangıç seçicisi): önceden bu değişken yalnızca Weyl/Coprime içinde tanımlıydı, Sobol'da ReferenceError veriyordu
-    const baseOffset = (typeof stdAlgorithmStartOffsetRatio !== 'undefined' && stdAlgorithmStartOffsetRatio > 0)
-        ? (totalRange * BigInt(Math.round(stdAlgorithmStartOffsetRatio * 1000000))) / 1000000n : 0n;
-    if (totalRange <= 0n) return rangeStart;
-    let n = BigInt(mainSobolStep);
-    let rev = 0n;
-    let temp = n & 0xFFFFFFFFFFFFFFFFn;
-    for (let i = 0; i < 64; i++) {
-        rev = (rev << 1n) | (temp & 1n);
-        temp >>= 1n;
-    }
-    const g = n ^ (n >> 1n);
-    const mix = (rev ^ (g * 0x9E3779B97F4A7C15n)) & 0xFFFFFFFFFFFFFFFFn;
-    const spanBits = totalRange.toString(2).length;
-    let offset;
-    if (spanBits > 120) {
-        const g2 = ((n * 0x517cc1b727220a95n) ^ 0x6c62272e07bb0142n) & 0xFFFFFFFFFFFFFFFFn;
-        const g3 = ((n * 0x94d049bb133111ebn) ^ 0xbf58476d1ce4e5b9n) & 0xFFFFFFFFFFFFFFFFn;
-        const fullMix = (mix << 128n) | (g2 << 64n) | g3;
-        offset = (fullMix * (totalRange + 1n)) >> 192n;
-    } else if (spanBits > 60) {
-        const g2 = ((n * 0x517cc1b727220a95n) ^ 0x6c62272e07bb0142n) & 0xFFFFFFFFFFFFFFFFn;
-        const fullMix = (mix << 64n) | g2;
-        offset = (fullMix * (totalRange + 1n)) >> 128n;
-    } else {
-        offset = (mix * (totalRange + 1n)) >> 64n;
-    }
-    const cand = rangeStart + (offset % (totalRange + 1n));
-    return cand > rangeEnd ? rangeEnd : cand;
-}
 let mainScrambledSobolStep = 1;
-function generateScrambledSobolKey(rangeStart, rangeEnd) {
-    mainScrambledSobolStep++;
-    const totalRange = rangeEnd - rangeStart;
-    if (totalRange <= 0n) return rangeStart;
-    let n = BigInt(mainScrambledSobolStep);
-    const g = n ^ (n >> 1n);
-    let s1 = (g ^ 0x6a09e667f3bcc908n) * 0x9e3779b97f4a7c15n;
-    s1 ^= (s1 >> 32n);
-    s1 = (s1 * 0xbf58476d1ce4e5b9n) & 0xFFFFFFFFFFFFFFFFn;
-    s1 ^= (s1 >> 27n);
-    let rev = 0n, temp = s1;
-    for (let i = 0; i < 64; i++) {
-        rev = (rev << 1n) | (temp & 1n);
-        temp >>= 1n;
-    }
-    const spanBits = totalRange.toString(2).length;
-    let offset;
-    if (spanBits > 120) {
-        let s2 = (g ^ 0xbb67ae8584caa73bn) * 0x517cc1b727220a95n;
-        s2 ^= (s2 >> 29n);
-        let s3 = (g ^ 0x3c6ef372fe94f82bn) * 0x94d049bb133111ebn;
-        s3 ^= (s3 >> 31n);
-        const fullMix = (rev << 128n) | ((s2 & 0xFFFFFFFFFFFFFFFFn) << 64n) | (s3 & 0xFFFFFFFFFFFFFFFFn);
-        offset = (fullMix * (totalRange + 1n)) >> 192n;
-    } else if (spanBits > 60) {
-        let s2 = (g ^ 0xbb67ae8584caa73bn) * 0x517cc1b727220a95n;
-        s2 ^= (s2 >> 29n);
-        const fullMix = (rev << 64n) | (s2 & 0xFFFFFFFFFFFFFFFFn);
-        offset = (fullMix * (totalRange + 1n)) >> 128n;
-    } else {
-        offset = (rev * (totalRange + 1n)) >> 64n;
-    }
-    const cand = rangeStart + offset;
-    return cand > rangeEnd ? rangeEnd : cand;
-}
 
 let mainHaltonStep = 1n;
 const HALTON_POW3_40 = 12157665459056928801n; // 3^40 < 2^64
 const HALTON_POW5_27 = 7450580596923828125n;  // 5^27 < 2^64
-function generateHaltonKey(rangeStart, rangeEnd) {
-    mainHaltonStep++;
-    const totalRange = rangeEnd - rangeStart;
-    if (totalRange <= 0n) return rangeStart;
-    const n = mainHaltonStep;
-    // 1. Taban-2 Tam 64-Bit Radikal Ters: Φ_2(n) * 2^64
-    let rev2 = 0n, temp = n & 0xFFFFFFFFFFFFFFFFn;
-    for (let i = 0; i < 64; i++) {
-        rev2 = (rev2 << 1n) | (temp & 1n);
-        temp >>= 1n;
-    }
-    // 2. Taban-3 Tam 64-Bit Sabit Noktalı Radikal Ters: Φ_3(n) * 2^64
-    let rev3Int = 0n, n3 = n;
-    for (let i = 0; i < 40; i++) {
-        rev3Int = rev3Int * 3n + (n3 % 3n);
-        n3 /= 3n;
-    }
-    const frac3 = (rev3Int << 64n) / HALTON_POW3_40;
-    // 3. Taban-5 Tam 64-Bit Sabit Noktalı Radikal Ters: Φ_5(n) * 2^64
-    let rev5Int = 0n, n5 = n;
-    for (let i = 0; i < 27; i++) {
-        rev5Int = rev5Int * 5n + (n5 % 5n);
-        n5 /= 5n;
-    }
-    const frac5 = (rev5Int << 64n) / HALTON_POW5_27;
-    // Torusal mod 2^64 birleşimi (192-bit tam çözünürlük, sıfır kayan nokta kaybı)
-    const hi64 = (rev2 + frac3) & 0xFFFFFFFFFFFFFFFFn;
-    const mid64 = (frac3 ^ frac5) & 0xFFFFFFFFFFFFFFFFn;
-    const lo64 = (frac5 + (rev2 * 0x9E3779B97F4A7C15n)) & 0xFFFFFFFFFFFFFFFFn;
-    const halton192 = (hi64 << 128n) | (mid64 << 64n) | lo64;
-    const offset = ((totalRange + 1n) * halton192) >> 192n;
-    const cand = rangeStart + offset;
-    return cand > rangeEnd ? rangeEnd : cand;
-}
 
 const MAIN_KRONECKER_CONSTANTS_64 = [
     0x6A09E667F3BCC908n,
@@ -8014,49 +7804,8 @@ const MAIN_KRONECKER_CONSTANTS_64 = [
     0xA54FF53A5F1D36F1n
 ];
 let mainKroneckerStep = 0n;
-function generateKroneckerKey(rangeStart, rangeEnd) {
-    const s = toBigIntSafe(rangeStart);
-    const e = toBigIntSafe(rangeEnd);
-    const span = (e > s) ? (e - s + 1n) : 1n;
-    mainKroneckerStep++;
-    const n = mainKroneckerStep;
-    const cIdx = Number(n & 3n);
-    const v0 = (n * MAIN_KRONECKER_CONSTANTS_64[cIdx]) & 0xFFFFFFFFFFFFFFFFn;
-    const v1 = (n * MAIN_KRONECKER_CONSTANTS_64[(cIdx + 1) & 3]) & 0xFFFFFFFFFFFFFFFFn;
-    const v2 = (n * MAIN_KRONECKER_CONSTANTS_64[(cIdx + 2) & 3]) & 0xFFFFFFFFFFFFFFFFn;
-    const v3 = (n * MAIN_KRONECKER_CONSTANTS_64[(cIdx + 3) & 3]) & 0xFFFFFFFFFFFFFFFFn;
-    const frac256 = (v0 << 192n) | (v1 << 128n) | (v2 << 64n) | v3;
-    const offset = (span * frac256) >> 256n;
-    const cand = s + offset;
-    return (cand > e) ? e : ((cand < s) ? s : cand);
-}
-function generateWorkerKroneckerKey(rangeStart, rangeEnd) {
-    return generateKroneckerKey(rangeStart, rangeEnd);
-}
 
 let mainWeylStep = 1n;
-function generateWeylGoldenKey(rangeStart, rangeEnd) {
-    mainWeylStep++;
-    const totalRange = rangeEnd - rangeStart;
-    if (totalRange <= 0n) return rangeStart;
-    const weylFrac = (mainWeylStep * 0x9E3779B97F4A7C15n) & 0xFFFFFFFFFFFFFFFFn;
-    const spanBits = totalRange.toString(2).length;
-    let offset;
-    if (spanBits > 120) {
-        const weylFrac2 = (mainWeylStep * 0xC6A4A7935BD1E995n) & 0xFFFFFFFFFFFFFFFFn;
-        const weylFrac3 = (mainWeylStep * 0x94D049BB133111EBn) & 0xFFFFFFFFFFFFFFFFn;
-        const fullFrac = (weylFrac << 128n) | (weylFrac2 << 64n) | weylFrac3;
-        offset = (fullFrac * (totalRange + 1n)) >> 192n;
-    } else if (spanBits > 60) {
-        const weylFrac2 = (mainWeylStep * 0xC6A4A7935BD1E995n) & 0xFFFFFFFFFFFFFFFFn;
-        const fullFrac = (weylFrac << 64n) | weylFrac2;
-        offset = (fullFrac * (totalRange + 1n)) >> 128n;
-    } else {
-        offset = (weylFrac * (totalRange + 1n)) >> 64n;
-    }
-    const cand = rangeStart + offset;
-    return cand > rangeEnd ? rangeEnd : cand;
-}
 
 let mainCoprimeStep = 1n;
 // 🧩 HİZALI PERMÜTASYON (ana thread yedek yolu): idx = (i·g) mod W, gcd(g,W)=1 -> aralığın TÜM anahtarları sıfır tekrarla, altın oranlı yayılımla gezilir
@@ -8286,24 +8035,6 @@ function _buildMainHexFreqWord64(seedStep, workerIdx) {
     }
     return word & 0xFFFFFFFFFFFFFFFFn;
 }
-function generateHexFreqDensityKey(rangeStart, rangeEnd, workerIdx = 0) {
-    mainHexFreqStep++;
-    const s = toBigIntSafe(rangeStart);
-    const e = toBigIntSafe(rangeEnd);
-    const totalRange = (e > s) ? (e - s) : 0n;
-    if (totalRange <= 0n) return s;
-    // Küçük veya daraltılmış uzaylarda (<= 16M anahtar) sıfır boşluklu tam periyot modüler biijeksiyon
-    if (totalRange <= 16777216n) {
-        return generateHullDobellKey(s, e, workerIdx, 1);
-    }
-    const frac1 = _buildHexFreqWord64(mainHexFreqStep, workerIdx);
-    const frac2 = _buildHexFreqWord64(mainHexFreqStep + 0x517CC1B727220A95n, workerIdx + 7);
-    const frac3 = _buildHexFreqWord64(mainHexFreqStep + 0x9E3779B97F4A7C15n, workerIdx + 13);
-    const fullFrac192 = (frac1 << 128n) | (frac2 << 64n) | frac3;
-    const offset = (fullFrac192 * (totalRange + 1n)) >> 192n;
-    const cand = s + offset;
-    return cand > e ? e : cand;
-}
 // 🔢✨ HULL-DOBELL TEOREMİ İLE TAM PERİYOTLU MODÜLER PERMÜTASYON (Sıfır Tekrar, Sıfır Boşluk)
 let mainHullDobellStep = 0n;
 let _mainHullDobellState = null;
@@ -8330,55 +8061,7 @@ function generateHullDobellKey(rangeStart, rangeEnd, workerIdx = 0, totalWorkers
     return s + offset;
 }
 
-function generateCoprimeStrideKey(rangeStart, rangeEnd) {
-    mainCoprimeStep++;
-    const totalRange = rangeEnd - rangeStart;
-    if (totalRange <= 0n) return rangeStart;
-    const mod = totalRange + 1n;
-    const stride = (totalRange > 0xFFFFFFFFFFFFFFFFn) ? ((0xC6A4A7935BD1E995n * 0x9E3779B97F4A7C15n) | 1n) : (0xC6A4A7935BD1E995n | 1n);
-    const offset = (mainCoprimeStep * stride) % mod;
-    return rangeStart + (offset < 0n ? -offset : offset);
-}
 
-function generateHilbertKey(rangeStart, rangeEnd) {
-    hilbertStep++;
-    const totalRange = rangeEnd - rangeStart;
-    if (totalRange <= 0n) return rangeStart;
-
-    // Küçük uzaylar için (test bulmacaları vb.): tüm aralıkta modüler dönüş
-    if (totalRange < HILBERT_TOTAL_CELLS) {
-        const offset = (hilbertStep * HILBERT_STRIDE) % (totalRange + 1n);
-        const key = rangeStart + offset;
-        window._lastHilbertCoords = { 
-            x: Number(offset % 256n), 
-            y: Number((offset / 256n) % 256n) 
-        };
-        return key;
-    }
-    
-    // Büyük uzaylar için: %100 2D Space-Filling Hilbert biijeksiyonu d -> (x, y) -> y * N + x
-    const cellIndex = (hilbertStep * HILBERT_STRIDE) % HILBERT_TOTAL_CELLS;
-    const { x, y } = hilbertD2XY(HILBERT_ORDER, cellIndex);
-    const spatialCellIndex = (BigInt(y) << 8n) | BigInt(x);
-    
-    const cellSpan = totalRange + 1n;
-    const cellStart0 = rangeStart + (spatialCellIndex * cellSpan) / HILBERT_TOTAL_CELLS;
-    const cellSize = (rangeStart + ((spatialCellIndex + 1n) * cellSpan) / HILBERT_TOTAL_CELLS) - cellStart0;
-    const cellStart = cellStart0;
-    
-    let microOffset = 0n;
-    if (cellSize > 1n) {
-        const w1 = (hilbertStep * 0x9E3779B97F4A7C15n) & 0xFFFFFFFFFFFFFFFFn;
-        const w2 = (hilbertStep * 0xBF58476D1CE4E5B9n) & 0xFFFFFFFFFFFFFFFFn;
-        const frac128 = (w1 << 64n) | w2;
-        microOffset = (cellSize * frac128) >> 128n;
-    }
-    
-    const key = cellStart + microOffset;
-    window._lastHilbertCoords = { x, y };
-    
-    return (key >= rangeStart && key <= rangeEnd) ? key : rangeStart + (key % totalRange);
-}
 
 let weakEntropyCounter = 0;
 const WEAK_REPETITIVE_CHARS = '0123456789abcdef';
@@ -8414,175 +8097,6 @@ const WEAK_BRAIN_WORDS = [
     "puzzle","challenge","2015","january"
 ];
 
-function generateWeakEntropyKey(rangeStart, rangeEnd, entropyBits) {
-    const entBits = Number((typeof entropyBits !== 'undefined' && entropyBits !== null) ? entropyBits : (typeof selectedEntropyBits !== 'undefined' ? selectedEntropyBits : 0));
-    if (entBits === -1) {
-        return randomBigIntInRange(rangeStart, rangeEnd);
-    }
-    weakEntropyCounter++;
-    const span = rangeEnd - rangeStart;
-    if (span <= 0n) return rangeStart;
-
-    const totalBits = BigInt(span.toString(2).length);
-    const c = BigInt(weakEntropyCounter);
-
-    // --- 1. SPESİFİK BİT DERİNLİKLERİ ---
-    if (entBits === 32) {
-        const sub = Number((c / 7n) % 3n);
-        let seed = 0n;
-        if (sub === 0) {
-            seed = (c * 1103515245n + 12345n) & 0xFFFFFFFFn;
-        } else if (sub === 1) {
-            const ts = 1230940800n + (c % 220665600n);
-            seed = (ts * 1664525n + 1013904223n) & 0xFFFFFFFFn;
-        } else {
-            seed = (c * 214013n + 2531011n) & 0xFFFFFFFFn;
-        }
-        let state = seed;
-        let val = 0n;
-        let bits = 0n;
-        while (bits < totalBits) {
-            state = (state * 1664525n + 1013904223n) & 0xFFFFFFFFn;
-            val = (val << 32n) | state;
-            bits += 32n;
-        }
-        return rangeStart + (val % (span + 1n));
-    } else if (entBits === 40) {
-        const mW = (521288629n + c) & 0xFFFFFn;
-        const mZ = (362436069n + (c >> 16n)) & 0xFFFFFn;
-        let state = ((mZ << 20n) | mW) & 0xFFFFFFFFFFn;
-        let val = 0n;
-        let bits = 0n;
-        while (bits < totalBits) {
-            state = (state * 25214903917n + 11n) & 0xFFFFFFFFFFn;
-            val = (val << 40n) | state;
-            bits += 40n;
-        }
-        return rangeStart + (val % (span + 1n));
-    } else if (entBits === 48) {
-        const sub = Number((c / 7n) % 2n);
-        let seed = 0n;
-        if (sub === 0) {
-            seed = (c * 25214903917n + 11n) & 0xFFFFFFFFFFFFn;
-        } else {
-            const mW = (521288629n + c) & 0xFFFFn;
-            const mZ = (362436069n + (c >> 16n)) & 0xFFFFn;
-            const res32 = (((36969n * (mZ & 65535n) + (mZ >> 16n)) & 0xFFFFn) << 16n) + ((18000n * (mW & 65535n) + (mW >> 16n)) & 0xFFFFn);
-            seed = ((c & 0xFFFFn) << 32n) | (res32 & 0xFFFFFFFFn);
-        }
-        let state = seed;
-        let val = 0n;
-        let bits = 0n;
-        while (bits < totalBits) {
-            state = (state * 25214903917n + 11n) & 0xFFFFFFFFFFFFn;
-            val = (val << 48n) | state;
-            bits += 48n;
-        }
-        return rangeStart + (val % (span + 1n));
-    } else if (entBits === 64) {
-        let z = (c * 0x9e3779b97f4a7c15n + 1n) & 0xFFFFFFFFFFFFFFFFn;
-        let val = 0n;
-        let bits = 0n;
-        while (bits < totalBits) {
-            z = (z + 0x9e3779b97f4a7c15n) & 0xFFFFFFFFFFFFFFFFn;
-            let temp = z;
-            temp = ((temp ^ (temp >> 30n)) * 0xbf58476d1ce4e5b9n) & 0xFFFFFFFFFFFFFFFFn;
-            temp = ((temp ^ (temp >> 27n)) * 0x94d049bb133111ebn) & 0xFFFFFFFFFFFFFFFFn;
-            val = (val << 64n) | ((temp ^ (temp >> 31n)) & 0xFFFFFFFFFFFFFFFFn);
-            bits += 64n;
-        }
-        return rangeStart + (val % (span + 1n));
-    }
-
-    // --- 2. OTO / KARMA MODEL (5 KATEGORİ) ---
-    const category = Number(c % 5n);
-
-    // 1. KATEGORİ: 32-Bit Zayıf Entropi PRNG Simülatörü (LCG)
-    if (category === 0) {
-        let state = (c * 1103515245n + 12345n) & 0xFFFFFFFFn;
-        let val = 0n;
-        let bits = 0n;
-        while (bits < totalBits) {
-            state = (state * 1664525n + 1013904223n) & 0xFFFFFFFFn;
-            val = (val << 32n) | state;
-            bits += 32n;
-        }
-        return rangeStart + (val % (span + 1n));
-    }
-    // 2. KATEGORİ: Düşük & Yüksek Hamming Ağırlığı (Seyrek Bitler)
-    else if (category === 1) {
-        const sub = Number((c / 5n) % 4n);
-        let val = 0n;
-        if (sub === 0) {
-            const b1 = (c * 7n) % totalBits;
-            const b2 = (c * 13n) % totalBits;
-            val = (1n << b1) | (1n << b2);
-        } else if (sub === 1) {
-            const b1 = (c * 3n) % totalBits;
-            const b2 = (c * 11n) % totalBits;
-            const b3 = (c * 19n) % totalBits;
-            const b4 = (c * 29n) % totalBits;
-            val = (1n << b1) | (1n << b2) | (1n << b3) | (1n << b4);
-        } else if (sub === 2) {
-            const mask = (1n << totalBits) - 1n;
-            const b1 = (c * 17n) % totalBits;
-            const b2 = (c * 23n) % totalBits;
-            val = mask ^ ((1n << b1) | (1n << b2));
-        } else {
-            val = (c * 65537n) % ((span > 0xFFFFFFFFn) ? 0xFFFFFFFFn : (span + 1n));
-        }
-        return rangeStart + (val % (span + 1n));
-    }
-    // 3. KATEGORİ: Tekrarlayan Byte & Nibble Kalıpları
-    else if (category === 2) {
-        const pat = WEAK_PATS[Number((c / 5n) % BigInt(WEAK_PATS.length))];
-        const hexLen = Math.max(1, Math.ceil(Number(totalBits) / 4));
-        const repeats = Math.floor(hexLen / pat.length) + 2;
-        const fullHex = pat.repeat(repeats).slice(0, hexLen);
-        const val = BigInt('0x' + fullHex) ^ ((c * 13n) % 1024n);
-        return rangeStart + (val % (span + 1n));
-    }
-    // 4. KATEGORİ: Kritik Sınır & Kesir Noktaları (Start, End, %50, %61.8, %15.789)
-    else if (category === 3) {
-        const sub = Number((c / 5n) % 6n);
-        const delta = (c * 257n) % 1000000n + 1n;
-        if (sub === 0) {
-            return rangeStart + (delta % (span + 1n));
-        } else if (sub === 1) {
-            const cand = rangeEnd - (delta % (span + 1n));
-            return (cand >= rangeStart) ? cand : rangeStart;
-        } else if (sub === 2) {
-            const mid = rangeStart + (span / 2n);
-            const cand = mid + delta - 500000n;
-            return (cand >= rangeStart && cand <= rangeEnd) ? cand : rangeStart;
-        } else if (sub === 3) {
-            const phiPos = rangeStart + (span * 6180339887n / 10000000000n);
-            const cand = phiPos + delta - 500000n;
-            return (cand >= rangeStart && cand <= rangeEnd) ? cand : rangeStart;
-        } else if (sub === 4) {
-            const ratioPos = rangeStart + (span * 3n / 19n);
-            const cand = ratioPos + delta - 500000n;
-            return (cand >= rangeStart && cand <= rangeEnd) ? cand : rangeStart;
-        } else {
-            const qPos = (c % 2n === 0n) ? (rangeStart + span / 4n) : (rangeStart + 3n * span / 4n);
-            const cand = qPos + delta - 500000n;
-            return (cand >= rangeStart && cand <= rangeEnd) ? cand : rangeStart;
-        }
-    }
-    // 5. KATEGORİ: Brainwallet & SHA256 Türetmeleri
-    else {
-        const word = WEAK_BRAIN_WORDS[Number((c / 5n) % BigInt(WEAK_BRAIN_WORDS.length))];
-        const phrase = word + '_' + Number(c % 10000n);
-        let hashHex = '';
-        if (typeof CryptoJS !== 'undefined' && CryptoJS.SHA256) {
-            hashHex = CryptoJS.SHA256(phrase).toString();
-        } else {
-            hashHex = ((c * 0x517CC1B727220A95n) & 0xFFFFFFFFFFFFFFFFn).toString(16).repeat(4);
-        }
-        const val = BigInt('0x' + hashHex);
-        return rangeStart + (val % (span + 1n));
-    }
-}
 
 // ============================================================
 // 🦘 POLLARD'S KANGAROO (LAMBDA) ELİPTİK EĞRİ ÇARPIŞMA MOTORU O(√N)
@@ -8764,42 +8278,6 @@ let mainAddrHopSweepState = {
     rangeEnd: 0n
 };
 
-function generateAddrHopSweepKey(rangeStart, rangeEnd) {
-    const s = toBigIntSafe(rangeStart);
-    const e = toBigIntSafe(rangeEnd);
-    const span = (e > s) ? (e - s + 1n) : 1n;
-    if (mainAddrHopSweepState.rangeStart !== s || mainAddrHopSweepState.rangeEnd !== e || mainAddrHopSweepState.anchor === 0n) {
-        mainAddrHopSweepState.rangeStart = s;
-        mainAddrHopSweepState.rangeEnd = e;
-        mainAddrHopSweepState.sweepIndex = 0;
-        mainAddrHopSweepState.hopCount = 0n;
-        const kStratMain = (typeof kangarooBaseStrategy !== 'undefined') ? kangarooBaseStrategy : 'START_0';
-        const kSeedMain = (typeof getOrRefreshSessionSeedHex === 'function') ? BigInt('0x' + getOrRefreshSessionSeedHex(false)) : 0n;
-        const baseStart = (typeof RealPollardKangaroo !== 'undefined' && typeof RealPollardKangaroo.resolveStrategyBaseOffset === 'function')
-            ? RealPollardKangaroo.resolveStrategyBaseOffset(kStratMain, span, kSeedMain)
-            : 0n;
-        mainAddrHopSweepState.anchor = s + (baseStart % span);
-    }
-
-    if (mainAddrHopSweepState.sweepIndex === 0) {
-        mainAddrHopSweepState.hopCount++;
-        const weylFrac = (mainAddrHopSweepState.hopCount * 6180339887498948482n) % 10000000000000000000n;
-        const kStratMain = (typeof kangarooBaseStrategy !== 'undefined') ? kangarooBaseStrategy : 'START_0';
-        const kSeedMain = (typeof getOrRefreshSessionSeedHex === 'function') ? BigInt('0x' + getOrRefreshSessionSeedHex(false)) : 0n;
-        const baseStart = (typeof RealPollardKangaroo !== 'undefined' && typeof RealPollardKangaroo.resolveStrategyBaseOffset === 'function')
-            ? RealPollardKangaroo.resolveStrategyBaseOffset(kStratMain, span, kSeedMain)
-            : 0n;
-        mainAddrHopSweepState.anchor = s + ((baseStart + (span * weylFrac) / 10000000000000000000n) % span);
-    }
-
-    const cand = mainAddrHopSweepState.anchor + BigInt(mainAddrHopSweepState.sweepIndex);
-    mainAddrHopSweepState.sweepIndex = (mainAddrHopSweepState.sweepIndex + 1) % mainAddrHopSweepState.blockSize;
-
-    if (cand > e || cand < s) {
-        return s + ((cand - s) % span);
-    }
-    return cand;
-}
 
 // ============================================================
 // 🦅 LÉVY FLIGHT (Fraktal Karekök Sıçramaları)
@@ -8812,62 +8290,12 @@ let mainLevyState = {
     stepCount: 0n
 };
 
-function generateLevyFlightKey(rangeStart, rangeEnd) {
-    const s = toBigIntSafe(rangeStart);
-    const e = toBigIntSafe(rangeEnd);
-    const span = (e > s) ? (e - s + 1n) : 1n;
-    const st = mainLevyState;
-    if (st.rangeStart !== s || st.rangeEnd !== e || st.pos === 0n) {
-        st.rangeStart = s; st.rangeEnd = e; st.seen = null;
-        if (typeof st.stepCount !== 'bigint') st.stepCount = 0n;
-        st.pos = s + (span / 2n);
-    }
-    st.stepCount++;
-    // Her 64 adımda bir Weyl kafes çapasına yeniden bağlan (tüm aralığa eşit yayılım), aralarda Lévy mikro-uçuşu
-    if (!st.seen || st.stepCount % 64n === 1n) {
-        const frac = ((st.stepCount >> 6n) * 0x9E3779B97F4A7C15n) & 0xFFFFFFFFFFFFFFFFn;
-        st.pos = s + ((span * frac) >> 64n);
-        st.seen = new Set();
-    }
-    const u = (st.stepCount * 0x9E3779B97F4A7C15n) & 0xFFFFFFFFn;
-    const uFloat = Number(u) / 4294967296.0 + 0.0000001;
-    const factor = Math.min(Math.pow(uFloat, -0.75), 1000.0);      // Pareto-Lévy kuyruğu
-    const baseJump = span > 1048576n ? (span / 1048576n) : 1n;
-    const jump = BigInt(Math.max(1, Math.floor(Number(baseJump) * factor)));
-    const dir = ((st.stepCount * 0xBF58476D1CE4E5B9n) >> 17n & 1n) === 1n ? 1n : -1n;
-    let p = st.pos + dir * jump;
-    for (let t = 0; t < 64; t++) {               // aynı çapa içinde tekrarı önle
-        p = s + (((p - s) % span) + span) % span;
-        if (!st.seen.has(p)) break;
-        p += jump + BigInt(t) + 1n;
-    }
-    st.seen.add(p);
-    st.pos = p;
-    return p;
-}
 
 // ============================================================
 // ✨ CONTINUED FRACTIONS (Sürekli Kesirler & Diophantine Kafesi)
 // Hurwitz Minimal-Discrepancy: Gümüş & Bronz Oran Diophantine Kafesi
 // ============================================================
 let mainContFracStep = 1n;
-function generateContinuedFractionsKey(rangeStart, rangeEnd) {
-    const s = toBigIntSafe(rangeStart);
-    const e = toBigIntSafe(rangeEnd);
-    const span = (e > s) ? (e - s + 1n) : 1n;
-    mainContFracStep++;
-
-    const n = mainContFracStep;
-    // Gümüş Oran (δ_S = √2 - 1): 0x6A09E667F3BCC908n
-    // Bronz Oran ((√13 - 3)/2): 0x4D81D7D091C1F85Bn
-    const v0 = (n * 0x6A09E667F3BCC908n) & 0xFFFFFFFFFFFFFFFFn;
-    const v1 = (n * 0x4D81D7D091C1F85Bn) & 0xFFFFFFFFFFFFFFFFn;
-    const frac128 = (v0 << 64n) | v1;
-
-    const offset = (span * frac128) >> 128n;
-    const cand = s + offset;
-    return (cand > e) ? e : ((cand < s) ? s : cand);
-}
 
 // ============================================================
 // 🌀 ULAM-SACKS SPIRAL (Parabolik Karekök Spirali & Asal Odaklar)
@@ -8885,35 +8313,12 @@ function ulamCoprimeMultiplier(span) {
     return m;
 }
 
-function generateUlamSpiralKey(rangeStart, rangeEnd) {
-    const s = toBigIntSafe(rangeStart);
-    const e = toBigIntSafe(rangeEnd);
-    const span = (e > s) ? (e - s + 1n) : 1n;
-    mainUlamStep++;
-    const n = mainUlamStep;
-    // Euler polinomu; 128-bit altın oran çarpanı ile tüm aralığa yayılır (küçük n'de başlangıçta sıkışmaz)
-    const quad = (4n * n * n + 2n * n + 41n);
-    const offset = (quad * 0x9E3779B97F4A7C15F39CC0605CEDC835n) % span;
-    return s + offset;
-}
 
 // ============================================================
 // 🌐 Harici Motorlar İçin Algoritma Fonksiyonlarını Window'a Export Etme
 // ============================================================
 if (typeof window !== 'undefined') {
-    window.generateSobolKey = generateSobolKey;
-    window.generateKroneckerKey = generateKroneckerKey;
-    window.generateWorkerKroneckerKey = generateKroneckerKey;
-    window.generateWeylGoldenKey = generateWeylGoldenKey;
-    window.generateCoprimeStrideKey = generateCoprimeStrideKey;
-    window.generateHilbertKey = generateHilbertKey;
-    window.generateDeterministicChaosKey = generateDeterministicChaosKey;
-    window.generateWeakEntropyKey = generateWeakEntropyKey;
     window.generateKangarooKey = generateKangarooKey;
-    window.generateAddrHopSweepKey = generateAddrHopSweepKey;
-    window.generateLevyFlightKey = generateLevyFlightKey;
-    window.generateContinuedFractionsKey = generateContinuedFractionsKey;
-    window.generateUlamSpiralKey = generateUlamSpiralKey;
     window.randomBigIntInRange = randomBigIntInRange;
     window.getNextPhysicsPercent = (typeof getNextPhysicsPercent === 'function') ? getNextPhysicsPercent : null;
     window.isKangarooModeActive = (typeof isKangarooModeActive === 'function') ? isKangarooModeActive : null;
@@ -9284,50 +8689,14 @@ function huntBatch() {
             // ----------------------------------------------------
             if (activeAlgo.startsWith('KANGAROO') || activeAlgo === 'GLV_LATTICE_2D') {
                 currentKey = generateKangarooKey(subMin, subMax);
-            } else if (activeAlgo === 'HEX_FREQ_DENSITY') {
-                currentKey = generateHexFreqDensityKey(subMin, subMax);
             } else if (activeAlgo === 'ROBERTS_R_SEQUENCE') {
                 currentKey = generateRobertsRKey(subMin, subMax);
             } else if (activeAlgo === 'HULL_DOBELL_LCG') {
                 currentKey = generateHullDobellKey(subMin, subMax);
-            } else if (activeAlgo === 'SCRAMBLED_SOBOL') {
-                currentKey = generateScrambledSobolKey(subMin, subMax);
-            } else if (activeAlgo === 'SOBOL') {
-                currentKey = generateSobolKey(subMin, subMax);
-            } else if (activeAlgo === 'KRONECKER_LATTICE') {
-                currentKey = generateKroneckerKey(subMin, subMax);
-            } else if (activeAlgo === 'HALTON') {
-                currentKey = generateHaltonKey(subMin, subMax);
-            } else if (activeAlgo === 'WEYL_GOLDEN') {
-                currentKey = generateWeylGoldenKey(subMin, subMax);
-            } else if (activeAlgo === 'COPRIME_STRIDE') {
-                currentKey = generateCoprimeStrideKey(subMin, subMax);
             } else if (activeAlgo === 'ALIGNED_PERM') {
                 currentKey = generateAlignedPermKey(subMin, subMax);
-            } else if (activeAlgo === 'CHAOS') {
-                currentKey = generateDeterministicChaosKey(subMin, subMax);
-            } else if (activeAlgo === 'HILBERT') {
-                currentKey = generateHilbertKey(subMin, subMax);
-            } else if (activeAlgo === 'WEAK_ENTROPY') {
-                currentKey = generateWeakEntropyKey(subMin, subMax, (typeof selectedEntropyBits !== 'undefined' ? selectedEntropyBits : 0));
-            } else if (activeAlgo === 'ADDR_HOP_SWEEP') {
-                currentKey = generateAddrHopSweepKey(subMin, subMax);
-            } else if (activeAlgo === 'LEVY_FLIGHT') {
-                currentKey = generateLevyFlightKey(subMin, subMax);
-            } else if (activeAlgo === 'CONTINUED_FRACTIONS') {
-                currentKey = generateContinuedFractionsKey(subMin, subMax);
-            } else if (activeAlgo === 'ULAM_SPIRAL') {
-                currentKey = generateUlamSpiralKey(subMin, subMax);
-            } else if (activeAlgo === 'SPHERICAL_ORBITAL') {
-                const pct = (typeof getSphericalOrbitalPercent === 'function') ? getSphericalOrbitalPercent() : 50.0;
-                const span = subMax > subMin ? (subMax - subMin) : 1n;
-                const baseOff = (span * BigInt(Math.round(pct * 10000000000))) / 1000000000000n;
-                const micro = (BigInt(Math.round((typeof mainOrbitalPhase !== 'undefined' ? mainOrbitalPhase : pct) * 1000000000)) * 0x9E3779B97F4A7C15n) & 0xFFFFFFFFFFFFn;
-                currentKey = subMin + ((baseOff + micro) % (span + 1n));
-            } else if (activeAlgo === 'RANDOM') {
-                currentKey = randomBigIntInRange(subMin, subMax);
             } else {
-                currentKey = generateSobolKey(subMin, subMax);
+                currentKey = randomBigIntInRange(subMin, subMax);
             }
 
             // 🎯 Standart Başlangıç Noktası / Tohum Işınlama (%0 [Saf Konum], %50, %38.2, %61.8, %85, AUTO [Oto Kafes])
@@ -10159,10 +9528,6 @@ const FastH = (function () {
     const KRONECKER_BLOCK_BURST = 257; // Her kafes durağında 257 x 511 = 131.327 anahtarlık (%100 _seqRefill uyumlu) ultra-hızlı Montgomery süpürmesi
 
     const _kroneckerBioMap = new Map();
-    function generateWorkerKroneckerKey(rangeStart, rangeEnd) {
-        return _workerAligned511BijectionNext(_kroneckerBioMap, rangeStart, rangeEnd, 0x6A09E667F3BCC908n);
-    }
-    function generateKroneckerKey(s, e) { return generateWorkerKroneckerKey(s, e); }
 
     let isWorking = false;
     let workerCustomHashSet = new Set();
@@ -11296,18 +10661,9 @@ const FastH = (function () {
         const bits = (entBits !== null && entBits !== undefined) ? entBits : ((cfg && typeof cfg.selectedEntropyBits !== 'undefined') ? cfg.selectedEntropyBits : 0);
 
         if (!prefixHex && !suffixHex) {
-            if (activeA === 'CHAOS') return generateDeterministicChaosKey(targetStart, targetEnd);
-            if (activeA === 'SOBOL') return generateSobolKey(targetStart, targetEnd);
-            if (activeA === 'WEYL_GOLDEN') return generateWeylGoldenKey(targetStart, targetEnd);
-            if (activeA === 'COPRIME_STRIDE') return generateCoprimeStrideKey(targetStart, targetEnd);
             if (activeA === 'ALIGNED_PERM') return generateAlignedPermKey(targetStart, targetEnd);
-            if (activeA === 'HILBERT') return generateHilbertKey(targetStart, targetEnd);
-            if (activeA === 'WEAK_ENTROPY' && bits !== -1) return generateWeakEntropyKey(targetStart, targetEnd, bits);
-            if (activeA === 'ADDR_HOP_SWEEP') return generateWorkerAddrHopSweepKey(targetStart, targetEnd);
-            if (activeA === 'LEVY_FLIGHT') return generateWorkerLevyFlightKey(targetStart, targetEnd);
-            if (activeA === 'CONTINUED_FRACTIONS') return generateWorkerContinuedFractionsKey(targetStart, targetEnd);
-            if (activeA === 'ULAM_SPIRAL') return generateWorkerUlamSpiralKey(targetStart, targetEnd);
-            if (activeA === 'KANGAROO' || activeA === 'KANGAROO_SOBOL' || activeA === 'KANGAROO_GLV' || activeA === 'KANGAROO_MONTGOMERY' || activeA === 'KANGAROO_ANCHOR' || activeA === 'KANGAROO_ALIGNED' || activeA === 'KANGAROO_4WAY_GPR') return generateSobolKey(targetStart, targetEnd);
+            if (activeA === 'ROBERTS_R_SEQUENCE') return generateWorkerRobertsRKey(targetStart, targetEnd);
+            if (activeA === 'HULL_DOBELL_LCG') return generateWorkerHullDobellKey(targetStart, targetEnd);
             return randomBigIntInRange(targetStart, targetEnd);
         }
 
@@ -11329,57 +10685,14 @@ const FastH = (function () {
         const middleLen = targetLen - p.length - s.length;
         for (let attempt = 0; attempt < 40; attempt++) {
             let randPart = '';
-            if (activeA === 'WEAK_ENTROPY' && bits !== -1) {
-                const wMode = attempt % 3;
-                if (wMode === 0) {
-                    const ch = '0123456789abcdef'[Math.floor(Math.random() * 16)];
-                    randPart = ch.repeat(middleLen);
-                } else if (wMode === 1) {
-                    const arr = new Array(middleLen).fill('0');
-                    const flips = Math.min(middleLen, Math.floor(Math.random() * 3) + 1);
-                    for (let f = 0; f < flips; f++) {
-                        arr[Math.floor(Math.random() * middleLen)] = '0123456789abcdef'[Math.floor(Math.random() * 16)];
-                    }
-                    randPart = arr.join('');
-                } else {
-                    let state = (Math.floor(Math.random() * 0xFFFFFFFF) >>> 0);
-                    while (randPart.length < middleLen) {
-                        state = ((state * 1103515245 + 12345) >>> 0);
-                        randPart += state.toString(16).padStart(8, '0');
-                    }
-                    randPart = randPart.slice(0, middleLen);
-                }
-            } else if (activeA === 'HILBERT') {
-                hilbertStep++;
-                const cellIdx = (BigInt(hilbertStep) * 28657n) % 65536n;
-                let hFill = cellIdx.toString(16).padStart(4, '0');
-                while (hFill.length < middleLen) {
-                    const subCoord = ((BigInt(hilbertStep) + BigInt(hFill.length)) * 104729n) & 0xFFFFFFFFn;
-                    hFill += subCoord.toString(16).padStart(8, '0');
-                }
-                randPart = hFill.slice(0, middleLen);
-
-            } else {
-                while (randPart.length < middleLen) {
-                    randPart += Math.floor(Math.random() * 0x100000000).toString(16).padStart(8, '0');
-                }
+            while (randPart.length < middleLen) {
+                randPart += Math.floor(Math.random() * 0x100000000).toString(16).padStart(8, '0');
             }
             randPart = randPart.slice(0, middleLen);
             const val = BigInt('0x' + (p + randPart + s || '0'));
             if (val >= targetStart && val <= targetEnd) return val;
         }
-        if (activeA === 'CHAOS') return generateDeterministicChaosKey(targetStart, targetEnd);
-        if (activeA === 'SOBOL') return generateSobolKey(targetStart, targetEnd);
-        if (activeA === 'WEYL_GOLDEN') return generateWeylGoldenKey(targetStart, targetEnd);
-        if (activeA === 'COPRIME_STRIDE') return generateCoprimeStrideKey(targetStart, targetEnd);
         if (activeA === 'ALIGNED_PERM') return generateAlignedPermKey(targetStart, targetEnd);
-        if (activeA === 'HILBERT') return generateHilbertKey(targetStart, targetEnd);
-        if (activeA === 'WEAK_ENTROPY' && bits !== -1) return generateWeakEntropyKey(targetStart, targetEnd, bits);
-        if (activeA === 'ADDR_HOP_SWEEP') return generateWorkerAddrHopSweepKey(targetStart, targetEnd);
-        if (activeA === 'LEVY_FLIGHT') return generateWorkerLevyFlightKey(targetStart, targetEnd);
-        if (activeA === 'CONTINUED_FRACTIONS') return generateWorkerContinuedFractionsKey(targetStart, targetEnd);
-        if (activeA === 'ULAM_SPIRAL') return generateWorkerUlamSpiralKey(targetStart, targetEnd);
-        if (activeA === 'KANGAROO' || activeA === 'GLV_LATTICE_2D' || activeA === 'KANGAROO_SOBOL' || activeA === 'KANGAROO_GLV' || activeA === 'KANGAROO_MONTGOMERY' || activeA === 'KANGAROO_ANCHOR' || activeA === 'KANGAROO_ALIGNED' || activeA === 'KANGAROO_4WAY_GPR') return generateSobolKey(targetStart, targetEnd);
         return randomBigIntInRange(targetStart, targetEnd);
     }
 
@@ -11507,13 +10820,6 @@ const FastH = (function () {
             }
             return (prngWord ^ markovWord) & 0xFFFFFFFFFFFFFFFFn;
         }
-        function generateWorkerHexFreqDensityKey(rangeStart, rangeEnd) {
-            const sSeed = workerSessionSeed64();
-            const w = BigInt(typeof workerId !== 'undefined' ? workerId : 0);
-            const salt = _hexFreqSplitMix64(_workerBuildHexFreqWord64(1n + sSeed, w));
-            _hexFreqKey = _workerAligned511BijectionNext(_hexFreqStateMap, rangeStart, rangeEnd, salt);
-            return _hexFreqKey;
-        }
         // 🔢✨ HULL-DOBELL 511-BLOK TAM PERİYOTLU MODÜLER PERMÜTASYON (Sıfır Tekrar, Sıfır Bellek Sızıntısı, 511x Hızlandırmalı)
         let _workerHdState = null;
         const _workerHdStateMap = new Map();
@@ -11543,149 +10849,16 @@ const FastH = (function () {
     }
     let workerSobolInit = false;
     let workerSobolStep = 1;
-    function generateSobolKey(rangeStart, rangeEnd) {
-        if (!workerSobolInit) {
-            workerSobolInit = true;
-            workerSobolStep = 1 + (typeof workerId !== 'undefined' ? workerId : 0) + workerSessionStepNum();
-        }
-        workerSobolStep += workerStrideN();
-        const totalRange = rangeEnd - rangeStart;
-        if (totalRange <= 0n) return rangeStart;
-        let n = BigInt(workerSobolStep);
-        let rev = 0n;
-        let temp = n & 0xFFFFFFFFFFFFFFFFn;
-        for (let i = 0; i < 64; i++) {
-            rev = (rev << 1n) | (temp & 1n);
-            temp >>= 1n;
-        }
-        const g = n ^ (n >> 1n);
-        const mix = (rev ^ (g * 0x9E3779B97F4A7C15n)) & 0xFFFFFFFFFFFFFFFFn;
-        const spanBits = totalRange.toString(2).length;
-        let offset;
-        if (spanBits > 120) {
-            const g2 = ((n * 0x517cc1b727220a95n) ^ 0x6c62272e07bb0142n) & 0xFFFFFFFFFFFFFFFFn;
-            const g3 = ((n * 0x94d049bb133111ebn) ^ 0xbf58476d1ce4e5b9n) & 0xFFFFFFFFFFFFFFFFn;
-            const fullMix = (mix << 128n) | (g2 << 64n) | g3;
-            offset = (fullMix * (totalRange + 1n)) >> 192n;
-        } else if (spanBits > 60) {
-            const g2 = ((n * 0x517cc1b727220a95n) ^ 0x6c62272e07bb0142n) & 0xFFFFFFFFFFFFFFFFn;
-            const fullMix = (mix << 64n) | g2;
-            offset = (fullMix * (totalRange + 1n)) >> 128n;
-        } else {
-            offset = (mix * (totalRange + 1n)) >> 64n;
-        }
-        const cand = rangeStart + offset;
-        return cand > rangeEnd ? rangeEnd : cand;
-    }
     let workerScrambledSobolInit = false;
     let workerScrambledSobolStep = 1;
-    function generateScrambledSobolKey(rangeStart, rangeEnd) {
-        if (!workerScrambledSobolInit) {
-            workerScrambledSobolInit = true;
-            workerScrambledSobolStep = 1 + (typeof workerId !== 'undefined' ? workerId : 0) + workerSessionStepNum();
-        }
-        workerScrambledSobolStep += workerStrideN();
-        const totalRange = rangeEnd - rangeStart;
-        if (totalRange <= 0n) return rangeStart;
-        let n = BigInt(workerScrambledSobolStep);
-        const g = n ^ (n >> 1n);
-        let s1 = (g ^ 0x6a09e667f3bcc908n) * 0x9e3779b97f4a7c15n;
-        s1 ^= (s1 >> 32n);
-        s1 = (s1 * 0xbf58476d1ce4e5b9n) & 0xFFFFFFFFFFFFFFFFn;
-        s1 ^= (s1 >> 27n);
-        let rev = 0n, temp = s1;
-        for (let i = 0; i < 64; i++) {
-            rev = (rev << 1n) | (temp & 1n);
-            temp >>= 1n;
-        }
-        const spanBits = totalRange.toString(2).length;
-        let offset;
-        if (spanBits > 120) {
-            let s2 = (g ^ 0xbb67ae8584caa73bn) * 0x517cc1b727220a95n;
-            s2 ^= (s2 >> 29n);
-            let s3 = (g ^ 0x3c6ef372fe94f82bn) * 0x94d049bb133111ebn;
-            s3 ^= (s3 >> 31n);
-            const fullMix = (rev << 128n) | ((s2 & 0xFFFFFFFFFFFFFFFFn) << 64n) | (s3 & 0xFFFFFFFFFFFFFFFFn);
-            offset = (fullMix * (totalRange + 1n)) >> 192n;
-        } else if (spanBits > 60) {
-            let s2 = (g ^ 0xbb67ae8584caa73bn) * 0x517cc1b727220a95n;
-            s2 ^= (s2 >> 29n);
-            const fullMix = (rev << 64n) | (s2 & 0xFFFFFFFFFFFFFFFFn);
-            offset = (fullMix * (totalRange + 1n)) >> 128n;
-        } else {
-            offset = (rev * (totalRange + 1n)) >> 64n;
-        }
-        const cand = rangeStart + offset;
-        return cand > rangeEnd ? rangeEnd : cand;
-    }
 
     let workerHaltonInit = false;
     let workerHaltonStep = 1n;
     const WORKER_HALTON_POW3_40 = 12157665459056928801n;
     const WORKER_HALTON_POW5_27 = 7450580596923828125n;
-    function generateHaltonKey(rangeStart, rangeEnd) {
-        if (!workerHaltonInit) {
-            workerHaltonInit = true;
-            workerHaltonStep = 1n + BigInt(typeof workerId !== 'undefined' ? workerId : 0) + (workerSessionSeed64() & 0xFFFFFFFFn);
-        }
-        workerHaltonStep += BigInt(workerStrideN());
-        const totalRange = rangeEnd - rangeStart;
-        if (totalRange <= 0n) return rangeStart;
-        const n = workerHaltonStep;
-        let rev2 = 0n, temp = n & 0xFFFFFFFFFFFFFFFFn;
-        for (let i = 0; i < 64; i++) {
-            rev2 = (rev2 << 1n) | (temp & 1n);
-            temp >>= 1n;
-        }
-        let rev3Int = 0n, n3 = n;
-        for (let i = 0; i < 40; i++) {
-            rev3Int = rev3Int * 3n + (n3 % 3n);
-            n3 /= 3n;
-        }
-        const frac3 = (rev3Int << 64n) / WORKER_HALTON_POW3_40;
-        let rev5Int = 0n, n5 = n;
-        for (let i = 0; i < 27; i++) {
-            rev5Int = rev5Int * 5n + (n5 % 5n);
-            n5 /= 5n;
-        }
-        const frac5 = (rev5Int << 64n) / WORKER_HALTON_POW5_27;
-        const hi64 = (rev2 + frac3) & 0xFFFFFFFFFFFFFFFFn;
-        const mid64 = (frac3 ^ frac5) & 0xFFFFFFFFFFFFFFFFn;
-        const lo64 = (frac5 + (rev2 * 0x9E3779B97F4A7C15n)) & 0xFFFFFFFFFFFFFFFFn;
-        const halton192 = (hi64 << 128n) | (mid64 << 64n) | lo64;
-        const offset = ((totalRange + 1n) * halton192) >> 192n;
-        const cand = rangeStart + offset;
-        return cand > rangeEnd ? rangeEnd : cand;
-    }
 
     let workerWeylInit = false;
     let workerWeylStep = 1n;
-    function generateWeylGoldenKey(rangeStart, rangeEnd) {
-        if (!workerWeylInit) {
-            workerWeylInit = true;
-            workerWeylStep = 1n + BigInt(typeof workerId !== 'undefined' ? workerId : 0) + (workerSessionSeed64() & 0xFFFFFFFFn);
-        }
-        workerWeylStep += BigInt(workerStrideN());
-        const totalRange = rangeEnd - rangeStart;
-        if (totalRange <= 0n) return rangeStart;
-        const weylFrac = (workerWeylStep * 0x9E3779B97F4A7C15n) & 0xFFFFFFFFFFFFFFFFn;
-        const spanBits = totalRange.toString(2).length;
-        let offset;
-        if (spanBits > 120) {
-            const weylFrac2 = (workerWeylStep * 0xC6A4A7935BD1E995n) & 0xFFFFFFFFFFFFFFFFn;
-            const weylFrac3 = (workerWeylStep * 0x94D049BB133111EBn) & 0xFFFFFFFFFFFFFFFFn;
-            const fullFrac = (weylFrac << 128n) | (weylFrac2 << 64n) | weylFrac3;
-            offset = (fullFrac * (totalRange + 1n)) >> 192n;
-        } else if (spanBits > 60) {
-            const weylFrac2 = (workerWeylStep * 0xC6A4A7935BD1E995n) & 0xFFFFFFFFFFFFFFFFn;
-            const fullFrac = (weylFrac << 64n) | weylFrac2;
-            offset = (fullFrac * (totalRange + 1n)) >> 128n;
-        } else {
-            offset = (weylFrac * (totalRange + 1n)) >> 64n;
-        }
-        const cand = rangeStart + offset;
-        return cand > rangeEnd ? rangeEnd : cand;
-    }
 
     function workerBigIntGcd(a, b) {
         a = a < 0n ? -a : a;
@@ -11745,19 +10918,6 @@ const FastH = (function () {
 
     let workerCoprimeInit = false;
     let workerCoprimeStep = 1n;
-    function generateCoprimeStrideKey(rangeStart, rangeEnd) {
-        if (!workerCoprimeInit) {
-            workerCoprimeInit = true;
-            workerCoprimeStep = 1n + BigInt(typeof workerId !== 'undefined' ? workerId : 0) + (workerSessionSeed64() & 0xFFFFFFFFn);
-        }
-        workerCoprimeStep += BigInt(workerStrideN());
-        const totalRange = rangeEnd - rangeStart;
-        if (totalRange <= 0n) return rangeStart;
-        const mod = totalRange + 1n;
-        const stride = (totalRange > 0xFFFFFFFFFFFFFFFFn) ? ((0xC6A4A7935BD1E995n * 0x9E3779B97F4A7C15n) | 1n) : (0xC6A4A7935BD1E995n | 1n);
-        const offset = (workerCoprimeStep * stride) % mod;
-        return rangeStart + (offset < 0n ? -offset : offset);
-    }
 
     // ============================================================
     // 🦘🧹 WORKER ADDR_HOP_SWEEP (SIÇRA & SÜPÜR - 511-LİK HIZLI SÜPÜRME)
@@ -11772,55 +10932,6 @@ const FastH = (function () {
         rangeEnd: 0n
     };
 
-    function generateWorkerAddrHopSweepKey(rangeStart, rangeEnd) {
-        const s = toBigIntSafe(rangeStart);
-        const e = toBigIntSafe(rangeEnd);
-        const HALF = BigInt(MONT_STRIDE - 1); // 255n
-        if (workerAddrHopSweepState.rangeStart !== s || workerAddrHopSweepState.rangeEnd !== e || workerAddrHopSweepState.anchor === 0n) {
-            workerAddrHopSweepState.rangeStart = s;
-            workerAddrHopSweepState.rangeEnd = e;
-            workerAddrHopSweepState.sweepIndex = 0;
-            const wId = BigInt(typeof workerId !== 'undefined' ? workerId : 0);
-            if (!workerAddrHopSweepState.hopCount || workerAddrHopSweepState.hopCount < wId * 10007n) {
-                workerAddrHopSweepState.hopCount = wId * 10007n;
-            }
-            const stdOffRatio = (cfg && typeof cfg.stdAlgorithmStartOffsetRatio === 'number') ? cfg.stdAlgorithmStartOffsetRatio : 0.0;
-            const baseStrat = (cfg && cfg.kangarooBaseStrategy) ? cfg.kangarooBaseStrategy : 'START_0';
-            const hopSpan = (e > s ? (e - s + 1n) : 1n);
-            const KangarooRef = (typeof self !== 'undefined' && self.RealPollardKangaroo) ? self.RealPollardKangaroo : ((typeof RealPollardKangaroo !== 'undefined') ? RealPollardKangaroo : null);
-            const baseStart = (stdOffRatio > 0.0)
-                ? ((hopSpan * BigInt(Math.round(stdOffRatio * 1000000))) / 1000000n)
-                : ((KangarooRef && typeof KangarooRef.resolveStrategyBaseOffset === 'function')
-                    ? KangarooRef.resolveStrategyBaseOffset(baseStrat, hopSpan, workerSessionSeed64())
-                    : 0n);
-            workerAddrHopSweepState.anchor = s + ((baseStart + HALF) % hopSpan);
-        }
-        const span = (e > s) ? (e - s + 1n) : 1n;
-
-        if (workerAddrHopSweepState.sweepIndex === 0) {
-            workerAddrHopSweepState.hopCount++;
-            const weylFrac = (workerAddrHopSweepState.hopCount * 6180339887498948482n) % 10000000000000000000n;
-            const stdOffRatio = (cfg && typeof cfg.stdAlgorithmStartOffsetRatio === 'number') ? cfg.stdAlgorithmStartOffsetRatio : 0.0;
-            const baseStrat = (cfg && cfg.kangarooBaseStrategy) ? cfg.kangarooBaseStrategy : 'START_0';
-            const KangarooRef = (typeof self !== 'undefined' && self.RealPollardKangaroo) ? self.RealPollardKangaroo : ((typeof RealPollardKangaroo !== 'undefined') ? RealPollardKangaroo : null);
-            const baseStart = (stdOffRatio > 0.0)
-                ? ((span * BigInt(Math.round(stdOffRatio * 1000000))) / 1000000n)
-                : ((KangarooRef && typeof KangarooRef.resolveStrategyBaseOffset === 'function')
-                    ? KangarooRef.resolveStrategyBaseOffset(baseStrat, span, workerSessionSeed64())
-                    : 0n);
-            const hopBase = s + ((baseStart + (span * weylFrac) / 10000000000000000000n) % span);
-            workerAddrHopSweepState.anchor = hopBase + HALF;
-        }
-
-        const cand = workerAddrHopSweepState.anchor + (BigInt(workerAddrHopSweepState.sweepIndex) * SEQ_STRIDE);
-        workerAddrHopSweepState.sweepIndex = (workerAddrHopSweepState.sweepIndex + 1) % workerAddrHopSweepState.blockSize;
-
-        if (cand > e || cand < s) {
-            const wrapped = s + HALF + (((cand - s - HALF) % span) + span) % span;
-            return wrapped > e ? e : wrapped;
-        }
-        return cand;
-    }
 
     function hilbertD2XY(order, d) {
         let n = 1 << order;
@@ -11844,36 +10955,6 @@ const FastH = (function () {
     }
 
     let workerHilbertInit = false;
-    function generateHilbertKey(rangeStart, rangeEnd) {
-        if (!workerHilbertInit) {
-            workerHilbertInit = true;
-            hilbertStep = (typeof workerId !== 'undefined' ? workerId : 0) + workerSessionStepNum();
-        }
-        hilbertStep += workerStrideN();
-        const totalRange = rangeEnd - rangeStart;
-        if (totalRange <= 0n) return rangeStart;
-        if (totalRange < HILBERT_TOTAL_CELLS) {
-            const offset = (BigInt(hilbertStep) * HILBERT_STRIDE) % (totalRange + 1n);
-            return rangeStart + offset;
-        }
-        const cellIndex = (BigInt(hilbertStep) * HILBERT_STRIDE) % HILBERT_TOTAL_CELLS;
-        const { x, y } = hilbertD2XY(HILBERT_ORDER, cellIndex);
-        const spatialCellIndex = (BigInt(y) << 8n) | BigInt(x);
-        const cellSpan = totalRange + 1n;
-            const cellStart0 = rangeStart + (spatialCellIndex * cellSpan) / HILBERT_TOTAL_CELLS;
-            const cellSize = (rangeStart + ((spatialCellIndex + 1n) * cellSpan) / HILBERT_TOTAL_CELLS) - cellStart0;
-        const cellStart = cellStart0;
-        let microOffset = 0n;
-        if (cellSize > 1n) {
-            const hs = BigInt(hilbertStep);
-            const w1 = (hs * 0x9E3779B97F4A7C15n) & 0xFFFFFFFFFFFFFFFFn;
-            const w2 = (hs * 0xBF58476D1CE4E5B9n) & 0xFFFFFFFFFFFFFFFFn;
-            const frac128 = (w1 << 64n) | w2;
-            microOffset = (cellSize * frac128) >> 128n;
-        }
-        const key = cellStart + microOffset;
-        return (key >= rangeStart && key <= rangeEnd) ? key : rangeStart + (key % totalRange);
-    }
 
     // ============================================================
     // 🦅 WORKER LÉVY FLIGHT (Fraktal Karekök Sıçramaları)
@@ -11886,9 +10967,6 @@ const FastH = (function () {
     };
 
     const _levyBioMap = new Map();
-    function generateWorkerLevyFlightKey(rangeStart, rangeEnd) {
-        return _workerAligned511BijectionNext(_levyBioMap, rangeStart, rangeEnd, 0x517CC1B727220A95n);
-    }
 
     function workerBigintSqrt(value) {
         if (value < 0n) return 0n;
@@ -11910,25 +10988,6 @@ const FastH = (function () {
     // ============================================================
     let workerContFracInit = false;
     let workerContFracStep = 1n;
-    function generateWorkerContinuedFractionsKey(rangeStart, rangeEnd) {
-        const s = toBigIntSafe(rangeStart);
-        const e = toBigIntSafe(rangeEnd);
-        const span = (e > s) ? (e - s + 1n) : 1n;
-        if (!workerContFracInit) {
-            workerContFracInit = true;
-            workerContFracStep = 1n + BigInt(typeof workerId !== 'undefined' ? workerId : 0) + (workerSessionSeed64() & 0xFFFFFFFFn);
-        }
-        workerContFracStep += BigInt(workerStrideN());
-
-        const n = workerContFracStep;
-        const v0 = (n * 0x6A09E667F3BCC908n) & 0xFFFFFFFFFFFFFFFFn;
-        const v1 = (n * 0x4D81D7D091C1F85Bn) & 0xFFFFFFFFFFFFFFFFn;
-        const frac128 = (v0 << 64n) | v1;
-
-        const offset = (span * frac128) >> 128n;
-        const cand = s + offset;
-        return (cand > e) ? e : ((cand < s) ? s : cand);
-    }
 
     // ============================================================
     // 🌀 WORKER ULAM-SACKS SPIRAL (Parabolik Karekök Spirali)
@@ -11946,21 +11005,6 @@ const FastH = (function () {
         return m;
     }
 
-    function generateWorkerUlamSpiralKey(rangeStart, rangeEnd) {
-        const s = toBigIntSafe(rangeStart);
-        const e = toBigIntSafe(rangeEnd);
-        const span = (e > s) ? (e - s + 1n) : 1n;
-        if (!workerUlamInit) {
-            workerUlamInit = true;
-            workerUlamStep = 1n + BigInt(typeof workerId !== 'undefined' ? workerId : 0) + (workerSessionSeed64() & 0xFFFFFFFFn);
-        }
-        workerUlamStep += BigInt(workerStrideN());
-        const n = workerUlamStep;
-        // Euler polinomu; 128-bit altın oran çarpanı ile tüm aralığa yayılır (küçük n'de başlangıçta sıkışmaz)
-        const quad = (4n * n * n + 2n * n + 41n);
-        const offset = (quad * 0x9E3779B97F4A7C15F39CC0605CEDC835n) % span;
-        return s + offset;
-    }
 
     let workerWeakCounter = 0;
     let workerHexScrambleCounter = 0;
@@ -11979,7 +11023,7 @@ const FastH = (function () {
     let _uFreqKey = null, _uFreqSig = '', _uFreqSubStep = 0, _uFreqStep = 0n;
     let _uFreqLastMin = null, _uFreqLastMax = null, _uFreqLastAlgo = '', _uFreqLastStrat = '';
     let _uFreqWorkerShift = 0n, _uFreqShiftMin = null, _uFreqShiftMax = null, _uFreqShiftWId = -1n;
-    const CLUSTER_SKIP = { SEQUENTIAL: 1, SEQ_BLOCK_JUMP: 1, ALIGNED_PERM: 1, ADDR_HOP_SWEEP: 1, HULL_DOBELL_LCG: 1, ROBERTS_R_SEQUENCE: 1, HEX_FREQ_DENSITY: 1, KRONECKER_LATTICE: 1 };
+    const CLUSTER_SKIP = { SEQUENTIAL: 1, SEQ_BLOCK_JUMP: 1, STEINHAUS_PRIME_HILBERT: 1, ALIGNED_PERM: 1, HULL_DOBELL_LCG: 1, ROBERTS_R_SEQUENCE: 1 };
     let _seqKey = null, _seqSliceMin = 0n, _seqSliceMax = 0n;
     let _seqLastBMin = null, _seqLastBMax = null, _seqLastNumW = -1, _seqLastWId = -1, _seqLastStdRatio = NaN;
     let _seqActiveSig = '';
@@ -12268,6 +11312,96 @@ const FastH = (function () {
         return k;
     }
 
+    // ⚡🌀 STEINHAUS ALTIN ASAL + 2-ADİK HİLBERT (STEINHAUS_PRIME_HILBERT):
+    // 131.327 anahtarlık blok içi %100 WASM/Montgomery hızında ardışık (+511G),
+    // bloklar arası Steinhaus Altın Oran Asal adımı + 2D Hilbert Fraktal permütasyonu (%0 tekrar, en küçük kör boşluk!).
+    const _shCursorMap = new Map();
+    let _shActiveSig = '', _shState = null;
+    function _workerHilbert14(idx14) {
+        let rev = 0, tmp = idx14 & 0x3FFF;
+        for (let i = 0; i < 14; i++) { rev = (rev << 1) | (tmp & 1); tmp >>>= 1; }
+        let hx = 0, hy = 0;
+        for (let i = 0; i < 7; i++) {
+            hx |= ((rev >>> (2 * i)) & 1) << i;
+            hy |= ((rev >>> (2 * i + 1)) & 1) << i;
+        }
+        let d = 0, px = hx, py = hy;
+        for (let s = 64; s > 0; s >>>= 1) {
+            const rx = (px & s) > 0 ? 1 : 0;
+            const ry = (py & s) > 0 ? 1 : 0;
+            d += s * s * ((3 * rx) ^ ry);
+            if (ry === 0) {
+                if (rx === 1) { px = s - 1 - px; py = s - 1 - py; }
+                const t = px; px = py; py = t;
+            }
+        }
+        return d >>> 0;
+    }
+    function workerSteinhausHilbertNextKey(bMin, bMax, numW, wId) {
+        const sig = bMin.toString(16) + ':' + bMax.toString(16) + ':' + numW + ':' + wId;
+        if (sig !== _shActiveSig) {
+            if (_shActiveSig && _shState) {
+                if (_shCursorMap.size >= 2048) { const _ok = _shCursorMap.keys().next().value; if (_ok !== undefined) _shCursorMap.delete(_ok); }
+                _shCursorMap.set(_shActiveSig, _shState);
+            }
+            _shActiveSig = sig;
+            let saved = _shCursorMap.get(sig);
+            if (!saved) {
+                const span = bMax >= bMin ? (bMax - bMin) : 0n;
+                const n = BigInt(numW > 0 ? numW : 1);
+                let sMin = bMin, sMax = bMax;
+                if (n > 1n && span >= n * 1024n) {
+                    const len = span / n;
+                    const id = BigInt(wId >= 0 ? wId : 0) % n;
+                    sMin = bMin + len * id;
+                    sMax = (id === n - 1n) ? bMax : (sMin + len - 1n);
+                }
+                const sliceLen = (sMax >= sMin) ? (sMax - sMin + 1n) : 1n;
+                const totalBlocks = (sliceLen + SEQ_BLOCK_KEYS - 1n) / SEQ_BLOCK_KEYS;
+                const fullTiles = totalBlocks >> 14n;
+                let coprimeStep = 1n;
+                if (totalBlocks >= 2n) {
+                    coprimeStep = (totalBlocks * 6180339887498949n) / 10000000000000000n;
+                    if (coprimeStep < 1n) coprimeStep = 1n;
+                    while (_seqBlkGcd(coprimeStep, totalBlocks) !== 1n) {
+                        coprimeStep += 1n;
+                        if (coprimeStep >= totalBlocks) coprimeStep = 1n;
+                    }
+                }
+                const seedMask = Number((workerSessionSeed64() ^ (BigInt(wId >= 0 ? wId : 0) * 10133n)) & 0x3FFFn);
+                saved = { sMin, sMax, totalBlocks, fullTiles, coprimeStep, seedMask, stepIdx: 0n, anchorInBlock: 0 };
+            }
+            _shState = saved;
+        }
+        const st = _shState;
+        if (!st || st.totalBlocks < 2n) {
+            return workerSequentialNextKey(bMin, bMax, numW, wId);
+        }
+        const steinhausIdx = (st.stepIdx * st.coprimeStep) % st.totalBlocks;
+        const tileHi = steinhausIdx >> 14n;
+        let blkIdx = steinhausIdx;
+        if (tileHi < st.fullTiles) {
+            const lo14 = Number(steinhausIdx & 0x3FFFn);
+            const h14 = (_workerHilbert14(lo14) ^ st.seedMask) & 0x3FFF;
+            blkIdx = (tileHi << 14n) | BigInt(h14);
+        }
+        const blockStart = st.sMin + blkIdx * SEQ_BLOCK_KEYS;
+        const blockMaxKey = (blockStart + SEQ_BLOCK_KEYS - 1n < st.sMax) ? (blockStart + SEQ_BLOCK_KEYS - 1n) : st.sMax;
+        let k = blockStart + 255n + BigInt(st.anchorInBlock) * SEQ_STRIDE;
+        let blockDone = false;
+        if (k + 255n >= blockMaxKey) {
+            k = (blockMaxKey >= st.sMin + 255n) ? (blockMaxKey - 255n) : st.sMin;
+            blockDone = true;
+        }
+        if (k > bMax) k = bMax;
+        st.anchorInBlock++;
+        if (blockDone || st.anchorInBlock >= 257) {
+            st.anchorInBlock = 0;
+            st.stepIdx = (st.stepIdx + 1n) % st.totalBlocks;
+        }
+        return k;
+    }
+
     // 🧠 ÇOKLU PUZZLE ALGORİTMA SAYAÇ HAFIZASI (AUTO modunda bulmaca geçişinde kaldığı adımı ve algoritmayı %0 tekrarla korur)
     const _workerPuzzleAlgoStateMap = new Map();
     let _workerLastPuzzleStateId = null;
@@ -12470,25 +11604,14 @@ const FastH = (function () {
         return pt;
     }
     const WORKER_AUTO_ALGO_LIST = [
-        'GLV_6X_BIDIR',
+        'STEINHAUS_PRIME_HILBERT',
         'SEQUENTIAL',
-        'HEX_FREQ_DENSITY',
+        'SEQ_BLOCK_JUMP',
+        'SEQ_HASH160_PM',
+        'GLV_6X_BIDIR',
+        'ALIGNED_PERM',
         'ROBERTS_R_SEQUENCE',
-        'HULL_DOBELL_LCG',
-        'SCRAMBLED_SOBOL',
-        'SOBOL',
-        'KRONECKER_LATTICE',
-        'HALTON',
-        'WEYL_GOLDEN',
-        'COPRIME_STRIDE',
-        'CHAOS',
-        'HILBERT',
-        'SPHERICAL_ORBITAL',
-        'ADDR_HOP_SWEEP',
-        'LEVY_FLIGHT',
-        'CONTINUED_FRACTIONS',
-        'ULAM_SPIRAL',
-        'RANDOM'
+        'HULL_DOBELL_LCG'
     ];
     const WORKER_WEAK_CHARS = '0123456789abcdef';
     const WORKER_WEAK_PATS = [
@@ -12511,170 +11634,6 @@ const FastH = (function () {
         "puzzle","challenge","2015","january"
     ];
 
-    function generateWeakEntropyKey(rangeStart, rangeEnd, entropyBits) {
-        const entBits = Number((entropyBits !== undefined && entropyBits !== null) ? entropyBits : ((typeof cfg !== 'undefined' && cfg && (cfg.selectedEntropyBits !== undefined ? cfg.selectedEntropyBits : cfg.entropyBits)) || 0));
-        if (entBits === -1) {
-            return randomBigIntInRange(rangeStart, rangeEnd);
-        }
-        workerWeakCounter++;
-        const span = rangeEnd - rangeStart;
-        if (span <= 0n) return rangeStart;
-
-        const totalBits = BigInt(span.toString(2).length);
-        const c = BigInt(workerWeakCounter);
-
-        // --- 1. SPESİFİK BİT DERİNLİKLERİ ---
-        if (entBits === 32) {
-            const sub = Number((c / 7n) % 3n);
-            let seed = 0n;
-            if (sub === 0) {
-                seed = (c * 1103515245n + 12345n) & 0xFFFFFFFFn;
-            } else if (sub === 1) {
-                const ts = 1230940800n + (c % 220665600n);
-                seed = (ts * 1664525n + 1013904223n) & 0xFFFFFFFFn;
-            } else {
-                seed = (c * 214013n + 2531011n) & 0xFFFFFFFFn;
-            }
-            let state = seed;
-            let val = 0n;
-            let bits = 0n;
-            while (bits < totalBits) {
-                state = (state * 1664525n + 1013904223n) & 0xFFFFFFFFn;
-                val = (val << 32n) | state;
-                bits += 32n;
-            }
-            return rangeStart + (val % (span + 1n));
-        } else if (entBits === 40) {
-            const mW = (521288629n + c) & 0xFFFFFn;
-            const mZ = (362436069n + (c >> 16n)) & 0xFFFFFn;
-            let state = ((mZ << 20n) | mW) & 0xFFFFFFFFFFn;
-            let val = 0n;
-            let bits = 0n;
-            while (bits < totalBits) {
-                state = (state * 25214903917n + 11n) & 0xFFFFFFFFFFn;
-                val = (val << 40n) | state;
-                bits += 40n;
-            }
-            return rangeStart + (val % (span + 1n));
-        } else if (entBits === 48) {
-            const sub = Number((c / 7n) % 2n);
-            let seed = 0n;
-            if (sub === 0) {
-                seed = (c * 25214903917n + 11n) & 0xFFFFFFFFFFFFn;
-            } else {
-                const mW = (521288629n + c) & 0xFFFFn;
-                const mZ = (362436069n + (c >> 16n)) & 0xFFFFn;
-                const res32 = (((36969n * (mZ & 65535n) + (mZ >> 16n)) & 0xFFFFn) << 16n) + ((18000n * (mW & 65535n) + (mW >> 16n)) & 0xFFFFn);
-                seed = ((c & 0xFFFFn) << 32n) | (res32 & 0xFFFFFFFFn);
-            }
-            let state = seed;
-            let val = 0n;
-            let bits = 0n;
-            while (bits < totalBits) {
-                state = (state * 25214903917n + 11n) & 0xFFFFFFFFFFFFn;
-                val = (val << 48n) | state;
-                bits += 48n;
-            }
-            return rangeStart + (val % (span + 1n));
-        } else if (entBits === 64) {
-            let z = (c * 0x9e3779b97f4a7c15n + 1n) & 0xFFFFFFFFFFFFFFFFn;
-            let val = 0n;
-            let bits = 0n;
-            while (bits < totalBits) {
-                z = (z + 0x9e3779b97f4a7c15n) & 0xFFFFFFFFFFFFFFFFn;
-                let temp = z;
-                temp = ((temp ^ (temp >> 30n)) * 0xbf58476d1ce4e5b9n) & 0xFFFFFFFFFFFFFFFFn;
-                temp = ((temp ^ (temp >> 27n)) * 0x94d049bb133111ebn) & 0xFFFFFFFFFFFFFFFFn;
-                val = (val << 64n) | ((temp ^ (temp >> 31n)) & 0xFFFFFFFFFFFFFFFFn);
-                bits += 64n;
-            }
-            return rangeStart + (val % (span + 1n));
-        }
-
-        // --- 2. OTO / KARMA MODEL (5 KATEGORİ) ---
-        const category = Number(c % 5n);
-
-        // 1. KATEGORI: 32-Bit Zayıf Entropi PRNG Simülatörü (LCG)
-        if (category === 0) {
-            let state = (c * 1103515245n + 12345n) & 0xFFFFFFFFn;
-            let val = 0n;
-            let bits = 0n;
-            while (bits < totalBits) {
-                state = (state * 1664525n + 1013904223n) & 0xFFFFFFFFn;
-                val = (val << 32n) | state;
-                bits += 32n;
-            }
-            return rangeStart + (val % (span + 1n));
-        }
-        // 2. KATEGORI: Düşük & Yüksek Hamming Ağırlığı (Seyrek Bitler)
-        else if (category === 1) {
-            const sub = Number((c / 5n) % 4n);
-            let val = 0n;
-            if (sub === 0) {
-                const b1 = (c * 7n) % totalBits;
-                const b2 = (c * 13n) % totalBits;
-                val = (1n << b1) | (1n << b2);
-            } else if (sub === 1) {
-                const b1 = (c * 3n) % totalBits;
-                const b2 = (c * 11n) % totalBits;
-                const b3 = (c * 19n) % totalBits;
-                const b4 = (c * 29n) % totalBits;
-                val = (1n << b1) | (1n << b2) | (1n << b3) | (1n << b4);
-            } else if (sub === 2) {
-                const mask = (1n << totalBits) - 1n;
-                const b1 = (c * 17n) % totalBits;
-                const b2 = (c * 23n) % totalBits;
-                val = mask ^ ((1n << b1) | (1n << b2));
-            } else {
-                val = (c * 65537n) % ((span > 0xFFFFFFFFn) ? 0xFFFFFFFFn : (span + 1n));
-            }
-            return rangeStart + (val % (span + 1n));
-        }
-        // 3. KATEGORI: Tekrarlayan Byte & Nibble Kalıpları
-        else if (category === 2) {
-            const pat = WORKER_WEAK_PATS[Number((c / 5n) % BigInt(WORKER_WEAK_PATS.length))];
-            const hexLen = Math.max(1, Math.ceil(Number(totalBits) / 4));
-            const repeats = Math.floor(hexLen / pat.length) + 2;
-            const fullHex = pat.repeat(repeats).slice(0, hexLen);
-            const val = BigInt('0x' + fullHex) ^ ((c * 13n) % 1024n);
-            return rangeStart + (val % (span + 1n));
-        }
-        // 4. KATEGORI: Kritik Sınır & Kesir Noktaları (Start, End, %50, %61.8, %15.789)
-        else if (category === 3) {
-            const sub = Number((c / 5n) % 6n);
-            const delta = (c * 257n) % 1000000n + 1n;
-            if (sub === 0) {
-                return rangeStart + (delta % (span + 1n));
-            } else if (sub === 1) {
-                const cand = rangeEnd - (delta % (span + 1n));
-                return (cand >= rangeStart) ? cand : rangeStart;
-            } else if (sub === 2) {
-                const mid = rangeStart + (span / 2n);
-                const cand = mid + delta - 500000n;
-                return (cand >= rangeStart && cand <= rangeEnd) ? cand : rangeStart;
-            } else if (sub === 3) {
-                const phiPos = rangeStart + (span * 6180339887n / 10000000000n);
-                const cand = phiPos + delta - 500000n;
-                return (cand >= rangeStart && cand <= rangeEnd) ? cand : rangeStart;
-            } else if (sub === 4) {
-                const ratioPos = rangeStart + (span * 3n / 19n);
-                const cand = ratioPos + delta - 500000n;
-                return (cand >= rangeStart && cand <= rangeEnd) ? cand : rangeStart;
-            } else {
-                const qPos = (c % 2n === 0n) ? (rangeStart + span / 4n) : (rangeStart + 3n * span / 4n);
-                const cand = qPos + delta - 500000n;
-                return (cand >= rangeStart && cand <= rangeEnd) ? cand : rangeStart;
-            }
-        }
-        // 5. KATEGORI: Brainwallet & SHA256 Türetmeleri
-        else {
-            const word = WORKER_BRAIN_WORDS[Number((c / 5n) % BigInt(WORKER_BRAIN_WORDS.length))];
-            const phrase = word + '_' + Number(c % 10000n);
-            const hashHex = CryptoJS.SHA256(phrase).toString();
-            const val = BigInt('0x' + hashHex);
-            return rangeStart + (val % (span + 1n));
-        }
-    }
 
     function stepDeterministicChaos() {
         workerChaosStep++;
@@ -12691,40 +11650,6 @@ const FastH = (function () {
     }
 
     let workerChaosInit = false;
-    function generateDeterministicChaosKey(min, max) {
-        if (min >= max) return min;
-        if (!workerChaosInit) {
-            workerChaosInit = true;
-            const wid = (typeof workerId !== 'undefined') ? Number(workerId) : 0;
-            const s32 = Number(workerSessionSeed64() & 0xFFFFFFFFn);
-            workerChaosStep = wid * 131 + (s32 & 0xFFFF);
-            workerChaosX = 0.1 + (((wid * 0.6180339887 + (s32 / 4294967296.0)) % 1.0) * 0.8);
-        }
-        const range = max - min;
-        const spanBits = range.toString(2).length;
-        const bitCount = Math.min(spanBits, 256);
-        const wordCount = Math.ceil(bitCount / 32);
-        let hex = '';
-        for (let w = 0; w < wordCount; w++) {
-            let u32 = 0;
-            for (let b = 0; b < 32; b++) {
-                workerChaosStep++;
-                workerChaosX = 4.0 * workerChaosX * (1.0 - workerChaosX);
-                if (workerChaosX <= 0.000001 || workerChaosX >= 0.999999) {
-                    workerChaosX = 0.14159265 + ((workerChaosStep * 0.031) % 0.8);
-                }
-                const bit = workerChaosX > 0.5 ? 1 : 0;
-                u32 = (u32 << 1) | bit;
-            }
-            hex += (u32 >>> 0).toString(16).padStart(8, '0');
-        }
-        try {
-            const rawBig = BigInt('0x' + (hex || '0'));
-            return min + (rawBig % (range + 1n));
-        } catch (e) {
-            return randomBigIntInRange(min, max);
-        }
-    }
 
     let workerKangarooEngine = null;
     let workerKangarooTargetId = null;
@@ -13994,22 +12919,14 @@ const FastH = (function () {
 
                 let currentKey = 0n;
                 if (fastIsSeqBlockPerm) {
-                    let seedHintKey = boundMin;
-                    const _permProbeSig = boundMin.toString(16) + ':' + boundMax.toString(16) + ':' + fastNumW + ':' + workerId + ':' + workerActiveAlgo;
-                    if (_permProbeSig !== _uPermBlkSig && !_uPermBlkMap.has(_permProbeSig)) {
-                        const sMinP = hasAutoWorkerSlice ? autoSliceMin : boundMin;
-                        const sMaxP = hasAutoWorkerSlice ? autoSliceMax : boundMax;
-                        if (workerActiveAlgo === 'SOBOL') seedHintKey = generateSobolKey(sMinP, sMaxP);
-                        else if (workerActiveAlgo === 'SCRAMBLED_SOBOL') seedHintKey = generateScrambledSobolKey(sMinP, sMaxP);
-                        else if (workerActiveAlgo === 'HALTON') seedHintKey = generateHaltonKey(sMinP, sMaxP);
-                        else if (workerActiveAlgo === 'WEYL_GOLDEN') seedHintKey = generateWeylGoldenKey(sMinP, sMaxP);
-                        else if (workerActiveAlgo === 'COPRIME_STRIDE') seedHintKey = generateCoprimeStrideKey(sMinP, sMaxP);
-                        else if (workerActiveAlgo === 'KRONECKER_LATTICE') seedHintKey = generateWorkerKroneckerKey(sMinP, sMaxP);
-                        else if (workerActiveAlgo === 'HEX_FREQ_DENSITY') seedHintKey = generateWorkerHexFreqDensityKey(sMinP, sMaxP);
-                        else if (workerActiveAlgo === 'RANDOM') seedHintKey = randomBigIntInRange(sMinP, sMaxP);
-                    }
+                    const seedHintKey = boundMin;
                     currentKey = workerBijectiveBlockSeqStep(boundMin, boundMax, fastNumW, workerId, workerActiveAlgo, seedHintKey);
                     _cluLeft = 0;
+                } else if (workerActiveAlgo === 'STEINHAUS_PRIME_HILBERT') {
+                    currentKey = workerSteinhausHilbertNextKey(boundMin, boundMax, fastNumW, workerId);
+                    if (!fastIsFreq && _fastSeqStartOffset > 0n) {
+                        currentKey = boundMin + ((((currentKey - boundMin + _fastSeqStartOffset) % effMod) + effMod) % effMod);
+                    }
                 } else if (workerActiveAlgo === 'SEQUENTIAL' || workerActiveAlgo === 'SEQ_BLOCK_JUMP') {
                     const useBlkJump = (workerActiveAlgo === 'SEQ_BLOCK_JUMP' || fastIsFreq);
                     currentKey = useBlkJump
@@ -14027,15 +12944,7 @@ const FastH = (function () {
                         _cluLeft--;
                     } else {
                         const isNativeBurst = Boolean(CLUSTER_SKIP[workerActiveAlgo]);
-                        if (workerActiveAlgo === 'HEX_FREQ_DENSITY') {
-                            _hexFreqSubStep = R_BLOCK_BURST;
-                            currentKey = generateWorkerHexFreqDensityKey(subMin, subMax);
-                            const _hfTotBlk = ((subMax > subMin) ? ((subMax - subMin) / 511n) : 1n);
-                            const _hfNumW = cfg.isOrthogonalWorker ? 1n : totalWBig;
-                            if (_hfTotBlk <= 65536n * _hfNumW && _hexFreqKey !== null) {
-                                _hexFreqKey += BigInt(_effClusterN - 1) * SEQ_STRIDE;
-                            }
-                        } else if (workerActiveAlgo === 'ROBERTS_R_SEQUENCE') {
+                        if (workerActiveAlgo === 'ROBERTS_R_SEQUENCE') {
                             _robertsSubStep = R_BLOCK_BURST;
                             currentKey = generateWorkerRobertsRKey(subMin, subMax);
                         } else if (workerActiveAlgo === 'HULL_DOBELL_LCG') {
@@ -14043,39 +12952,9 @@ const FastH = (function () {
                             currentKey = generateWorkerHullDobellKey(subMin, subMax);
                         } else if (workerActiveAlgo === 'ALIGNED_PERM') {
                             currentKey = generateAlignedPermKey(subMin, subMax, true);
-                        } else if (workerActiveAlgo === 'ADDR_HOP_SWEEP') {
-                            workerAddrHopSweepState.sweepIndex = 0;
-                            currentKey = generateWorkerAddrHopSweepKey(subMin, subMax);
-                        } else if (workerActiveAlgo === 'KRONECKER_LATTICE') {
-                            _kroneckerSubStep = KRONECKER_BLOCK_BURST;
-                            currentKey = generateWorkerKroneckerKey(subMin, subMax);
-                        } else if (workerActiveAlgo === 'SCRAMBLED_SOBOL') currentKey = generateScrambledSobolKey(subMin, subMax);
-                        else if (workerActiveAlgo === 'SOBOL') currentKey = generateSobolKey(subMin, subMax);
-                        else if (workerActiveAlgo === 'HALTON') currentKey = generateHaltonKey(subMin, subMax);
-                        else if (workerActiveAlgo === 'WEYL_GOLDEN') currentKey = generateWeylGoldenKey(subMin, subMax);
-                        else if (workerActiveAlgo === 'COPRIME_STRIDE') currentKey = generateCoprimeStrideKey(subMin, subMax);
-                        else if (workerActiveAlgo === 'CHAOS') currentKey = generateDeterministicChaosKey(subMin, subMax);
-                        else if (workerActiveAlgo === 'HILBERT') currentKey = generateHilbertKey(subMin, subMax);
-                        else if (workerActiveAlgo === 'WEAK_ENTROPY') currentKey = generateWeakEntropyKey(subMin, subMax, (cfg && typeof cfg.selectedEntropyBits !== 'undefined' ? cfg.selectedEntropyBits : 0));
-                        else if (workerActiveAlgo === 'LEVY_FLIGHT') currentKey = generateWorkerLevyFlightKey(subMin, subMax);
-                        else if (workerActiveAlgo === 'CONTINUED_FRACTIONS') currentKey = generateWorkerContinuedFractionsKey(subMin, subMax);
-                        else if (workerActiveAlgo === 'ULAM_SPIRAL') currentKey = generateWorkerUlamSpiralKey(subMin, subMax);
-                        else if (workerActiveAlgo === 'SPHERICAL_ORBITAL') {
-                            const pct = getSphericalOrbitalPercent();
-                            const span = subMax > subMin ? (subMax - subMin) : 1n;
-                            const W = 511n;
-                            const numBlocks = span / W;
-                            if (numBlocks > 1n) {
-                                const baseBlock = (numBlocks * BigInt(Math.round(pct * 10000000000))) / 1000000000000n;
-                                const microBlock = (BigInt(Math.round(workerOrbitalPhase * 1000000000)) * 0x9E3779B97F4A7C15n) & 0xFFFFFFFFn;
-                                currentKey = subMin + (((baseBlock + microBlock) % numBlocks) * W);
-                            } else {
-                                const baseOff = (span * BigInt(Math.round(pct * 10000000000))) / 1000000000000n;
-                                const micro = (BigInt(Math.round(workerOrbitalPhase * 1000000000)) * 0x9E3779B97F4A7C15n) & 0xFFFFFFFFFFFFn;
-                                currentKey = subMin + ((baseOff + micro) % (span + 1n));
-                            }
-                        } else if (workerActiveAlgo === 'RANDOM') currentKey = randomBigIntInRange(subMin, subMax);
-                        else currentKey = generateSobolKey(subMin, subMax);
+                        } else {
+                            currentKey = workerSteinhausHilbertNextKey(boundMin, boundMax, fastNumW, workerId);
+                        }
 
                         if (fastIsFreq) {
                             const rawOff = (currentKey >= boundMin) ? (currentKey - boundMin) : 0n;
@@ -14187,10 +13066,10 @@ const FastH = (function () {
                             type: 'warning',
                             workerId: workerId,
                             targetId: targetId,
-                            message: `[Worker Kangaroo Yedek Uyarısı] ⚠️ Hedef #${targetId} açık anahtara sahip değil; ${workerActiveAlgo} yerine RANDOM yedek moduna geçildi.`
+                            message: `[Worker Kangaroo Yedek Uyarısı] ⚠️ Hedef #${targetId} açık anahtara sahip değil; ${workerActiveAlgo} yerine Steinhaus Altın Asal + Hilbert moduna geçildi.`
                         });
                     }
-                    workerActiveAlgo = 'RANDOM';
+                    workerActiveAlgo = 'STEINHAUS_PRIME_HILBERT';
                 }
             }
 
@@ -14198,13 +13077,13 @@ const FastH = (function () {
             // 🎯 AŞAMA 1: ARAMA UZAYI VE ALT-ARALIK [subMin, subMax] BELİRLEME
             // (Grid / Ön Ek / Hex / Dilim / Fizik / Kaos)
             // ----------------------------------------------------
-            let subMin = (hasAutoWorkerSlice && workerActiveAlgo !== 'SEQUENTIAL' && workerActiveAlgo !== 'SEQ_BLOCK_JUMP') ? autoSliceMin : boundMin;
-            let subMax = (hasAutoWorkerSlice && workerActiveAlgo !== 'SEQUENTIAL' && workerActiveAlgo !== 'SEQ_BLOCK_JUMP') ? autoSliceMax : boundMax;
+            let subMin = (hasAutoWorkerSlice && workerActiveAlgo !== 'SEQUENTIAL' && workerActiveAlgo !== 'SEQ_BLOCK_JUMP' && workerActiveAlgo !== 'STEINHAUS_PRIME_HILBERT') ? autoSliceMin : boundMin;
+            let subMax = (hasAutoWorkerSlice && workerActiveAlgo !== 'SEQUENTIAL' && workerActiveAlgo !== 'SEQ_BLOCK_JUMP' && workerActiveAlgo !== 'STEINHAUS_PRIME_HILBERT') ? autoSliceMax : boundMax;
 
             const isEffectiveGrid   = (f === 'GRID'   || mode === 'GRID'   || (cfg.isGridFilterActive !== false && (cfg.userGridCell !== undefined && cfg.userGridCell !== null || cfg.isGridAutoJump)));
             const _isFreqFocus = (cfg && (cfg.stdBaseStrategy === 'HEX_FREQ_FULL' || cfg.stdAlgorithmStartOffsetRatio === -3.0));
             const _isSeqBlockPermFocus = (cfg && (cfg.stdBaseStrategy === 'SEQ_BLOCK_PERM' || cfg.stdAlgorithmStartOffsetRatio === -8.0));
-            const _isSeqBijective = (workerActiveAlgo === 'SEQUENTIAL' || workerActiveAlgo === 'SEQ_BLOCK_JUMP');
+            const _isSeqBijective = (workerActiveAlgo === 'SEQUENTIAL' || workerActiveAlgo === 'SEQ_BLOCK_JUMP' || workerActiveAlgo === 'STEINHAUS_PRIME_HILBERT');
             const _useFreqBurst = (_isFreqFocus && !_isSeqBijective && !CLUSTER_SKIP[workerActiveAlgo] && !isEffectivePrefix && !isEffectiveGrid && effRange > 1024n);
             const _cluElig = (CLUSTER_N > 1 && !CLUSTER_SKIP[workerActiveAlgo] && !isEffectivePrefix && !isEffectiveGrid && !_useFreqBurst && !_isSeqBlockPermFocus);
             let _cluCont = false;
@@ -14251,7 +13130,7 @@ const FastH = (function () {
                     const hMax = toBigIntSafe(cfg.userHexEnd);
                     subMin = (hMin < boundMin) ? boundMin : (hMin > boundMax ? boundMin : hMin);
                     subMax = (hMax > boundMax) ? boundMax : (hMax < subMin ? boundMax : hMax);
-                } else if (workerActiveAlgo === 'ALIGNED_PERM' || workerActiveAlgo === 'HULL_DOBELL_LCG' || workerActiveAlgo === 'HEX_FREQ_DENSITY' || workerActiveAlgo === 'ROBERTS_R_SEQUENCE' || workerActiveAlgo === 'SEQUENTIAL' || workerActiveAlgo === 'SEQ_BLOCK_JUMP' || workerActiveAlgo === 'KRONECKER_LATTICE' || workerActiveAlgo === 'SCRAMBLED_SOBOL' || workerActiveAlgo === 'SOBOL' || workerActiveAlgo === 'HALTON' || workerActiveAlgo === 'WEYL_GOLDEN' || workerActiveAlgo === 'COPRIME_STRIDE' || workerActiveAlgo === 'CHAOS' || workerActiveAlgo === 'HILBERT' || workerActiveAlgo === 'WEAK_ENTROPY' || workerActiveAlgo === 'ADDR_HOP_SWEEP' || workerActiveAlgo === 'LEVY_FLIGHT' || workerActiveAlgo === 'CONTINUED_FRACTIONS' || workerActiveAlgo === 'ULAM_SPIRAL' || workerActiveAlgo === 'RANDOM' || workerActiveAlgo === 'KANGAROO_4WAY_GPR' || workerActiveAlgo === 'KANGAROO' || workerActiveAlgo === 'GLV_LATTICE_2D' || workerActiveAlgo === 'KANGAROO_KRONECKER' || workerActiveAlgo === 'KANGAROO_SOBOL' || workerActiveAlgo === 'KANGAROO_GLV' || workerActiveAlgo === 'KANGAROO_MONTGOMERY' || workerActiveAlgo === 'KANGAROO_ANCHOR' || workerActiveAlgo === 'KANGAROO_ALIGNED') {
+                } else if (workerActiveAlgo === 'STEINHAUS_PRIME_HILBERT' || workerActiveAlgo === 'ALIGNED_PERM' || workerActiveAlgo === 'HULL_DOBELL_LCG' || workerActiveAlgo === 'HEX_FREQ_DENSITY' || workerActiveAlgo === 'ROBERTS_R_SEQUENCE' || workerActiveAlgo === 'SEQUENTIAL' || workerActiveAlgo === 'SEQ_BLOCK_JUMP' || workerActiveAlgo === 'KRONECKER_LATTICE' || workerActiveAlgo === 'SCRAMBLED_SOBOL' || workerActiveAlgo === 'SOBOL' || workerActiveAlgo === 'HALTON' || workerActiveAlgo === 'WEYL_GOLDEN' || workerActiveAlgo === 'COPRIME_STRIDE' || workerActiveAlgo === 'CHAOS' || workerActiveAlgo === 'HILBERT' || workerActiveAlgo === 'WEAK_ENTROPY' || workerActiveAlgo === 'ADDR_HOP_SWEEP' || workerActiveAlgo === 'LEVY_FLIGHT' || workerActiveAlgo === 'CONTINUED_FRACTIONS' || workerActiveAlgo === 'ULAM_SPIRAL' || workerActiveAlgo === 'RANDOM' || workerActiveAlgo === 'KANGAROO_4WAY_GPR' || workerActiveAlgo === 'KANGAROO' || workerActiveAlgo === 'GLV_LATTICE_2D' || workerActiveAlgo === 'KANGAROO_KRONECKER' || workerActiveAlgo === 'KANGAROO_SOBOL' || workerActiveAlgo === 'KANGAROO_GLV' || workerActiveAlgo === 'KANGAROO_MONTGOMERY' || workerActiveAlgo === 'KANGAROO_ANCHOR' || workerActiveAlgo === 'KANGAROO_ALIGNED') {
                     // subMin ve subMax zaten tam uzay veya autoSliceMin..autoSliceMax olarak ayarlandı; %0.01 fizik daraltmasına girmez
                 } else if (mode === 'PERCENT') {
                     if (cfg.sliceModeActive && effRange > 50000000n) {
@@ -14299,8 +13178,6 @@ const FastH = (function () {
             // ----------------------------------------------------
             if (_cluCont) {
                 // Küme devam adımı: currentKey yukarıda ayarlandı
-            } else if (workerActiveAlgo === 'HEX_FREQ_DENSITY') {
-                currentKey = generateWorkerHexFreqDensityKey(subMin, subMax);
             } else if (workerActiveAlgo === 'ROBERTS_R_SEQUENCE') {
                 currentKey = generateWorkerRobertsRKey(subMin, subMax);
             } else if (workerActiveAlgo === 'HULL_DOBELL_LCG') {
@@ -14310,54 +13187,14 @@ const FastH = (function () {
                 currentKey = _isFreqFocus
                     ? workerSeqBlockJumpNextKey(boundMin, boundMax, nW, workerId, true)
                     : workerSequentialNextKey(boundMin, boundMax, nW, workerId);
+            } else if (workerActiveAlgo === 'STEINHAUS_PRIME_HILBERT') {
+                currentKey = workerSteinhausHilbertNextKey(boundMin, boundMax, (cfg.isOrthogonalWorker ? 1 : (cfg.totalWorkers || 1)), workerId);
             } else if (workerActiveAlgo === 'SEQ_BLOCK_JUMP') {
                 currentKey = workerSeqBlockJumpNextKey(boundMin, boundMax, (cfg.isOrthogonalWorker ? 1 : (cfg.totalWorkers || 1)), workerId, _isFreqFocus);
-            } else if (workerActiveAlgo === 'SCRAMBLED_SOBOL') {
-                currentKey = generateScrambledSobolKey(subMin, subMax);
-            } else if (workerActiveAlgo === 'SOBOL') {
-                currentKey = generateSobolKey(subMin, subMax);
-            } else if (workerActiveAlgo === 'KRONECKER_LATTICE') {
-                currentKey = generateWorkerKroneckerKey(subMin, subMax);
-            } else if (workerActiveAlgo === 'HALTON') {
-                currentKey = generateHaltonKey(subMin, subMax);
-            } else if (workerActiveAlgo === 'WEYL_GOLDEN') {
-                currentKey = generateWeylGoldenKey(subMin, subMax);
-            } else if (workerActiveAlgo === 'COPRIME_STRIDE') {
-                currentKey = generateCoprimeStrideKey(subMin, subMax);
             } else if (workerActiveAlgo === 'ALIGNED_PERM') {
                 currentKey = generateAlignedPermKey(subMin, subMax);
-            } else if (workerActiveAlgo === 'CHAOS') {
-                currentKey = generateDeterministicChaosKey(subMin, subMax);
-            } else if (workerActiveAlgo === 'HILBERT') {
-                currentKey = generateHilbertKey(subMin, subMax);
-            } else if (workerActiveAlgo === 'WEAK_ENTROPY') {
-                currentKey = generateWeakEntropyKey(subMin, subMax, (cfg && typeof cfg.selectedEntropyBits !== 'undefined' ? cfg.selectedEntropyBits : 0));
-            } else if (workerActiveAlgo === 'ADDR_HOP_SWEEP') {
-                currentKey = generateWorkerAddrHopSweepKey(subMin, subMax);
-            } else if (workerActiveAlgo === 'LEVY_FLIGHT') {
-                currentKey = generateWorkerLevyFlightKey(subMin, subMax);
-            } else if (workerActiveAlgo === 'CONTINUED_FRACTIONS') {
-                currentKey = generateWorkerContinuedFractionsKey(subMin, subMax);
-            } else if (workerActiveAlgo === 'ULAM_SPIRAL') {
-                currentKey = generateWorkerUlamSpiralKey(subMin, subMax);
-            } else if (workerActiveAlgo === 'SPHERICAL_ORBITAL') {
-                const pct = getSphericalOrbitalPercent();
-                const span = subMax > subMin ? (subMax - subMin) : 1n;
-                const W = 511n;
-                const numBlocks = span / W;
-                const baseOff = (span * BigInt(Math.round(pct * 10000000000))) / 1000000000000n;
-                const micro = (BigInt(Math.round(workerOrbitalPhase * 1000000000)) * 0x9E3779B97F4A7C15n) & 0xFFFFFFFFFFFFn;
-                if (numBlocks > 1n) {
-                    const baseBlock = baseOff / W;
-                    const microBlock = micro / W;
-                    currentKey = subMin + (((baseBlock + microBlock) % numBlocks) * W);
-                } else {
-                    currentKey = subMin + ((baseOff + micro) % (span + 1n));
-                }
-            } else if (workerActiveAlgo === 'RANDOM') {
-                currentKey = randomBigIntInRange(subMin, subMax);
             } else {
-                currentKey = generateSobolKey(subMin, subMax);
+                currentKey = workerSteinhausHilbertNextKey(boundMin, boundMax, (cfg.isOrthogonalWorker ? 1 : (cfg.totalWorkers || 1)), workerId);
             }
 
             // 2B. Standart Başlangıç Noktası / Tohum Işınlama (%0, %50, %38.2, %61.8, %85, AUTO)
@@ -14396,7 +13233,7 @@ const FastH = (function () {
                     // Not: SEQUENTIAL birden fazla worker varsa aralığı zaten ayrık dilimlere böler.
                     // Üzerine ikinci kez workerId tabanlı kafes ofseti eklemek dilimleri üst üste bindirir; bu nedenle atlanır.
                     const numW = (cfg && cfg.totalWorkers && cfg.totalWorkers > 1) ? BigInt(cfg.totalWorkers) : 1n;
-                    if (!hasAutoWorkerSlice && (numW === 1n || (workerActiveAlgo !== 'SEQUENTIAL' && workerActiveAlgo !== 'SEQ_BLOCK_JUMP' && workerActiveAlgo !== 'HEX_FREQ_DENSITY'))) {
+                    if (!hasAutoWorkerSlice && (numW === 1n || (workerActiveAlgo !== 'SEQUENTIAL' && workerActiveAlgo !== 'SEQ_BLOCK_JUMP' && workerActiveAlgo !== 'STEINHAUS_PRIME_HILBERT' && workerActiveAlgo !== 'HEX_FREQ_DENSITY'))) {
                         const wId = BigInt(typeof workerId !== 'undefined' ? workerId : 0);
                         const latticeOffset = (effRange * ((wId * 1000000n / numW) + 100000n)) / 1000000n;
                         currentKey = boundMin + ((currentKey - boundMin + latticeOffset) % (effRange + 1n));
@@ -14514,7 +13351,7 @@ const FastH = (function () {
             let anchorPt = null;
             if (inst) {
                 try {
-                    if (isSeqBlockPerm || workerActiveAlgo === 'SEQUENTIAL' || workerActiveAlgo === 'SEQ_BLOCK_JUMP' || workerActiveAlgo === 'ALIGNED_PERM' || workerActiveAlgo === 'ADDR_HOP_SWEEP' || workerActiveAlgo === 'HULL_DOBELL_LCG' || workerActiveAlgo === 'HEX_FREQ_DENSITY' || workerActiveAlgo === 'ROBERTS_R_SEQUENCE' || workerActiveAlgo === 'KRONECKER_LATTICE' || _cluElig || _useFreqBurst) anchorPt = workerSeqAnchor(inst, currentKey);
+                    if (isSeqBlockPerm || workerActiveAlgo === 'SEQUENTIAL' || workerActiveAlgo === 'SEQ_BLOCK_JUMP' || workerActiveAlgo === 'STEINHAUS_PRIME_HILBERT' || workerActiveAlgo === 'ALIGNED_PERM' || workerActiveAlgo === 'ADDR_HOP_SWEEP' || workerActiveAlgo === 'HULL_DOBELL_LCG' || workerActiveAlgo === 'HEX_FREQ_DENSITY' || workerActiveAlgo === 'ROBERTS_R_SEQUENCE' || workerActiveAlgo === 'KRONECKER_LATTICE' || _cluElig || _useFreqBurst) anchorPt = workerSeqAnchor(inst, currentKey);
                     if (!anchorPt) anchorPt = workerFixedBaseAnchor(inst, currentKey);   // sabit-tabanlı çapa (öz-denetimli)
                     if (!anchorPt) {
                         lastKeyHex = currentKey.toString(16).padStart(64, '0');
@@ -16401,27 +15238,14 @@ function toggleHunter(isRemoteSync = false) {
                 const logAlgo = domCache.logAlgo || document.getElementById('logAlgo');
                 if (logAlgo) {
                     const autoNamesShort = {
-                        'HEX_FREQ_DENSITY': '📊🔥 Frekans Hex Kafesi',
-                        'ROBERTS_R_SEQUENCE': '🌟 Plastik Oran (R_d)',
-                        'HULL_DOBELL_LCG': '🔢 Hull-Dobell Perm',
+                        'STEINHAUS_PRIME_HILBERT': '⚡🌀 Steinhaus Asal + Hilbert',
                         'SEQUENTIAL': '➡️ Ardışık Dilim',
                         'SEQ_BLOCK_JUMP': '🔀 Blok-Sıçramalı Ardışık',
+                        'SEQ_HASH160_PM': '➡️🎯 Sıralı Hash160 (P±iG)',
+                        'GLV_6X_BIDIR': '⚡🎯 GLV 6x + P±iG',
                         'ALIGNED_PERM': '🧩 Hizalı Permütasyon',
-                        'ADDR_HOP_SWEEP': '🦘🧹 Sıçra & Süpür',
-                        'KRONECKER_LATTICE': '🌟 Kronecker Kafesi',
-                        'SCRAMBLED_SOBOL': '🔀 Scrambled Sobol',
-                        'SOBOL': '📐 Sobol Quasi',
-                        'HALTON': '🎲 Halton',
-                        'WEYL_GOLDEN': '✨ Weyl Altın Kafesi',
-                        'COPRIME_STRIDE': '🔢 Asal Modüler Adımlama',
-                        'CHAOS': '🌀 Deterministik Kaos',
-                        'HILBERT': '🌀 Hilbert Fraktal',
-                        'SPHERICAL_ORBITAL': '⚛️ Kuantum Orbitali',
-                        'LEVY_FLIGHT': '🦅 Lévy Uçuşu (Fraktal)',
-                        'CONTINUED_FRACTIONS': '✨ Sürekli Kesirler',
-                        'ULAM_SPIRAL': '🌀 Ulam-Sacks Spirali',
-                        'RANDOM': '🎲 Kripto CSPRNG',
-                        'WEAK_ENTROPY': '⚠️ Zayıf Entropi'
+                        'ROBERTS_R_SEQUENCE': '🌟 Plastik Oran (R_d)',
+                        'HULL_DOBELL_LCG': '🔢 Hull-Dobell Perm'
                     };
                     const curIdx = Math.floor(sec / 2) % autoAlgoList.length;
                     const curAlgo = autoAlgoList[curIdx];
@@ -16819,13 +15643,7 @@ window.clearSwarmMeshTraps = clearSwarmMeshTraps;
             <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; background:#0f172a; border:1px solid #1e293b; border-radius:8px; padding:10px;">
                 <span style="font-size:11px; font-weight:bold; color:#94a3b8; margin-right:4px;">⚡ Hızlı Seçim:</span>
                 <button type="button" onclick="applyAutoAlgoPreset('MEGA_511')" style="background:#1e1b4b; border:1px solid #a855f7; color:#c084fc; font-size:11px; font-weight:bold; padding:4px 10px; border-radius:5px; cursor:pointer; display:inline-flex; align-items:center; gap:4px;" title="Sadece 511-Montgomery motoruna bağlı 1.8-2.0+ M key/s Mega Hızlıları seçer">
-                    ⚡ Yalnızca 511-Mega Hızlılar
-                </button>
-                <button type="button" onclick="applyAutoAlgoPreset('QUASI')" style="background:#064e3b; border:1px solid #10b981; color:#6ee7b7; font-size:11px; font-weight:bold; padding:4px 10px; border-radius:5px; cursor:pointer; display:inline-flex; align-items:center; gap:4px;" title="Sobol, Scrambled, Halton, Weyl, Kronecker gibi homojen kuasi algoritmaları seçer">
-                    🌟 Homojen & Kuasi-Rastgele
-                </button>
-                <button type="button" onclick="applyAutoAlgoPreset('CHAOS')" style="background:#451a03; border:1px solid #f59e0b; color:#fcd34d; font-size:11px; font-weight:bold; padding:4px 10px; border-radius:5px; cursor:pointer; display:inline-flex; align-items:center; gap:4px;" title="Kaos, Hilbert, Lévy Uçuşu, Ulam Spirali gibi fraktal algoritmaları seçer">
-                    🌀 Kaotik & Fraktal
+                    ⚡ Tüm Seçkin Hızlılar (8)
                 </button>
                 <div style="flex:1;"></div>
                 <button type="button" onclick="applyAutoAlgoPreset('ALL')" style="background:#1e293b; border:1px solid #334155; color:#e2e8f0; font-size:10px; padding:4px 8px; border-radius:4px; cursor:pointer;">
@@ -16869,63 +15687,31 @@ window.clearSwarmMeshTraps = clearSwarmMeshTraps;
 // 🔄 OTO ARAMA HAVUZU JAVASCRIPT YÖNETİCİSİ
 // ============================================================
 const ALL_AUTO_ALGO_DEFS = [
-    // ⚡ 511-Mega Hızlılar (Grup A)
-    { id: 'GLV_6X_BIDIR', name: 'GLV 6x + P±iG Çift Yönlü', icon: '⚡🎯', cat: '511', badge: '6 Anahtar/EC', color: '#22d3ee', desc: 'PubKey gerektirmez: tek modüler terslemeden P±iG çift yönlü adımlama + geniş uzayda 6x GLV endomorfizma çoğaltması' },
-    { id: 'SEQ_HASH160_PM', name: 'Sıralı Hash160 (P±iG)', icon: '➡️🎯', cat: '129', badge: '2 Anahtar/EC', color: '#38bdf8', desc: 'PubKey gerektirmez: GLV yansıması YOK, sadece [min,max] aralığındaki ardışık P±iG anahtarlarını tek modüler terslemeyle tarar — dar/orta ölçekli bulmacalar (ör. #71-#74) için önerilir' },
-    { id: 'HULL_DOBELL_LCG', name: 'Hull-Dobell Permütasyonu', icon: '🔢✨', cat: '511', badge: '⚡ 1.8-2.0 M/s', color: '#a78bfa', desc: 'Tam periyot sıfır tekrar (32x511 burst süpürmesi)' },
-    { id: 'HEX_FREQ_DENSITY', name: 'Yapısal CSPRNG Biijeksiyon', icon: '📊🔥', cat: '511', badge: '⚡ 1.8-2.0 M/s', color: '#10b981', desc: 'Tam döngü 192-bit biijeksiyon + Evrensel CSPRNG filtreleri (Hamming + Wald-Wolfowitz + Shannon Tavanı)' },
-    { id: 'ROBERTS_R_SEQUENCE', name: 'Plastik Oran (R_d)', icon: '🌟📐', cat: '511', badge: '⚡ 1.8-2.0 M/s', color: '#f59e0b', desc: 'Plastik sabit düşük sapmalı homojen dizi (32x511 burst)' },
-    { id: 'KRONECKER_LATTICE', name: 'Kronecker Kafesi (4D)', icon: '🌟📐', cat: '511', badge: '⚡ 1.8-2.0 M/s', color: '#ec4899', desc: '4D İrrasyonel cebirsel kafes (32x511 burst süpürmesi)' },
+    // ⚡ Yalnızca Seçkin 511-Montgomery / %0 Tekrarlı Hızlı Motorlar
+    { id: 'STEINHAUS_PRIME_HILBERT', name: 'Steinhaus Altın Asal + Hilbert', icon: '⚡🌀', cat: '511', badge: '⚡ 2.0+ M/s', color: '#fbbf24', desc: '131k blok içi tam hız ardışık + bloklar arası Steinhaus Altın Asal & 2-Adik Hilbert bijeksiyonu (%0 tekrar, min boşluk)' },
     { id: 'SEQUENTIAL', name: 'Ardışık Dilim (Sequential)', icon: '➡️', cat: '511', badge: '⚡ 2.0+ M/s', color: '#34d399', desc: 'Kesintisiz tek affin geçişli ardışık dilim taraması' },
-    { id: 'SEQ_BLOCK_JUMP', name: 'Blok-Sıçramalı Ardışık', icon: '🔀', cat: '511', badge: '⚡ 2.0+ M/s', color: '#10b981', desc: '130.816 anahtarlık blok içi ardışık + bloklar arası aralarında asal altın oran sıçraması (%0 tekrar)' },
+    { id: 'SEQ_BLOCK_JUMP', name: 'Blok-Sıçramalı Ardışık', icon: '🔀', cat: '511', badge: '⚡ 2.0+ M/s', color: '#10b981', desc: '131k anahtarlık blok içi ardışık + bloklar arası aralarında asal altın oran sıçraması (%0 tekrar)' },
+    { id: 'SEQ_HASH160_PM', name: 'Sıralı Hash160 (P±iG)', icon: '➡️🎯', cat: '511', badge: '2 Anahtar/EC', color: '#38bdf8', desc: 'PubKey gerektirmez: sadece [min,max] aralığındaki ardışık P±iG anahtarlarını tek modüler terslemeyle tarar (#71–#74 için ideal)' },
+    { id: 'GLV_6X_BIDIR', name: 'GLV 6x + P±iG Çift Yönlü', icon: '⚡🎯', cat: '511', badge: '6 Anahtar/EC', color: '#22d3ee', desc: 'Tek modüler terslemeden P±iG çift yönlü adımlama + özel adres/geniş uzayda 6x GLV çoğaltması' },
     { id: 'ALIGNED_PERM', name: 'Hizalı Permütasyon', icon: '🧩', cat: '511', badge: '⚡ 1.8-2.0 M/s', color: '#38bdf8', desc: '511 hücreli modüler kafes permütasyonu (sıfır çakışma)' },
-    { id: 'ADDR_HOP_SWEEP', name: 'Sıçra & Süpür (Sweep)', icon: '🦘🧹', cat: '511', badge: '⚡ 1.6-1.9 M/s', color: '#fb923c', desc: 'Weyl altın sıçraması sonrası 511-blok radar süpürmesi' },
-
-    // 🌟 Homojen & Kuasi-Rastgele (Grup B)
-    { id: 'SOBOL', name: 'Sobol Quasi (Q-RNG)', icon: '📐', cat: 'QUASI', badge: 'Kuasi Homojen', color: '#60a5fa', desc: 'Boşluksuz ve homojen Sobol yön matrisleri' },
-    { id: 'SCRAMBLED_SOBOL', name: 'Scrambled Sobol', icon: '🔀', cat: 'QUASI', badge: 'Yüksek Entropi', color: '#818cf8', desc: 'Owen tipi bit-level permütasyonlu homojen Sobol' },
-    { id: 'HALTON', name: 'Halton Asal Dizisi', icon: '🎲', cat: 'QUASI', badge: 'Çok Boyutlu', color: '#c084fc', desc: 'Asal tabanlı radikal ters çevrim matrisi' },
-    { id: 'WEYL_GOLDEN', name: 'Weyl Altın Kafesi', icon: '✨', cat: 'QUASI', badge: 'Altın Oran', color: '#facc15', desc: 'İrrasyonel modulo-1 altın oran eşdağılımı' },
-    { id: 'COPRIME_STRIDE', name: 'Asal Modüler Adımlama', icon: '🔢', cat: 'QUASI', badge: 'Asal Adım', color: '#4ade80', desc: 'Aralıkla aralarında asal 64-bit adım dizisi' },
-
-    // 🌀 Kaotik & Fraktal & Fizik (Grup B)
-    { id: 'CHAOS', name: 'Deterministik Kaos', icon: '🌀', cat: 'CHAOS', badge: 'Lojistik Harita', color: '#f87171', desc: 'Lyapunov üstelleriyle hassas başlangıçlı kaos' },
-    { id: 'HILBERT', name: 'Hilbert Fraktal Eğrisi', icon: '🌀', cat: 'CHAOS', badge: '2B Uzay Doldurma', color: '#fb7185', desc: 'Fraktal uzay doldurucu rekürsif 2D harita' },
-    { id: 'LEVY_FLIGHT', name: 'Lévy Uçuşu (Fraktal)', icon: '🦅', cat: 'CHAOS', badge: 'Ağır Kuyruk', color: '#fb923c', desc: 'Pareto/Cauchy ağır kuyruklu fraktal sıçramalar' },
-    { id: 'CONTINUED_FRACTIONS', name: 'Sürekli Kesirler', icon: '✨', cat: 'CHAOS', badge: 'Diophantine', color: '#e879f9', desc: 'Optimal rasyonel yakınsama yaklaşımları' },
-    { id: 'ULAM_SPIRAL', name: 'Ulam-Sacks Spirali', icon: '🌀', cat: 'CHAOS', badge: 'Parabolik Kök', color: '#38bdf8', desc: 'Asal kümelenme parabolik spiral taraması' },
-    { id: 'SPHERICAL_ORBITAL', name: 'Küresel Kuantum Orbitali', icon: '⚛️', cat: 'CHAOS', badge: '|ψ|² Olasılık', color: '#2dd4bf', desc: 'Schrödinger dalga fonksiyonu yoğunluk taraması' },
-    { id: 'RANDOM', name: 'Kripto CSPRNG (Rastgele)', icon: '🎲', cat: 'CHAOS', badge: 'Saf Rastgele', color: '#94a3b8', desc: 'Kriptografik güvenli Web Cryptography CSPRNG' },
-    { id: 'WEAK_ENTROPY', name: 'Zayıf Entropi Modu', icon: '⚠️', cat: 'CHAOS', badge: 'Düşük Bit', color: '#eab308', desc: 'İnsan/zayıf cüzdan kaynaklı düşük entropi taraması' }
+    { id: 'ROBERTS_R_SEQUENCE', name: 'Plastik Oran (R_d)', icon: '🌟📐', cat: '511', badge: '⚡ 1.8-2.0 M/s', color: '#f59e0b', desc: 'Plastik sabit düşük sapmalı homojen dizi (32x511 burst)' },
+    { id: 'HULL_DOBELL_LCG', name: 'Hull-Dobell Permütasyonu', icon: '🔢✨', cat: '511', badge: '⚡ 1.8-2.0 M/s', color: '#a78bfa', desc: 'Tam periyot sıfır tekrar (32x511 burst süpürmesi)' }
 ];
 
 const DEFAULT_AUTO_ALGO_LIST = [
-    'GLV_6X_BIDIR',
-    'HEX_FREQ_DENSITY',
-    'HULL_DOBELL_LCG',
-    'ROBERTS_R_SEQUENCE',
-    'KRONECKER_LATTICE',
+    'STEINHAUS_PRIME_HILBERT',
     'SEQUENTIAL',
+    'SEQ_BLOCK_JUMP',
+    'SEQ_HASH160_PM',
+    'GLV_6X_BIDIR',
     'ALIGNED_PERM',
-    'ADDR_HOP_SWEEP',
-    'SCRAMBLED_SOBOL',
-    'SOBOL',
-    'HALTON',
-    'WEYL_GOLDEN',
-    'COPRIME_STRIDE',
-    'CHAOS',
-    'HILBERT',
-    'SPHERICAL_ORBITAL',
-    'LEVY_FLIGHT',
-    'CONTINUED_FRACTIONS',
-    'ULAM_SPIRAL',
-    'RANDOM'
+    'ROBERTS_R_SEQUENCE',
+    'HULL_DOBELL_LCG'
 ];
 
 function initAutoAlgoConfig() {
     const VALID_AUTO_ALGOS = new Set([
-        ...DEFAULT_AUTO_ALGO_LIST,
-        'SEQ_BLOCK_JUMP', 'WEAK_ENTROPY', 'MCMC'
+        ...DEFAULT_AUTO_ALGO_LIST
     ]);
     try {
         const saved = localStorage.getItem('siriuss_auto_algo_list');
@@ -17039,18 +15825,10 @@ function applyAutoAlgoPreset(type) {
     const checkboxes = document.querySelectorAll('#autoAlgoGridContainer input[type="checkbox"]');
     let targetSet = new Set();
 
-    if (type === 'MEGA_511') {
-        targetSet = new Set(['HEX_FREQ_DENSITY', 'HULL_DOBELL_LCG', 'ROBERTS_R_SEQUENCE', 'KRONECKER_LATTICE', 'SEQUENTIAL', 'ALIGNED_PERM', 'ADDR_HOP_SWEEP']);
-    } else if (type === 'QUASI') {
-        targetSet = new Set(['SOBOL', 'SCRAMBLED_SOBOL', 'HALTON', 'WEYL_GOLDEN', 'KRONECKER_LATTICE', 'ROBERTS_R_SEQUENCE', 'COPRIME_STRIDE']);
-    } else if (type === 'CHAOS') {
-        targetSet = new Set(['CHAOS', 'HILBERT', 'LEVY_FLIGHT', 'CONTINUED_FRACTIONS', 'ULAM_SPIRAL', 'SPHERICAL_ORBITAL']);
-    } else if (type === 'ALL') {
-        targetSet = new Set(ALL_AUTO_ALGO_DEFS.map(d => d.id));
+    if (type === 'MEGA_511' || type === 'ALL' || type === 'DEFAULT') {
+        targetSet = new Set(DEFAULT_AUTO_ALGO_LIST);
     } else if (type === 'NONE') {
         targetSet = new Set();
-    } else if (type === 'DEFAULT') {
-        targetSet = new Set(DEFAULT_AUTO_ALGO_LIST);
     }
 
     checkboxes.forEach(chk => {
