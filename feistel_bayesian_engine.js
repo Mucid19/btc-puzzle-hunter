@@ -215,14 +215,32 @@
             return b;
         }
 
-        _saveState(state) {
+        _saveState(state, skipMerge = false) {
             const key = this._stateKey(state.puzzleId, state.bits);
+            // Coklu sekme cakisma korumasi: ayni epoch icinde baska sekmenin isaretledigi bloklari (1 veya 2) koru
+            if (!skipMerge) {
+                const existingRaw = storageGet(key);
+                if (existingRaw) {
+                    try {
+                        const existing = JSON.parse(existingRaw);
+                        if (existing && Number(existing.epoch) === state.epoch && existing.statusB64) {
+                            const remoteStatus = decodeUint8Base64(existing.statusB64, state.totalBlocks);
+                            for (let i = 0; i < state.totalBlocks; i++) {
+                                if (state.status[i] === 0 && (remoteStatus[i] === 1 || remoteStatus[i] === 2)) {
+                                    state.status[i] = remoteStatus[i];
+                                }
+                            }
+                        }
+                    } catch (_) {}
+                }
+            }
             const serialized = JSON.stringify({
                 puzzleId: state.puzzleId,
                 bits: state.bits,
                 mode: state.mode,
                 seed: state.seed,
                 antiHerding: state.antiHerding,
+                preferMsb9Zero: state.preferMsb9Zero,
                 epoch: state.epoch,
                 cursor: state.cursor,
                 tabCursors: state.tabCursors,
@@ -257,6 +275,7 @@
                         mode: normalizeMode(parsed.mode),
                         seed: normalizeSeed(parsed.seed),
                         antiHerding: parsed.antiHerding !== false,
+                        preferMsb9Zero: parsed.preferMsb9Zero !== false,
                         epoch: Math.max(1, Number(parsed.epoch) || 1),
                         cursor: Math.max(0, Number(parsed.cursor) || 0) % totalBlocks,
                         tabCursors: (parsed.tabCursors && typeof parsed.tabCursors === 'object') ? parsed.tabCursors : {},
@@ -281,6 +300,7 @@
                     mode: DEFAULT_MODE,
                     seed: DEFAULT_SEED,
                     antiHerding: true,
+                    preferMsb9Zero: true,
                     epoch: 1,
                     cursor: 0,
                     tabCursors: {},
@@ -332,6 +352,7 @@
                 mode: state.mode,
                 seed: state.seed,
                 antiHerding: state.antiHerding,
+                preferMsb9Zero: state.preferMsb9Zero,
                 epoch: state.epoch,
                 cursor: state.cursor,
                 activeBlockId: state.activeBlockId,
@@ -367,7 +388,11 @@
             return ratio < 0.05 || ratio >= 0.95;
         }
 
-        _findCandidate(state, tabIndex, totalTabs, allowEdge) {
+        _isMsb9One(blockId, bits) {
+            return bits >= 9 && (((blockId >>> (bits - 9)) & 1) === 1);
+        }
+
+        _findCandidate(state, tabIndex, totalTabs, allowEdge, allowMsb9One = true) {
             const N = state.totalBlocks;
             const tTotal = Math.max(1, Number(totalTabs) || 1);
             const tIdx = ((Number(tabIndex) || 0) % tTotal + tTotal) % tTotal;
@@ -381,10 +406,29 @@
                 if (tTotal > 1 && (step % tTotal) !== tIdx) continue;
                 const blockId = ZeroCollisionDistributor.mapStepToBlock(step, state.bits, state.mode, state.seed);
                 if (state.status[blockId] !== 0) continue;
+                if (!allowMsb9One && state.preferMsb9Zero && this._isMsb9One(blockId, state.bits)) continue;
                 if (!allowEdge && state.antiHerding && this._isEdgeBlock(blockId, N)) continue;
                 return { blockId, nextCursor: (step + 1) % N, cursorKey };
             }
             return null;
+        }
+
+        _pickWithPriority(state, tabIndex, totalTabs) {
+            let pick = null;
+            const useMsb9 = Boolean(state.preferMsb9Zero && state.bits >= 9);
+            if (useMsb9) {
+                pick = this._findCandidate(state, tabIndex, totalTabs, !state.antiHerding, false);
+                if (!pick && state.antiHerding) {
+                    pick = this._findCandidate(state, tabIndex, totalTabs, true, false);
+                }
+            }
+            if (!pick) {
+                pick = this._findCandidate(state, tabIndex, totalTabs, !state.antiHerding, true);
+                if (!pick && state.antiHerding) {
+                    pick = this._findCandidate(state, tabIndex, totalTabs, true, true);
+                }
+            }
+            return pick;
         }
 
         claimNextBlock(puzzleId, opts = {}) {
@@ -410,12 +454,8 @@
             }
 
             let wrappedEpoch = false;
-            // 1. Once Anti-Herding aktifse (%5-%95 orta bloklar) ara
-            let pick = this._findCandidate(state, tabIndex, totalTabs, !state.antiHerding);
-            // 2. Orta bloklar bittiyse uc bloklara (%0-%5 ve %95-%100) izin ver
-            if (!pick && state.antiHerding) {
-                pick = this._findCandidate(state, tabIndex, totalTabs, true);
-            }
+            // 1. Once MSB-9=0 (bit n-10=0) ve Anti-Herding onceligi ile ara, sonra kalanlara gec
+            let pick = this._pickWithPriority(state, tabIndex, totalTabs);
 
             // 3. Bu sekmenin/uzayin acik blogu kalmadiysa yeni epoch baslat
             if (!pick) {
@@ -436,12 +476,11 @@
                     state.cursor = 0;
                     state.tabCursors = {};
                     wrappedEpoch = true;
-                    pick = this._findCandidate(state, tabIndex, totalTabs, !state.antiHerding)
-                        || this._findCandidate(state, tabIndex, totalTabs, true);
+                    pick = this._pickWithPriority(state, tabIndex, totalTabs);
                 } else {
                     // Coklu sekmede bu sekmenin kendi dilimi bitti ama baska dilimde acik blok var:
                     // Eger tum kendi dilimi bitmisse yalnizca acik kalan bloklardan cek ya da epoch sar
-                    pick = this._findCandidate(state, 0, 1, true);
+                    pick = this._pickWithPriority(state, 0, 1);
                     if (!pick) {
                         for (let i = 0; i < N; i++) {
                             if (state.status[i] === 1 || state.status[i] === 3) {
@@ -452,8 +491,7 @@
                         state.cursor = 0;
                         state.tabCursors = {};
                         wrappedEpoch = true;
-                        pick = this._findCandidate(state, tabIndex, totalTabs, !state.antiHerding)
-                            || this._findCandidate(state, tabIndex, totalTabs, true);
+                        pick = this._pickWithPriority(state, tabIndex, totalTabs);
                     }
                 }
             }
@@ -551,7 +589,7 @@
                     }
                 }
             }
-            this._saveState(state);
+            this._saveState(state, sVal === 0);
             return changed;
         }
 
@@ -565,7 +603,7 @@
             if (next === 2 && state.activeBlockId === id) {
                 state.activeBlockId = null;
             }
-            this._saveState(state);
+            this._saveState(state, true);
             return next;
         }
 
@@ -579,6 +617,7 @@
             if (cfg.mode !== undefined) state.mode = normalizeMode(cfg.mode);
             if (cfg.seed !== undefined) state.seed = normalizeSeed(cfg.seed);
             if (cfg.antiHerding !== undefined) state.antiHerding = Boolean(cfg.antiHerding);
+            if (cfg.preferMsb9Zero !== undefined) state.preferMsb9Zero = Boolean(cfg.preferMsb9Zero);
             this._saveState(state);
             return this.getStats(pid);
         }
@@ -594,7 +633,7 @@
             state.cursor = 0;
             state.tabCursors = {};
             state.activeBlockId = null;
-            this._saveState(state);
+            this._saveState(state, true);
             return this.getStats(puzzleId);
         }
 
@@ -607,6 +646,7 @@
                 mode: state.mode,
                 seed: state.seed,
                 antiHerding: state.antiHerding,
+                preferMsb9Zero: state.preferMsb9Zero,
                 epoch: state.epoch,
                 cursor: state.cursor,
                 tabCursors: state.tabCursors,
@@ -627,6 +667,7 @@
                 mode: normalizeMode(parsed.mode),
                 seed: normalizeSeed(parsed.seed),
                 antiHerding: parsed.antiHerding !== false,
+                preferMsb9Zero: parsed.preferMsb9Zero !== false,
                 epoch: Math.max(1, Number(parsed.epoch) || 1),
                 cursor: Math.max(0, Number(parsed.cursor) || 0) % totalBlocks,
                 tabCursors: (parsed.tabCursors && typeof parsed.tabCursors === 'object') ? parsed.tabCursors : {},
@@ -638,7 +679,7 @@
             };
             this.cache.set(`${pid}_b${bits}`, state);
             this.activeBitsByPuzzle.set(pid, bits);
-            this._saveState(state);
+            this._saveState(state, true);
             return this.getStats(pid);
         }
     }
@@ -897,7 +938,15 @@
   </div>
 
   <div id="bayesTabBody">
-  <div id="bayesKpiGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin-bottom:14px;"></div>
+  <div id="bayesKpiGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin-bottom:10px;"></div>
+  <div id="bayesFormulaBanner" style="background:#0b1326;border:1px solid #1e3a5f;border-radius:8px;padding:8px 11px;margin-bottom:12px;font-size:11.5px;color:#cbd5e1;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+    <span id="bayesFormulaText">📐 Gerçek Olasılık Formülü: P = S / (N - E)</span>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+      <button type="button" id="btnBayesOptimal71" style="background:#059669;color:#fff;border:none;border-radius:6px;padding:4px 9px;cursor:pointer;font-size:11px;font-weight:700;" title="2-Adik+Feistel, b=14, Anti-Herding AÇIK, MSB-9 KAPALI, Feistel Rejimi AÇIK">🏆 #71 Optimal Strateji</button>
+      <button type="button" id="btnGpuAutoTune" style="background:#d97706;color:#fff;border:none;border-radius:6px;padding:4px 9px;cursor:pointer;font-size:11px;font-weight:700;" title="WebGPU yoğunluk seviyelerini (LOW/MEDIUM/HIGH/ULTRA) canlı ölçüp en yüksek Key/s ayarını seçer">⚡ GPU Oto-Tuner</button>
+    </div>
+  </div>
+  <div id="gpuAutoTuneStatus" style="display:none;background:#172554;border:1px solid #3b82f6;color:#bfdbfe;border-radius:8px;padding:7px 10px;margin-bottom:12px;font-size:11.5px;font-family:monospace;"></div>
 
   <div style="background:#090f1f;border:1px solid #1e293b;border-radius:10px;padding:12px;margin-bottom:14px;">
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
@@ -942,6 +991,10 @@
           <input id="bayesCfgAntiHerding" type="checkbox">
           <span>Anti-Herding (%0–5 ve %95–100 uçlarını sona bırak)</span>
         </label>
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+          <input id="bayesCfgMsb9Zero" type="checkbox">
+          <span>MSB-9 Öncelik (bit n-10 = 0 dilimleri önce | 51/74)</span>
+        </label>
         <div style="display:flex;gap:6px;margin-top:2px;">
           <button type="button" id="btnBayesApplyCfg" style="flex:1;background:#2563eb;color:#fff;border:none;border-radius:6px;padding:6px 10px;cursor:pointer;font-weight:600;">Ayarları Uygula</button>
           <button type="button" id="btnBayesActivateRegime" style="flex:1;background:#7c3aed;color:#fff;border:none;border-radius:6px;padding:6px 10px;cursor:pointer;font-weight:600;">🧩 Feistel Rejimini Aç</button>
@@ -958,9 +1011,14 @@
         <span>% Maks:</span>
         <input id="bayesExtMax" type="number" step="0.1" min="0" max="100" value="5" style="width:74px;background:#090f1f;color:#e2e8f0;border:1px solid #334155;border-radius:6px;padding:4px 6px;">
       </div>
-      <div style="display:flex;gap:6px;margin-bottom:10px;">
+      <div style="display:flex;gap:6px;margin-bottom:8px;">
         <button type="button" id="btnBayesMarkExt" style="flex:1;background:#b91c1c;color:#fff;border:none;border-radius:6px;padding:6px 8px;cursor:pointer;font-weight:600;font-size:11.5px;">Harici Elenen İşaretle</button>
         <button type="button" id="btnBayesClearExt" style="flex:1;background:#334155;color:#e2e8f0;border:none;border-radius:6px;padding:6px 8px;cursor:pointer;font-weight:600;font-size:11.5px;">Aralığı Aç</button>
+      </div>
+      <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px;">
+        <button type="button" class="btnBayesPresetExt" data-lo="0" data-hi="5" style="flex:1;background:#1e293b;color:#fca5a5;border:1px solid #475569;border-radius:5px;padding:4px 6px;cursor:pointer;font-size:10.5px;font-weight:600;">%0–5 Alt Uç</button>
+        <button type="button" class="btnBayesPresetExt" data-lo="95" data-hi="100" style="flex:1;background:#1e293b;color:#fca5a5;border:1px solid #475569;border-radius:5px;padding:4px 6px;cursor:pointer;font-size:10.5px;font-weight:600;">%95–100 Üst Uç</button>
+        <button type="button" class="btnBayesPresetExt" data-lo="0" data-hi="10" style="flex:1;background:#1e293b;color:#fca5a5;border:1px solid #475569;border-radius:5px;padding:4px 6px;cursor:pointer;font-size:10.5px;font-weight:600;">%0–10 İlk Dilim</button>
       </div>
       <div style="display:flex;gap:6px;border-top:1px solid #1e293b;padding-top:8px;">
         <button type="button" id="btnBayesExport" style="flex:1;background:#0f766e;color:#fff;border:none;border-radius:6px;padding:5px 8px;cursor:pointer;font-size:11.5px;font-weight:600;">Dışa Aktar</button>
@@ -1095,7 +1153,8 @@
                 mode: document.getElementById('bayesCfgMode').value,
                 bits: Number(document.getElementById('bayesCfgBits').value),
                 seed: Number(document.getElementById('bayesCfgSeed').value),
-                antiHerding: document.getElementById('bayesCfgAntiHerding').checked
+                antiHerding: document.getElementById('bayesCfgAntiHerding').checked,
+                preferMsb9Zero: document.getElementById('bayesCfgMsb9Zero').checked
             });
             refreshModal();
             if (root && typeof root.showToast === 'function') {
@@ -1108,6 +1167,115 @@
                 root.setSliderRegime('FEISTEL', false, true);
             }
             refreshModal();
+        });
+
+        document.getElementById('btnBayesOptimal71').addEventListener('click', function () {
+            const t = getCurrentTargetInfo();
+            tracker.configure(t.id, {
+                mode: 'HYBRID_2ADIC_FEISTEL',
+                bits: 14,
+                antiHerding: true,
+                preferMsb9Zero: false
+            });
+            if (root && typeof root.setSliderRegime === 'function') {
+                root.setSliderRegime('FEISTEL', false, true);
+            }
+            refreshModal();
+            if (root && typeof root.showToast === 'function') {
+                root.showToast(`🏆 #${t.id} Optimal Strateji uygulandı: Hibrit Feistel (16.384 blok), Anti-Herding AÇIK, MSB-9 önyargısı KAPALI.`);
+            }
+        });
+
+        document.querySelectorAll('.btnBayesPresetExt').forEach(btn => {
+            btn.addEventListener('click', function () {
+                const lo = Number(this.dataset.lo);
+                const hi = Number(this.dataset.hi);
+                document.getElementById('bayesExtMin').value = String(lo);
+                document.getElementById('bayesExtMax').value = String(hi);
+                const t = getCurrentTargetInfo();
+                const cnt = tracker.markExternalRange(t.id, lo, hi, 2);
+                refreshModal();
+                if (root && typeof root.showToast === 'function') {
+                    root.showToast(`🎯 #${t.id} için %${lo}–%${hi} aralığı (${cnt} blok) harici elenen olarak işaretlendi.`);
+                }
+            });
+        });
+
+        let gpuTuneBusy = false;
+        document.getElementById('btnGpuAutoTune').addEventListener('click', async function () {
+            const statusEl = document.getElementById('gpuAutoTuneStatus');
+            const gpu = root && root.siriusWebGpu;
+            const selEl = document.getElementById('gpuIntensitySelect');
+            if (!gpu || !gpu.ready) {
+                statusEl.style.display = 'block';
+                statusEl.textContent = '⚠️ WebGPU motoru henüz hazır değil. Önce ana ekrandan GPU modunu açıp taramayı başlatın.';
+                return;
+            }
+            if (!gpu.running) {
+                statusEl.style.display = 'block';
+                statusEl.textContent = 'ℹ️ Canlı hız ölçümü için önce taramayı başlatın, ardından ⚡ GPU Oto-Tuner butonuna basın.';
+                return;
+            }
+            if (gpuTuneBusy) return;
+            gpuTuneBusy = true;
+            const btn = this;
+            btn.disabled = true;
+            btn.textContent = '⏳ Ölçülüyor...';
+            statusEl.style.display = 'block';
+
+            const levels = ['LOW', 'MEDIUM', 'HIGH', 'ULTRA'];
+            const results = [];
+            try {
+                for (let i = 0; i < levels.length; i++) {
+                    const lvl = levels[i];
+                    statusEl.textContent = `⚡ GPU Oto-Tuner: ${lvl} seviyesi test ediliyor (${i + 1}/${levels.length})...`;
+                    if (selEl) {
+                        selEl.value = lvl;
+                        if (typeof root.onGpuIntensityChange === 'function') {
+                            root.onGpuIntensityChange();
+                        } else {
+                            gpu.setIntensity(lvl);
+                        }
+                    } else {
+                        gpu.setIntensity(lvl);
+                    }
+                    // 700ms ısınma + 1100ms örnekleme
+                    await new Promise(r => setTimeout(r, 700));
+                    let sumSpd = 0, samples = 0;
+                    for (let s = 0; s < 5; s++) {
+                        await new Promise(r => setTimeout(r, 220));
+                        if (!gpu.running) break;
+                        const sp = Number(gpu.gpuSpeed) || 0;
+                        if (sp > 0) { sumSpd += sp; samples++; }
+                    }
+                    const avg = samples > 0 ? (sumSpd / samples) : 0;
+                    results.push({ lvl, avg });
+                }
+                results.sort((a, b) => b.avg - a.avg);
+                const best = results[0] || { lvl: 'MEDIUM', avg: 0 };
+                if (selEl) {
+                    selEl.value = best.lvl;
+                    if (typeof root.onGpuIntensityChange === 'function') {
+                        root.onGpuIntensityChange();
+                    } else {
+                        gpu.setIntensity(best.lvl);
+                    }
+                } else {
+                    gpu.setIntensity(best.lvl);
+                }
+                const fmt = (v) => v >= 1e6 ? `${(v / 1e6).toFixed(2)} M/s` : `${(v / 1e3).toFixed(1)} K/s`;
+                const summary = results.map(r => `${r.lvl}:${fmt(r.avg)}`).join(' | ');
+                statusEl.textContent = `✅ En Hızlı Ayar: ${best.lvl} (${fmt(best.avg)}) — [${summary}]`;
+                if (root && typeof root.showToast === 'function') {
+                    root.showToast(`⚡ GPU Oto-Tuner tamamlandı! En hızlı seviye: ${best.lvl} (${fmt(best.avg)})`);
+                }
+            } catch (err) {
+                statusEl.textContent = '⚠️ Oto-Tuner hatası: ' + (err && err.message ? err.message : String(err));
+            } finally {
+                gpuTuneBusy = false;
+                btn.disabled = false;
+                btn.textContent = '⚡ GPU Oto-Tuner';
+            }
         });
 
         document.getElementById('btnBayesMarkExt').addEventListener('click', function () {
@@ -1259,11 +1427,13 @@
             `Hedef Bulmaca: #${t.id}${t.reward ? ' (' + t.reward + ')' : ''} • Tur (Epoch): #${st.epoch} • Kalan: ${st.remainingBlocks}/${st.totalBlocks} blok`;
 
         const multTxt = st.densityMultiplier >= 1e6 ? '∞' : `${st.densityMultiplier.toFixed(4)}×`;
+        const extRatio = st.externalExcluded / st.totalBlocks;
+        const trueExtMult = extRatio < 1 ? (1 / (1 - extRatio)) : st.totalBlocks;
         const kpis = [
-            { l: 'Yerel Taranan', v: `${st.localScanned} / ${st.totalBlocks}`, c: '#34d399' },
+            { l: 'Yerel Ziyaret', v: `${st.localScanned} / ${st.totalBlocks}`, c: '#34d399' },
             { l: 'Harici Elenen', v: `${st.externalExcluded}`, c: '#f87171' },
-            { l: 'Toplam Kapsama', v: `%${st.coveragePct.toFixed(2)}`, c: '#38bdf8' },
-            { l: 'Bayezyen Çarpan', v: multTxt, c: '#fbbf24' },
+            { l: 'Blok Kapsama', v: `%${st.coveragePct.toFixed(2)}`, c: '#38bdf8' },
+            { l: 'Ziyaret Çarpanı', v: multTxt, c: '#fbbf24' },
             { l: 'Kurtarılan Çakışma', v: `${st.collisionsSaved.toFixed(1)} blok`, c: '#a78bfa' }
         ];
         document.getElementById('bayesKpiGrid').innerHTML = kpis.map(k =>
@@ -1273,10 +1443,23 @@
              </div>`
         ).join('');
 
+        const fTxt = document.getElementById('bayesFormulaText');
+        if (fTxt) {
+            fTxt.innerHTML = `📐 <b>P = S / (N - E)</b> • Gerçek Harici Eleme Çarpanı: <b style="color:#34d399;">${trueExtMult.toFixed(4)}×</b> (Harici: %${(extRatio * 100).toFixed(2)} • Not: Yerel ziyaretler bloğun alt penceresini tarar)`;
+        }
+        const actBtn = document.getElementById('btnBayesActivateRegime');
+        if (actBtn) {
+            const isFeistelOn = Boolean(root && root.autoSliderRegime === 'FEISTEL');
+            actBtn.textContent = isFeistelOn ? '✅ Feistel Rejimi Aktif' : '🧩 Feistel Rejimini Aç';
+            actBtn.style.background = isFeistelOn ? '#059669' : '#7c3aed';
+        }
+
         document.getElementById('bayesCfgMode').value = state.mode;
         document.getElementById('bayesCfgBits').value = String(state.bits);
         document.getElementById('bayesCfgSeed').value = String(state.seed);
         document.getElementById('bayesCfgAntiHerding').checked = Boolean(state.antiHerding);
+        const msb9El = document.getElementById('bayesCfgMsb9Zero');
+        if (msb9El) msb9El.checked = Boolean(state.preferMsb9Zero);
 
         drawHeatmap(state);
         if (activeModalTab === 'DP_PLANNER') renderDpPlanner();

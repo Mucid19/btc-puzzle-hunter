@@ -652,6 +652,20 @@ class RealPollardKangaroo {
 
     static resolveStrategyBaseOffset(strategy, spanEff, seed64 = 0n) {
         const span = (spanEff > 0n) ? spanEff : 1n;
+        if (strategy === 'MSB9_EMP83') {
+            let h = (seed64 ^ 0x51A10583A9B7C3D1n) & 0xFFFFFFFFFFFFFFFFn;
+            h = ((h ^ (h >> 30n)) * 0xBF58476D1CE4E5B9n) & 0xFFFFFFFFFFFFFFFFn;
+            h = ((h ^ (h >> 27n)) * 0x94D049BB133111EBn) & 0xFFFFFFFFFFFFFFFFn;
+            h = (h ^ (h >> 31n)) & 0xFFFFFFFFFFFFFFFFn;
+            const ppm = 137000n + (h % 692000n);
+            let off = (span * ppm) / 1000000n;
+            const spanBits = span.toString(2).length;
+            if (spanBits >= 10) {
+                const cleared = off & ~(1n << BigInt(spanBits - 10));
+                if (cleared < span) off = cleared;
+            }
+            return off;
+        }
         if (strategy === 'HEX_FREQ_FULL') {
             return RealPollardKangaroo._hexFreqMask256(seed64 ^ 0x4B414E4746524551n) % span;
         }

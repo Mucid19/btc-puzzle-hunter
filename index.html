@@ -38,9 +38,9 @@
     </script>
     <!-- Pollard's Kangaroo Engine — gerçek eliptik eğri nokta çarpışma motoru O(√N) -->
     <script src="kangaroo_engine.js?v=v43"></script>
-    <script src="webgpu_engine.js?v=v11"></script>
+    <script src="webgpu_engine.js?v=v12"></script>
     <script src="alt_engines.js?v=v3"></script>
-    <script src="feistel_bayesian_engine.js?v=v2"></script>
+    <script src="feistel_bayesian_engine.js?v=v3"></script>
     <style>
         :root {
             --bg-color: #0b0f19;
@@ -1558,6 +1558,7 @@
                     <select id="stdBaseFocusSelect" class="range-select" style="width:100%; min-width:0; padding:1px 2px; font-size:9.5px; height:24px; border-radius:3px; border-color:#a855f7;" onchange="applyStdBaseStart(this.value)">
                         <option value="AUTO">🔄 Oto Kafes</option>
                         <option value="SEQ_BLOCK_PERM">🔀 Blok Ardışık (Bijeksiyon)</option>
+                        <option value="MSB9_EMP83">🧬 83-Anahtar Profili (MSB-9=0)</option>
                         <option value="HEX_FREQ_FULL">🔤 Hex Frekans (%100 Uzay)</option>
                         <option value="START_0" selected>🟢 Saf Konum (%0)</option>
                         <option value="START_50">⚖️ Ortadan Başla (%50)</option>
@@ -1611,6 +1612,7 @@
                     <select id="kangarooBaseStrategySelect" class="range-select" style="width:100%; min-width:0; padding:1px 2px; font-size:9.5px; height:23px; border-radius:3px; border-color:#f59e0b;" onchange="onKangarooBaseStrategyChange(this.value)">
                         <option value="AUTO">🔄 Oto Kafes</option>
                         <option value="FEISTEL_PRP">🧩 Feistel Blok (Bijeksiyon)</option>
+                        <option value="MSB9_EMP83">🧬 83-Anahtar Profili (MSB-9=0)</option>
                         <option value="HEX_FREQ_FULL">🔤 Hex Frekans (%100 Uzay)</option>
                         <option value="START_0" selected>🟢 Saf Konum (%0)</option>
                         <option value="LOW_05">🟢 Alt Kenar (%5)</option>
@@ -2422,7 +2424,7 @@ function toggleHexInputs() {
     }
 }
 
-const STD_BASE_STRATEGIES = ['AUTO', 'SEQ_BLOCK_PERM', 'HEX_FREQ_FULL', 'START_0', 'START_50', 'START_382', 'START_618', 'START_85'];
+const STD_BASE_STRATEGIES = ['AUTO', 'SEQ_BLOCK_PERM', 'MSB9_EMP83', 'HEX_FREQ_FULL', 'START_0', 'START_50', 'START_382', 'START_618', 'START_85'];
 let stdAlgorithmStartOffsetRatio = 0.0; // 0.0 = Saf Konum, 0.5 = Ortadan, 0.382 = Altın-1, -1.0 = Oto Kafes, -3.0 = Hex Frekans, -8.0 = Blok Ardışık Bijeksiyon
 let stdBaseStrategy = 'START_0'; // 'AUTO', 'SEQ_BLOCK_PERM', 'HEX_FREQ_FULL', 'START_0', 'START_50', 'START_382', 'START_618', 'START_85'
 function applyStdBaseStart(startMode, isRemoteSync = false, silent = false) {
@@ -2437,6 +2439,10 @@ function applySingleStdOffset(startMode, isRemoteSync = false, silent = false) {
         stdBaseStrategy = 'SEQ_BLOCK_PERM';
         ratio = -8.0;
         label = 'Blok Ardışık (Koprim/Feistel Bijeksiyon)';
+    } else if (startMode === 'MSB9_EMP83') {
+        stdBaseStrategy = 'MSB9_EMP83';
+        ratio = -9.0;
+        label = '83-Anahtar Profili (MSB-9=0)';
     } else if (startMode === 'HEX_FREQ_FULL') {
         stdBaseStrategy = 'HEX_FREQ_FULL';
         ratio = -3.0;
@@ -2780,21 +2786,29 @@ function setSliderRegime(regime, isRemoteSync = false, forceState = null) {
                     anchorStep = claim.minStep;
                     anchorMax = claim.maxStep;
                 }
-                const blockSpan = anchorMax > anchorStep ? (anchorMax - anchorStep) : 0n;
-                const innerRoom = blockSpan > minFeistelSpan ? (blockSpan - minFeistelSpan) : 0n;
-                let innerOff = 0n;
-                if (innerRoom > 0n) {
-                    let r64 = 0n;
+                const isSqrtMode = (typeof selectedAlgorithm === 'string') && (selectedAlgorithm.startsWith('KANGAROO') || selectedAlgorithm === 'BSGS_BLOOM' || selectedAlgorithm === 'MULTI_TARGET_RHO' || selectedAlgorithm === 'GLV_LATTICE_2D');
+                const targetKeySpan = isSqrtMode ? (1n << 46n) : (1n << 30n);
+                const blkHexMin = part.tStart + (part.total * anchorStep) / TOTAL_STEPS;
+                let blkHexMax = part.tStart + (part.total * anchorMax) / TOTAL_STEPS;
+                if (blkHexMax > part.tEnd) blkHexMax = part.tEnd;
+                const blkKeySpan = blkHexMax > blkHexMin ? (blkHexMax - blkHexMin) : 0n;
+                let fHexMin = blkHexMin;
+                let fHexMax = blkHexMax;
+                if (!isCosetActive && blkKeySpan > targetKeySpan) {
+                    const keyRoom = blkKeySpan - targetKeySpan;
+                    let r160 = 0n;
                     if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
-                        const u32 = new Uint32Array(2);
+                        const u32 = new Uint32Array(5);
                         crypto.getRandomValues(u32);
-                        r64 = (BigInt(u32[0]) << 32n) | BigInt(u32[1]);
+                        for (let ri = 0; ri < 5; ri++) r160 = (r160 << 32n) | BigInt(u32[ri]);
                     } else {
-                        r64 = BigInt(Math.floor(Math.random() * 0x100000000)) << 32n | BigInt(Math.floor(Math.random() * 0x100000000));
+                        for (let ri = 0; ri < 5; ri++) r160 = (r160 << 32n) | BigInt(Math.floor(Math.random() * 0x100000000));
                     }
-                    innerOff = (r64 * (innerRoom + 1n)) >> 64n;
+                    fHexMin = blkHexMin + ((r160 * (keyRoom + 1n)) >> 160n);
+                    fHexMax = fHexMin + targetKeySpan;
+                    if (fHexMax > part.tEnd) fHexMax = part.tEnd;
                 }
-                let nMin = anchorStep + innerOff;
+                let nMin = ((fHexMin - part.tStart) * TOTAL_STEPS) / part.total;
                 let nMax = nMin + minFeistelSpan;
                 if (nMax > part.partMaxStep) {
                     nMax = part.partMaxStep;
@@ -2805,9 +2819,8 @@ function setSliderRegime(regime, isRemoteSync = false, forceState = null) {
                 try {
                     minEl.value = Number(nMin);
                     maxEl.value = Number(nMax);
-                    sliderMinHex = part.tStart + (part.total * nMin / TOTAL_STEPS);
-                    sliderMaxHex = part.tStart + (part.total * nMax / TOTAL_STEPS);
-                    if (sliderMaxHex <= sliderMinHex) sliderMaxHex = sliderMinHex + 1n;
+                    sliderMinHex = fHexMin;
+                    sliderMaxHex = fHexMax > fHexMin ? fHexMax : (fHexMin + 1n);
                     updateSliderUI();
                 } finally {
                     isSliderSyncBusy = false;
@@ -3210,9 +3223,10 @@ function stepAutoSlider() {
     const rawMinStride = (effSpeed === 'FAST') ? 100000n : (effSpeed === 'MEDIUM' ? 25000n : (effSpeed === 'SLOW' ? 5000n : 1000n));
     const minVisibleStride = (span < rawMinStride) ? (span > 1000n ? span : 1000n) : rawMinStride;
     let nextMin, nextMax;
+    let feistelExactHexMin = null, feistelExactHexMax = null;
 
     if (effRegime === 'FEISTEL' && typeof window !== 'undefined' && window.SiriusFeistelBayesian) {
-        // 🧩 %0 CAKISMALI 2-ADIK / FEISTEL + BAYEZYEN BLOK DAGITICISI
+        // 🧩 %0 CAKISMALI 2-ADIK / FEISTEL + BAYEZYEN BLOK DAGITICISI (BigInt Bitirilebilir Pencere: 2^30 Standart / 2^46 Kanguru)
         const target = (typeof getActiveTarget === 'function') ? getActiveTarget() : null;
         const puzzleId = target ? target.id : 71;
         const claim = window.SiriusFeistelBayesian.claimNextBlock(puzzleId, {
@@ -3224,22 +3238,31 @@ function stepAutoSlider() {
         });
         const isCosetActive = (typeof isPrefixFilterActive !== 'undefined' && isPrefixFilterActive && typeof isPrefixAutoJump !== 'undefined' && isPrefixAutoJump);
         const minFeistelSpan = isCosetActive ? 1000000n : 1n;
-        const blockSpan = claim.maxStep > claim.minStep ? (claim.maxStep - claim.minStep) : 0n;
-        const innerRoom = blockSpan > minFeistelSpan ? (blockSpan - minFeistelSpan) : 0n;
-        let innerOff = 0n;
-        if (innerRoom > 0n) {
-            let r64 = 0n;
+        const isSqrtMode = (typeof selectedAlgorithm === 'string') && (selectedAlgorithm.startsWith('KANGAROO') || selectedAlgorithm === 'BSGS_BLOOM' || selectedAlgorithm === 'MULTI_TARGET_RHO' || selectedAlgorithm === 'GLV_LATTICE_2D');
+        const targetKeySpan = isSqrtMode ? (1n << 46n) : (1n << 30n);
+        const blkHexMin = tStart + (total * claim.minStep) / TOTAL_STEPS;
+        let blkHexMax = tStart + (total * claim.maxStep) / TOTAL_STEPS;
+        if (blkHexMax > tEnd) blkHexMax = tEnd;
+        const blkKeySpan = blkHexMax > blkHexMin ? (blkHexMax - blkHexMin) : 0n;
+        if (!isCosetActive && blkKeySpan > targetKeySpan) {
+            const keyRoom = blkKeySpan - targetKeySpan;
+            let r160 = 0n;
             if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
-                const u32 = new Uint32Array(2);
+                const u32 = new Uint32Array(5);
                 crypto.getRandomValues(u32);
-                r64 = (BigInt(u32[0]) << 32n) | BigInt(u32[1]);
+                for (let ri = 0; ri < 5; ri++) r160 = (r160 << 32n) | BigInt(u32[ri]);
             } else {
-                r64 = (BigInt(Math.floor(Math.random() * 0x100000000)) << 32n) | BigInt(Math.floor(Math.random() * 0x100000000));
+                for (let ri = 0; ri < 5; ri++) r160 = (r160 << 32n) | BigInt(Math.floor(Math.random() * 0x100000000));
             }
-            innerOff = (r64 * (innerRoom + 1n)) >> 64n;
+            feistelExactHexMin = blkHexMin + ((r160 * (keyRoom + 1n)) >> 160n);
+            feistelExactHexMax = feistelExactHexMin + targetKeySpan;
+            if (feistelExactHexMax > tEnd) feistelExactHexMax = tEnd;
+            nextMin = ((feistelExactHexMin - tStart) * TOTAL_STEPS) / total;
+            nextMax = nextMin + minFeistelSpan;
+        } else {
+            nextMin = claim.minStep;
+            nextMax = nextMin + minFeistelSpan;
         }
-        nextMin = claim.minStep + innerOff;
-        nextMax = nextMin + minFeistelSpan;
         if (nextMax > partMaxStep) {
             nextMax = partMaxStep;
             nextMin = partMaxStep > minFeistelSpan ? (partMaxStep - minFeistelSpan) : partMinStep;
@@ -3305,8 +3328,8 @@ function stepAutoSlider() {
         minEl.value = Number(nextMin);
         maxEl.value = Number(nextMax);
 
-        sliderMinHex = tStart + (total * nextMin / TOTAL_STEPS);
-        sliderMaxHex = tStart + (total * nextMax / TOTAL_STEPS);
+        sliderMinHex = (feistelExactHexMin !== null) ? feistelExactHexMin : (tStart + (total * nextMin / TOTAL_STEPS));
+        sliderMaxHex = (feistelExactHexMax !== null) ? feistelExactHexMax : (tStart + (total * nextMax / TOTAL_STEPS));
         if (sliderMaxHex <= sliderMinHex) {
             sliderMaxHex = sliderMinHex + 1n;
         }
@@ -3360,6 +3383,9 @@ function updateAutoSliderUI() {
             // Trilyonda bir seviyesindeki mikro aralıklarda iki yüzde aynı basamağa yuvarlandığında delta bilgisini göster
             if (rangeDiff > 0n && rangeDiff < 100000000n) {
                 deltaText = ` (+${Number(rangeDiff + 1n).toLocaleString('tr-TR')})`;
+            } else if (rangeDiff > 0n) {
+                const diffBits = rangeDiff > 1n ? (rangeDiff - 1n).toString(2).length : 1;
+                deltaText = ` (2^${diffBits})`;
             } else {
                 deltaText = ` (+${vDiff})`;
             }
@@ -6731,7 +6757,7 @@ function onKangarooRoleChange(role) {
     if (typeof updateKangarooSwarmUI === 'function') updateKangarooSwarmUI();
 }
 
-const KANGAROO_BASE_STRATEGIES = ['AUTO', 'FEISTEL_PRP', 'HEX_FREQ_FULL', 'START_0', 'LOW_05', 'LOW_BASE', 'Q1_25', 'GOLDEN_LOW', 'CENTER', 'GOLDEN_HIGH', 'Q3_75', 'HIGH_85', 'HIGH_ROOF'];
+const KANGAROO_BASE_STRATEGIES = ['AUTO', 'FEISTEL_PRP', 'MSB9_EMP83', 'HEX_FREQ_FULL', 'START_0', 'LOW_05', 'LOW_BASE', 'Q1_25', 'GOLDEN_LOW', 'CENTER', 'GOLDEN_HIGH', 'Q3_75', 'HIGH_85', 'HIGH_ROOF'];
 let kangarooBaseStrategy = 'START_0';
 function onKangarooBaseStrategyChange(strategy, isRemoteSync = false, silent = false) {
     if (!KANGAROO_BASE_STRATEGIES.includes(strategy)) strategy = 'START_0';
@@ -6758,6 +6784,7 @@ function onKangarooBaseStrategyChange(strategy, isRemoteSync = false, silent = f
     const labels = {
         'AUTO': '🔄 Oto Kafes',
         'FEISTEL_PRP': '🧩 Feistel Blok (Bijeksiyon)',
+        'MSB9_EMP83': '🧬 83-Anahtar Profili (MSB-9=0)',
         'HEX_FREQ_FULL': '🔤 Hex Frekans (%100 Uzay)',
         'START_0': '🟢 Saf Konum (%0)',
         'LOW_05': '🟢 Alt Kenar (%5)',
@@ -13267,6 +13294,20 @@ const FastH = (function () {
             }
             if (glvStdStrat === 'AUTO' || glvStdRatio === -1.0) {
                 return (rSpan * (((widBig * 1000000n) / totWBig) + 100000n)) / 1000000n;
+            }
+            if (glvStdStrat === 'MSB9_EMP83' || glvStdRatio === -9.0) {
+                let h = (workerSessionSeed64() ^ 0x51A10583A9B7C3D1n ^ (widBig * 0x94D049BB133111EBn)) & 0xFFFFFFFFFFFFFFFFn;
+                h = ((h ^ (h >> 30n)) * 0xBF58476D1CE4E5B9n) & 0xFFFFFFFFFFFFFFFFn;
+                h = ((h ^ (h >> 27n)) * 0x94D049BB133111EBn) & 0xFFFFFFFFFFFFFFFFn;
+                h = (h ^ (h >> 31n)) & 0xFFFFFFFFFFFFFFFFn;
+                const ppm = 137000n + (h % 692000n);
+                let off = (rSpan * ppm) / 1000000n;
+                const spBits = rSpan.toString(2).length;
+                if (spBits >= 10) {
+                    const cleared = off & ~(1n << BigInt(spBits - 10));
+                    if (cleared < rSpan) off = cleared;
+                }
+                return off;
             }
             if (glvStdStrat === 'HEX_FREQ_FULL' || glvStdRatio === -3.0) {
                 return _seqBlkHexMask256(1n + workerSessionSeed64(), widBig) % rSpan;

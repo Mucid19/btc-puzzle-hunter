@@ -814,7 +814,29 @@
             this.wt = new Array(this.walkersCount); // target index
             this.wPrevX = new Array(this.walkersCount).fill(0n);
 
-            let wSeed = BigInt(this.workerId + 1) * 0x517CC1B727220A95n + 0xA5A5A5A5n;
+            // Oturum bazlı kriptografik tohum: her yeniden başlatmada aynı yürüyüşün tekrarlanmasını önler
+            // (Teske adım tablosu ortak/deterministik kalır ki worker/sekme çarpışmaları çalışsın)
+            let sessionSalt = 0n;
+            if (options && options.sessionSeedHex) {
+                try {
+                    const cleanHex = String(options.sessionSeedHex).replace(/[^0-9a-f]/gi, '').slice(-16);
+                    if (cleanHex) sessionSalt = BigInt('0x' + cleanHex);
+                } catch (_) {}
+            }
+            if (sessionSalt === 0n) {
+                if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+                    const u32 = new Uint32Array(2);
+                    crypto.getRandomValues(u32);
+                    sessionSalt = (BigInt(u32[0]) << 32n) | BigInt(u32[1]);
+                } else {
+                    const hi = BigInt(Math.floor(Math.random() * 0x100000000));
+                    const lo = BigInt((Date.now() ^ Math.floor(Math.random() * 0x100000000)) >>> 0);
+                    sessionSalt = (hi << 32n) | lo;
+                }
+            }
+            this.sessionSalt = sessionSalt & MASK64;
+
+            let wSeed = (this.sessionSalt ^ (BigInt(this.workerId + 1) * 0x517CC1B727220A95n + 0xA5A5A5A5n)) & MASK64;
             for (let w = 0; w < this.walkersCount; w++) {
                 const pairIdx = (w >> 1) + (this.workerId * (this.walkersCount >> 1));
                 const tIdx = pairIdx % this.targets.length;
@@ -972,7 +994,7 @@
             if (!tgt) return;
             this._rhoResetCounter = (this._rhoResetCounter || 0n) + 1n;
             const span = tgt.max > tgt.min ? (tgt.max - tgt.min) : 1n;
-            const off = (((this._rhoResetCounter * 0x9E3779B97F4A7C15n + BigInt(this.workerId * 67 + w)) & MASK64) * span) >> 64n;
+            const off = ((((this._rhoResetCounter * 0x9E3779B97F4A7C15n) ^ (this.sessionSalt || 0n) ^ BigInt(this.workerId * 67 + w)) & MASK64) * span) >> 64n;
             if (this.wb[w] === 0n) {
                 const a0 = modN(tgt.min + off);
                 const [px, py] = scalarMul(a0);

@@ -58,7 +58,25 @@
                 wTerm = ` + w${i}`;
             } else if (i === 15) {
                 wTerm = ' + 264u';
-            } else if (i >= 16) {
+            } else if (i === 16) {
+                // w9 = 0u, w14 = 0u -> s1(w14) = 0u
+                lines.push(`  { let u15 = w1; w0 = w0 + (rotr(u15, 7u) ^ rotr(u15, 18u) ^ (u15 >> 3u)); }`);
+                wTerm = ' + w0';
+            } else if (i === 17) {
+                // w10 = 0u, w15 = 264u -> s1(264u) = 0x00a50000u
+                lines.push(`  { let u15 = w2; w1 = w1 + (rotr(u15, 7u) ^ rotr(u15, 18u) ^ (u15 >> 3u)) + 0x00a50000u; }`);
+                wTerm = ' + w1';
+            } else if (i >= 18 && i <= 21) {
+                // w11..w14 = 0u (skip + v7)
+                const v15 = `w${(slot + 1) & 15}`;
+                const v2  = `w${(slot + 14) & 15}`;
+                lines.push(`  { let u15 = ${v15}; let u2 = ${v2}; w${slot} = w${slot} + (rotr(u15, 7u) ^ rotr(u15, 18u) ^ (u15 >> 3u)) + (rotr(u2, 17u) ^ rotr(u2, 19u) ^ (u2 >> 10u)); }`);
+                wTerm = ` + w${slot}`;
+            } else if (i === 22) {
+                // w15 = 264u constant
+                lines.push(`  { let u15 = w7; let u2 = w4; w6 = w6 + (rotr(u15, 7u) ^ rotr(u15, 18u) ^ (u15 >> 3u)) + 264u + (rotr(u2, 17u) ^ rotr(u2, 19u) ^ (u2 >> 10u)); }`);
+                wTerm = ' + w6';
+            } else if (i >= 23) {
                 const v15 = `w${(slot + 1) & 15}`;
                 const v7  = `w${(slot + 9) & 15}`;
                 const v2  = `w${(slot + 14) & 15}`;
@@ -226,6 +244,29 @@ fn fe_sub(a: array<u32, 8>, b: array<u32, 8>) -> array<u32, 8> {
   return r;
 }
 
+fn fe_add(a: array<u32, 8>, b: array<u32, 8>) -> array<u32, 8> {
+  var r: array<u32, 8>;
+  var carry: u32 = 0u;
+  for (var i: u32 = 0u; i < 8u; i = i + 1u) {
+    let s1 = a[i] + b[i];
+    let c1 = select(0u, 1u, s1 < a[i]);
+    let s2 = s1 + carry;
+    let c2 = select(0u, 1u, s2 < s1);
+    r[i] = s2;
+    carry = c1 + c2;
+  }
+  if (carry != 0u || fe_gte_p(&r)) {
+    fe_sub_p(&r);
+  }
+  return r;
+}
+
+fn mul32_977(a: u32) -> vec2<u32> {
+  let lo = (a & 0xFFFFu) * 977u;
+  let hi = (a >> 16u) * 977u + (lo >> 16u);
+  return vec2<u32>((lo & 0xFFFFu) | (hi << 16u), hi >> 16u);
+}
+
 fn mul32_64(a: u32, b: u32) -> vec2<u32> {
   let a0 = a & 0xFFFFu;
   let a1 = a >> 16u;
@@ -249,7 +290,7 @@ fn fe_reduce_512(t_in: array<u32, 16>) -> array<u32, 8> {
   for (var i: u32 = 0u; i < 8u; i = i + 1u) { r[i] = t[i]; }
   var c977: u32 = 0u;
   for (var i: u32 = 0u; i < 8u; i = i + 1u) {
-    let p = mul32_64(t[8u + i], 977u);
+    let p = mul32_977(t[8u + i]);
     let s1 = r[i] + p.x;
     let c1 = select(0u, 1u, s1 < r[i]);
     let s2 = s1 + c977;
@@ -268,8 +309,8 @@ fn fe_reduce_512(t_in: array<u32, 16>) -> array<u32, 8> {
     csh = c1 + c2;
   }
   let top = c977 + csh;
-  let ft = mul32_64(top, 977u);
-  let f15 = mul32_64(t[15], 977u);
+  let ft = mul32_977(top);
+  let f15 = mul32_977(t[15]);
 
   var s0 = r[0] + ft.x;
   var cy0 = select(0u, 1u, s0 < r[0]);
@@ -297,7 +338,7 @@ fn fe_reduce_512(t_in: array<u32, 16>) -> array<u32, 8> {
     r[i] = sn;
   }
   if (cy2 != 0u) {
-    let f2 = mul32_64(cy2, 977u);
+    let f2 = mul32_977(cy2);
     let sn0 = r[0] + f2.x;
     var c2b = select(0u, 1u, sn0 < r[0]);
     r[0] = sn0;
@@ -656,20 +697,22 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
         continue;
       }
 
+      // Ortak cx + jx bir kez hesaplanır; P-(s+1)G için negasyon olmadan doğrudan (jy+cy) ve parite tersleme kullanılır
+      let cxPlusJx = fe_add(cx, jx);
+
       // 1) P + (s+1)G
       let dyP = fe_sub(jy, cy);
       let lamP = fe_mul(dyP, invDx);
-      let nxP = fe_sub(fe_sub(fe_sqr(lamP), cx), jx);
+      let nxP = fe_sub(fe_sqr(lamP), cxPlusJx);
       let nyP = fe_sub(fe_mul(lamP, fe_sub(cx, nxP)), cy);
       check_point(select(2u, 3u, (nyP[0] & 1u) == 1u), nxP, tid, H + s + 1u);
 
-      // 2) Çift yönlü simetrik P - (s+1)G: AYNI invDx ile sıfır ekstra fe_inv!
-      let negJy = fe_sub(pMod, jy);
-      let dyM = fe_sub(negJy, cy);
+      // 2) Çift yönlü simetrik P - (s+1)G: AYNI invDx, sıfır ekstra fe_inv ve sıfır fe_sub(p, jy)!
+      let dyM = fe_add(jy, cy);
       let lamM = fe_mul(dyM, invDx);
-      let nxM = fe_sub(fe_sub(fe_sqr(lamM), cx), jx);
-      let nyM = fe_sub(fe_mul(lamM, fe_sub(cx, nxM)), cy);
-      check_point(select(2u, 3u, (nyM[0] & 1u) == 1u), nxM, tid, H - 1u - s);
+      let nxM = fe_sub(fe_sqr(lamM), cxPlusJx);
+      let negNyM = fe_add(fe_mul(lamM, fe_sub(cx, nxM)), cy);
+      check_point(select(3u, 2u, (negNyM[0] & 1u) == 1u), nxM, tid, H - 1u - s);
     }
   }
 
@@ -743,6 +786,29 @@ fn fe_sub(a: array<u32, 8>, b: array<u32, 8>) -> array<u32, 8> {
   }
   return r;
 }
+fn fe_add(a: array<u32, 8>, b: array<u32, 8>) -> array<u32, 8> {
+  var r: array<u32, 8>;
+  var carry: u32 = 0u;
+  for (var i: u32 = 0u; i < 8u; i = i + 1u) {
+    let s1 = a[i] + b[i];
+    let c1 = select(0u, 1u, s1 < a[i]);
+    let s2 = s1 + carry;
+    let c2 = select(0u, 1u, s2 < s1);
+    r[i] = s2;
+    carry = c1 + c2;
+  }
+  if (carry != 0u || fe_gte_p(&r)) {
+    fe_sub_p(&r);
+  }
+  return r;
+}
+
+fn mul32_977(a: u32) -> vec2<u32> {
+  let lo = (a & 0xFFFFu) * 977u;
+  let hi = (a >> 16u) * 977u + (lo >> 16u);
+  return vec2<u32>((lo & 0xFFFFu) | (hi << 16u), hi >> 16u);
+}
+
 fn mul32_64(a: u32, b: u32) -> vec2<u32> {
   let a0 = a & 0xFFFFu; let a1 = a >> 16u; let b0 = b & 0xFFFFu; let b1 = b >> 16u;
   let p00 = a0 * b0; let p01 = a0 * b1; let p10 = a1 * b0; let p11 = a1 * b1;
@@ -781,7 +847,7 @@ fn fe_reduce_512(t_in: array<u32, 16>) -> array<u32, 8> {
     let sn = r[i] + cy2; cy2 = select(0u, 1u, sn < r[i]); r[i] = sn;
   }
   if (cy2 != 0u) {
-    let f2 = mul32_64(cy2, 977u); let sn0 = r[0] + f2.x; let c2b = select(0u, 1u, sn0 < r[0]); r[0] = sn0;
+    let f2 = mul32_977(cy2); let sn0 = r[0] + f2.x; let c2b = select(0u, 1u, sn0 < r[0]); r[0] = sn0;
     let a1 = r[1] + f2.y; var c1w = select(0u, 1u, a1 < r[1]);
     let b1 = a1 + cy2; c1w = c1w + select(0u, 1u, b1 < a1);
     let d1 = b1 + c2b; c1w = c1w + select(0u, 1u, d1 < b1); r[1] = d1;
@@ -1290,6 +1356,24 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
             const eShift = BigInt(gpuVanDerCorput32(Number((epoch * totalTabs + tabIdx) & 0xFFFFFFFFn)));
             const latOff = ((rangeLen * latFrac) / 1000000n + ((rangeLen * eShift) >> 36n)) % rangeLen;
             candidate = minK + latOff;
+        } else if (stdStrat === 'MSB9_EMP83' || stdRatio === -9.0) {
+            // 🧬 83-Anahtar Ampirik Profili: Q10–Q90 (%13.7–%82.9) çekirdek bandı (%80) + tam uzay (%20) + MSB-9 (bit n-10 = 0) hizalama
+            let h = (seed64 ^ 0x51A10583A9B7C3D1n ^ ((epoch + BigInt(Math.max(0, Number(dynStepOpt) || 0))) * GPU_PHI64) ^ ((tabIdx * totalSlots + gpuSlot) * 0x94D049BB133111EBn)) & 0xFFFFFFFFFFFFFFFFn;
+            h = ((h ^ (h >> 30n)) * 0xBF58476D1CE4E5B9n) & 0xFFFFFFFFFFFFFFFFn;
+            h = ((h ^ (h >> 27n)) * 0x94D049BB133111EBn) & 0xFFFFFFFFFFFFFFFFn;
+            h = (h ^ (h >> 31n)) & 0xFFFFFFFFFFFFFFFFn;
+            const inCore = (Number(h & 0xFFn) % 5) !== 0;
+            const bandMinPpm = inCore ? 137000n : 0n;
+            const bandSpanPpm = inCore ? 692000n : 1000000n;
+            const fracPpm = bandMinPpm + ((h >> 8n) % bandSpanPpm);
+            let cand = minK + ((rangeLen * fracPpm) / 1000000n) + ((h * ((rangeLen / 1000000n) || 1n)) >> 64n);
+            if (cand > maxK) cand = maxK;
+            const msbBit = maxK.toString(2).length - 1;
+            if (msbBit >= 9) {
+                const cleared = cand & ~(1n << BigInt(msbBit - 9));
+                if (cleared >= minK && cleared <= maxK) cand = cleared;
+            }
+            candidate = cand;
         } else if (stdStrat === 'HEX_FREQ_FULL' || stdRatio === -3.0) {
             const x = (seed64 ^ 0xD6E8FEB86659FD93n ^ (epoch * GPU_PHI64) ^ (gpuSlot * 0x94D049BB133111EBn)) & 0xFFFFFFFFFFFFFFFFn;
             const x2 = (x * 0xBF58476D1CE4E5B9n) & 0xFFFFFFFFFFFFFFFFn;
@@ -1758,11 +1842,25 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                     const hasCustomBloom = customList.length > 0;
                     const unsolvedBloom = [];
                     if (cfg && Array.isArray(cfg.unsolvedList) && cfg.unsolvedList.length > 1) {
+                        // Yalnızca aktif hedef aralığıyla gerçekten kesişen diğer çözülmemiş bulmacaları Bloom'a al!
+                        // Böylece tek hedef (ör. #71) taramasında gereksiz 2 MB VRAM Bloom okumaları kalkar ve RIPEMD-160 Early-Abort aktifleşir.
+                        const singleTargetOnly = (!cfg.isCircularMode && targets.length === 1);
+                        const activeTgt = singleTargetOnly ? targets[0] : null;
+                        const activeTgtH160 = activeTgt ? String(activeTgt.targetHash160 || '').toLowerCase() : '';
+                        const activeMin = activeTgt ? BigInt('0x' + (activeTgt.start || '1').replace(/^0x/i, '')) : 0n;
+                        const activeMax = activeTgt ? BigInt('0x' + (activeTgt.end || '1').replace(/^0x/i, '')) : SECP_N;
                         for (let ui = 0; ui < cfg.unsolvedList.length; ui++) {
                             const up = cfg.unsolvedList[ui];
-                            if (up && !up.isUncompressed && up.targetHash160) {
-                                unsolvedBloom.push(up.targetHash160);
+                            if (!up || up.isUncompressed || !up.targetHash160) continue;
+                            if (singleTargetOnly) {
+                                if (String(up.targetHash160).toLowerCase() === activeTgtH160) continue;
+                                try {
+                                    const uStart = BigInt('0x' + (up.start || '1').replace(/^0x/i, ''));
+                                    const uEnd = BigInt('0x' + (up.end || '1').replace(/^0x/i, ''));
+                                    if (uEnd < activeMin || uStart > activeMax) continue;
+                                } catch (_) {}
                             }
+                            unsolvedBloom.push(up.targetHash160);
                         }
                     }
                     const combinedBloomList = hasCustomBloom
