@@ -1577,17 +1577,21 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                     this._intentionalDestroy = false;
                     device.lost.then((info) => {
                         const isDestroyed = (info && info.reason === 'destroyed') || this._intentionalDestroy;
+                        this._sessionId = (this._sessionId || 0) + 1;
+                        this.ready = false;
+                        this.running = false;
+                        this._initPromise = null;
                         if (isDestroyed) {
-                            this.ready = false;
-                            this.running = false;
                             this.statusText = 'Hazır';
                             return;
                         }
-                        console.warn('[WebGPU] Device lost:', info && info.message ? info.message : info);
-                        this.ready = false;
-                        this.running = false;
-                        this.unavailable = true;
-                        this.statusText = 'GPU Kaybedildi';
+                        console.warn('[WebGPU] Device lost (recoverable on next init):', info && info.message ? info.message : info);
+                        this.device = null;
+                        this.pipe = null;
+                        this.kangPipe = null;
+                        this.bg = null;
+                        this.kangBg = null;
+                        this.statusText = 'GPU Kaybedildi (Yeniden Başlatılabilir)';
                     });
 
                     this.statusText = 'Shader Derleniyor...';
@@ -1712,7 +1716,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                     return true;
                 } catch (e) {
                     console.warn('[WebGPU] Init failed, falling back to CPU:', e);
-                    this.unavailable = true;
+                    this._cleanupResources();
+                    this._initPromise = null;
                     this.statusText = 'Hata';
                     return false;
                 }
@@ -2071,9 +2076,9 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                                 let foundKey = baseKey;
                                 if (subKind === 1) foundKey = baseMod === 0n ? 0n : (SECP_N - baseMod);
                                 else if (subKind === 2) foundKey = (SECP_LAMBDA * baseMod) % SECP_N;
-                                else if (subKind === 3) foundKey = SECP_N - ((SECP_LAMBDA * baseMod) % SECP_N);
+                                else if (subKind === 3) { const t = (SECP_LAMBDA * baseMod) % SECP_N; foundKey = t === 0n ? 0n : (SECP_N - t); }
                                 else if (subKind === 4) foundKey = (SECP_LAMBDA2 * baseMod) % SECP_N;
-                                else if (subKind === 5) foundKey = SECP_N - ((SECP_LAMBDA2 * baseMod) % SECP_N);
+                                else if (subKind === 5) { const t = (SECP_LAMBDA2 * baseMod) % SECP_N; foundKey = t === 0n ? 0n : (SECP_N - t); }
                                 return { foundKey, subKind };
                             };
 
@@ -2093,7 +2098,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                                 for (let b = 0; b < bCount; b++) {
                                     const ob = 5 + b * 3;
                                     const { foundKey } = decodeHitKey(hit[ob], hit[ob + 1], hit[ob + 2]);
-                                    if (callbacks.onBloomHit(foundKey)) {
+                                    if (foundKey >= 1n && foundKey < SECP_N && callbacks.onBloomHit(foundKey)) {
                                         if (nextPending) { inflightNext = null; try { await nextPending.mapPromise; readBufs[nextPending.bufIdx].unmap(); } catch (_) {} }
                                         this.stop();
                                         return;
@@ -2146,6 +2151,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                             }
                             if (dt >= 60) {
                                 await new Promise(r => setTimeout(r, 0));
+                                lastBatchEndMs = performance.now();
                             }
                         }
                         } finally {
@@ -2155,7 +2161,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                                 try { await p.mapPromise; } catch (_) {}
                                 try {
                                     const b = readBufs[p.bufIdx];
-                                    if (b && b.mapState === 'mapped') b.unmap();
+                                    if (b && b.mapState !== 'unmapped') b.unmap();
                                 } catch (_) {}
                             }
                         }
@@ -2164,8 +2170,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                     console.warn('[WebGPU] Run loop error:', err);
                 } finally {
                     try {
-                        if (this.readBuf && this.readBuf.mapState === 'mapped') this.readBuf.unmap();
-                        if (this.readBuf2 && this.readBuf2.mapState === 'mapped') this.readBuf2.unmap();
+                        if (this.readBuf && this.readBuf.mapState !== 'unmapped') this.readBuf.unmap();
+                        if (this.readBuf2 && this.readBuf2.mapState !== 'unmapped') this.readBuf2.unmap();
                     } catch (_) {}
                     if (mySession === this._sessionId) {
                         this.running = false;
@@ -2465,7 +2471,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                         }
                         pendingDp = nextDp;
                         inflightDp = null;
-                        if (dt >= 50) await new Promise(r => setTimeout(r, 0));
+                        if (dt >= 50) {
+                            await new Promise(r => setTimeout(r, 0));
+                            lastBatchEndMs = performance.now();
+                        }
                     }
                     } finally {
                         if (inflightDp) {
@@ -2474,7 +2483,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                             try { await p.mapPromise; } catch (_) {}
                             try {
                                 const b = dpReadBufs[p.bufIdx];
-                                if (b && b.mapState === 'mapped') b.unmap();
+                                if (b && b.mapState !== 'unmapped') b.unmap();
                             } catch (_) {}
                         }
                     }
@@ -2482,8 +2491,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                     console.warn('[WebGPU Kangaroo] Run loop error:', err);
                 } finally {
                     try {
-                        if (this.dpReadBuf && this.dpReadBuf.mapState === 'mapped') this.dpReadBuf.unmap();
-                        if (this.dpReadBuf2 && this.dpReadBuf2.mapState === 'mapped') this.dpReadBuf2.unmap();
+                        if (this.dpReadBuf && this.dpReadBuf.mapState !== 'unmapped') this.dpReadBuf.unmap();
+                        if (this.dpReadBuf2 && this.dpReadBuf2.mapState !== 'unmapped') this.dpReadBuf2.unmap();
                     } catch (_) {}
                     if (mySession === this._sessionId) {
                         this.running = false;
@@ -2496,8 +2505,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
             await runTask;
         }
 
-        destroy() {
-            this.stop();
+        _cleanupResources() {
             const bufs = [
                 'pBuf', 'ptXBuf', 'ptYBuf', 'jXBuf', 'jYBuf', 'outBuf', 'readBuf', 'readBuf2', 'bloomBuf',
                 'kangPBuf', 'kangXBuf', 'kangYBuf', 'kangDistBuf', 'kangHerdBuf',
@@ -2522,6 +2530,16 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
             this.bg = null;
             this.kangBg = null;
             this.device = null;
+        }
+
+        async destroy() {
+            this.stop();
+            this.unavailable = false;
+            if (this._runPromise) {
+                try { await this._runPromise; } catch (_) {}
+                this._runPromise = null;
+            }
+            this._cleanupResources();
         }
     }
 

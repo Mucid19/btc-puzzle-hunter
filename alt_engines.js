@@ -104,11 +104,17 @@
     function parsePubKeyHex(hex) {
         if (!hex || typeof hex !== 'string') return null;
         const clean = hex.trim().replace(/^0x/i, '').toLowerCase();
+        if (!/^[0-9a-f]+$/.test(clean)) return null;
         if (clean.length === 130 && clean.startsWith('04')) {
-            return [BigInt('0x' + clean.slice(2, 66)), BigInt('0x' + clean.slice(66, 130))];
+            const x = BigInt('0x' + clean.slice(2, 66));
+            const y = BigInt('0x' + clean.slice(66, 130));
+            if (x <= 0n || x >= P || y <= 0n || y >= P) return null;
+            if (modP(y * y) !== modP(x * x * x + 7n)) return null;
+            return [x, y];
         }
         if (clean.length === 66 && (clean.startsWith('02') || clean.startsWith('03'))) {
             const x = BigInt('0x' + clean.slice(2));
+            if (x <= 0n || x >= P) return null;
             const y2 = modP(x * x * x + 7n);
             let y = modPow(y2, (P + 1n) >> 2n, P);
             if (modP(y * y) !== y2) return null;
@@ -653,7 +659,22 @@
                     done += activeCount;
                     if (this.giantIdx >= this.giantEndIdx) break;
 
-                    if (hasInfinityLane) {
+                    let hasDxZeroLane = hasInfinityLane;
+                    if (!hasDxZeroLane) {
+                        const ns0 = this._negStep64X & MASK64;
+                        const ns1 = (this._negStep64X >> 64n) & MASK64;
+                        const ns2 = (this._negStep64X >> 128n) & MASK64;
+                        const ns3 = (this._negStep64X >> 192n) & MASK64;
+                        for (let i = 0; i < 64; i++) {
+                            const b = (0x0800 + (i << 5)) >> 3;
+                            if (m64[b] === ns0 && m64[b + 1] === ns1 && m64[b + 2] === ns2 && m64[b + 3] === ns3) {
+                                hasDxZeroLane = true;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (hasDxZeroLane) {
                         for (let i = 0; i < 64; i++) {
                             const off = i << 5;
                             const [nx, ny] = pointAdd(readWasmFe(m64, 0x0800 + off), readWasmFe(m64, 0x1000 + off), this._negStep64X, this._negStep64Y);
@@ -662,17 +683,8 @@
                         }
                     } else {
                         wEx.kang_prepare_step(64, 0, 0, -1n);
-                        if ((m64[16] | m64[17] | m64[18] | m64[19]) === 0n) {
-                            for (let i = 0; i < 64; i++) {
-                                const off = i << 5;
-                                const [nx, ny] = pointAdd(readWasmFe(m64, 0x0800 + off), readWasmFe(m64, 0x1000 + off), this._negStep64X, this._negStep64Y);
-                                writeWasmFe(m64, 0x0800 + off, nx);
-                                writeWasmFe(m64, 0x1000 + off, ny);
-                            }
-                        } else {
-                            wEx.fe_inv(0x0080, 0x0080);
-                            wEx.kang_finish_step(64);
-                        }
+                        wEx.fe_inv(0x0080, 0x0080);
+                        wEx.kang_finish_step(64);
                     }
                     for (let i = 0; i < 64; i++) {
                         laneScalar[i] += stride64;
@@ -932,9 +944,11 @@
             if (t1.b !== 0n && t2.b !== 0n && t1.tIdx !== t2.tIdx) return false;
             const tgtIdx = t1.b !== 0n ? t1.tIdx : t2.tIdx;
             const tgt = this.targets[tgtIdx];
+            if (!tgt) return false;
             const lambdas = [1n, LAMBDA, LAMBDA2];
             const l1 = lambdas[t1.br];
             const l2 = lambdas[t2.br];
+            if (l1 === undefined || l2 === undefined) return false;
             // P1 = ± λ^(br2 - br1) P2 => (a1 + b1*k)*l1 ≡ ± (a2 + b2*k)*l2 (mod N)
             for (const sign of [1n, N - 1n]) {
                 const rhsL = modN(sign * l2);
@@ -1010,11 +1024,15 @@
                     : BigInt('0x' + String(trapObj.aHex || trapObj.a || '0').replace(/^0x/i, ''));
             } catch (_) { return false; }
             const bBig = (trapObj.b && trapObj.b !== 0n && trapObj.b !== '0') ? 1n : 0n;
+            const tIdx = Math.trunc(Number(trapObj.tIdx) || 0);
+            const br = Math.trunc(Number(trapObj.br) || 0);
+            if (tIdx < 0 || tIdx >= this.targets.length) return false;
+            if (br < 0 || br > 2) return false;
             return this._insertOrCollideTrap(dpKey, {
                 a: aBig,
                 b: bBig,
-                tIdx: Number(trapObj.tIdx) || 0,
-                br: Number(trapObj.br) || 0
+                tIdx,
+                br
             }, true);
         }
 
@@ -1085,13 +1103,14 @@
                 let c = 0;
                 while (c < cycles) {
                     const chunkCycles = Math.min(256, cycles - c);
-                    const rawHitMask = wEx.kang_run_batch(64, 1, 0, dpMaskLo, chunkCycles);
+                    const rawHitMask = wEx.kang_run_batch(64, 0, 0, dpMaskLo, chunkCycles);
                     const doneBeforeHit = m32[0x4080 >> 2];
                     c += doneBeforeHit;
                     stepsDone += doneBeforeHit * 64;
 
                     let hitMask = BigInt.asUintN(64, rawHitMask);
                     if (hitMask !== 0n) {
+                        const resetIndices = [];
                         let maskLo = Number(hitMask & 0xFFFFFFFFn) >>> 0;
                         let maskHi = Number((hitMask >> 32n) & 0xFFFFFFFFn) >>> 0;
                         while (maskLo !== 0 || maskHi !== 0) {
@@ -1120,10 +1139,17 @@
                             if (tgt) {
                                 const span = tgt.max > tgt.min ? (tgt.max - tgt.min) : 1n;
                                 const maxA = this.wb[i] === 0n ? (tgt.max + (span << 1n)) : (span << 2n);
-                                if (this.wa[i] > maxA) this._resetOvershootWalker(i, true);
+                                if (this.wa[i] > maxA) resetIndices.push(i);
                             }
                         }
                         wEx.kang_finish_cycle(64);
+                        if (resetIndices.length > 0) {
+                            for (let r = 0; r < resetIndices.length; r++) {
+                                const idx = resetIndices[r];
+                                flushOne(idx);
+                                this._resetOvershootWalker(idx, true);
+                            }
+                        }
                         c++;
                         stepsDone += 64;
                     }
@@ -1144,9 +1170,7 @@
             for (let c = 0; c < cycles; c++) {
                 for (let w = 0; w < W; w++) {
                     const cx = this.wx[w];
-                    // GLV-6x Quotient-Graph tutarlılığı: sıçrama indeksi kanonik X üzerinden seçilir
-                    const [cCanonX] = this._canonGLV(cx);
-                    let j = Number(cCanonX & 63n);
+                    let j = Number(cx & 63n);
                     this._jIdx[w] = j;
                     let dx = this.stepX[j] - cx;
                     if (dx < 0n) dx += P;
@@ -1178,10 +1202,9 @@
                     this.wy[w] = ny;
                     this.wa[w] = modN(this.wa[w] + this.stepA[j]);
 
-                    const [canonX, br] = this._canonGLV(nx);
-                    if (((canonX >> 6n) & this.dpMask) === 0n) {
-                        const dpKey = canonX & 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFn;
-                        const curTrap = { a: this.wa[w], b: this.wb[w], tIdx: this.wt[w], br };
+                    if (((nx >> 6n) & this.dpMask) === 0n) {
+                        const dpKey = nx & 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFn;
+                        const curTrap = { a: this.wa[w], b: this.wb[w], tIdx: this.wt[w], br: 0 };
                         if (this._insertOrCollideTrap(dpKey, curTrap)) {
                             stepsDone += W;
                             this.totalSteps += stepsDone;
@@ -1601,11 +1624,20 @@
                         this.totalKeysChecked += checked;
                         return { hit: false, keysChecked: checked, nextBaseKey: nextK, wasmBloom: true };
                     }
+                    // Rare dx==0 on SIMD branch when no checkFn was provided: advance cleanly over full 511-key window
+                    if (typeof checkFn !== 'function') {
+                        const nextK = modN(k0 + 511n);
+                        const [nbx, nby] = this._fastPointAdd(bx, by, this.stride511X, this.stride511Y);
+                        this._simdCachedKey = nextK;
+                        this._simdCachedBx = nbx;
+                        this._simdCachedBy = nby;
+                        return { hit: false, keysChecked: 0, nextBaseKey: nextK, wasmBloom: false };
+                    }
                 }
             }
 
             if (typeof checkFn !== 'function') {
-                return { hit: false, keysChecked: 0 };
+                return { hit: false, keysChecked: 0, nextBaseKey: modN(k0 + BigInt(this.batchSize * 2 + 1)) };
             }
 
             let bx, by;

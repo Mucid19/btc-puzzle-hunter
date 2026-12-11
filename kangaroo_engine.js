@@ -932,14 +932,14 @@ class RealPollardKangaroo {
         this._overshootStride = rStride;
         this._tameResetOffset = (combinedId * 131071n + 1n) * rStride % resetSpan;
         this._wildResetOffset = (combinedId * 196613n + 1n) * rStride % resetSpan;
+        if (this._tameResetOffset === 0n) this._tameResetOffset = 1n;
+        if (this._wildResetOffset === 0n) this._wildResetOffset = 1n;
         if (this.G) {
             const sPt = this.G.mul(rStride.toString(16));
             this._overshootStrideX = BigInt('0x' + sPt.getX().toString(16));
             this._overshootStrideY = BigInt('0x' + sPt.getY().toString(16));
-            const tInitOff = this._tameResetOffset > 0n ? this._tameResetOffset : 1n;
-            const wInitOff = this._wildResetOffset > 0n ? this._wildResetOffset : 1n;
-            const tOffPt = this.G.mul(tInitOff.toString(16));
-            const wOffPt = this.G.mul(wInitOff.toString(16));
+            const tOffPt = this.G.mul(this._tameResetOffset.toString(16));
+            const wOffPt = this.G.mul(this._wildResetOffset.toString(16));
             this._tameResetOffX = BigInt('0x' + tOffPt.getX().toString(16));
             this._tameResetOffY = BigInt('0x' + tOffPt.getY().toString(16));
             this._wildResetOffX = BigInt('0x' + wOffPt.getX().toString(16));
@@ -1195,17 +1195,15 @@ class RealPollardKangaroo {
         }
 
         // 📐 Galbraith-Pollard-Ruprai Wild ↔ Reflected-Wild (Q ↔ (a+b)G - Q) doğrudan çarpışma çözücü:
-        // k + d1 ≡ a + b - k + d2  ==>  2k = a + b + d2 - d1
+        // k + d1 ≡ a + b - k + d2 (mod N) ==> k ≡ (a + b + d2 - d1) * 2^(-1) (mod N)
+        const INV2_N = (SECP256K1_N + 1n) >> 1n;
+        const div2ModN = (v) => ((((v % SECP256K1_N) + SECP256K1_N) % SECP256K1_N) * INV2_N) % SECP256K1_N;
         for (const { sumBounds, halfSpan } of boundsList) {
             for (const dDiff of [wDist - tDist, tDist - wDist, tDist + wDist, -(tDist + wDist)]) {
-                const twoK1 = sumBounds + dDiff;
-                if (twoK1 > 0n) candidates.push((twoK1 >> 1n) % SECP256K1_N);
-                const twoK2 = sumBounds - halfSpan + dDiff;
-                if (twoK2 > 0n) candidates.push((twoK2 >> 1n) % SECP256K1_N);
-                const twoK3 = sumBounds + halfSpan + dDiff;
-                if (twoK3 > 0n) candidates.push((twoK3 >> 1n) % SECP256K1_N);
-                const twoK4 = sumBounds - (halfSpan * 2n) + dDiff;
-                if (twoK4 > 0n) candidates.push((twoK4 >> 1n) % SECP256K1_N);
+                candidates.push(div2ModN(sumBounds + dDiff));
+                candidates.push(div2ModN(sumBounds - halfSpan + dDiff));
+                candidates.push(div2ModN(sumBounds + halfSpan + dDiff));
+                candidates.push(div2ModN(sumBounds - (halfSpan * 2n) + dDiff));
             }
         }
 
@@ -1395,6 +1393,7 @@ class RealPollardKangaroo {
 
                     let hitMask = BigInt.asUintN(64, rawHitMask);
                     if (hitMask !== 0n) {
+                        const rescueIndices = [];
                         let maskLo = Number(hitMask & 0xFFFFFFFFn) >>> 0;
                         let maskHi = Number((hitMask >> 32n) & 0xFFFFFFFFn) >>> 0;
                         while (maskLo !== 0 || maskHi !== 0) {
@@ -1413,8 +1412,8 @@ class RealPollardKangaroo {
                             const rawX = this._readWasmFe(0x0800 + (i << 5));
                             const rawY = this._readWasmFe(0x1000 + (i << 5));
                             if (!RealPollardKangaroo.isOnCurve(rawX, rawY)) {
-                                // WASM dx==0 nadir kenar durumunda eğri dışına çıkan kanguruyu kurtar
-                                this._resetOvershootKangaroo(i, kangIsWild[i] !== 0, true);
+                                // WASM dx==0 nadir kenar durumunda kang_finish_cycle sonrası kurtarılacak
+                                rescueIndices.push(i);
                                 continue;
                             }
                             const canonX = this._readWasmFe(0x4100 + (i << 5));
@@ -1474,6 +1473,13 @@ class RealPollardKangaroo {
                             }
                         }
                         wEx.kang_finish_cycle(M);
+                        if (rescueIndices.length > 0) {
+                            for (let r = 0; r < rescueIndices.length; r++) {
+                                const idx = rescueIndices[r];
+                                flushDistOne(idx);
+                                this._resetOvershootKangaroo(idx, kangIsWild[idx] !== 0, true);
+                            }
+                        }
                         c++;
                         this.totalSteps += M;
                     }
@@ -1499,6 +1505,7 @@ class RealPollardKangaroo {
                 let hitMask = BigInt.asUintN(64, rawHitMask);
 
                 // Yalnızca DP yakalandığında bitmask üzerinden O(1) Math.clz32 ile işle
+                const rescueIndicesStep = [];
                 let maskLo = Number(hitMask & 0xFFFFFFFFn) >>> 0;
                 let maskHi = Number((hitMask >> 32n) & 0xFFFFFFFFn) >>> 0;
                 while (maskLo !== 0 || maskHi !== 0) {
@@ -1517,7 +1524,7 @@ class RealPollardKangaroo {
                     const rawX = this._readWasmFe(0x0800 + (i << 5));
                     const rawY = this._readWasmFe(0x1000 + (i << 5));
                     if (!RealPollardKangaroo.isOnCurve(rawX, rawY)) {
-                        this._resetOvershootKangaroo(i, kangIsWild[i] !== 0, true);
+                        rescueIndicesStep.push(i);
                         continue;
                     }
                     const canonX = this._readWasmFe(0x4100 + (i << 5));
@@ -1602,6 +1609,13 @@ class RealPollardKangaroo {
                 } else {
                     for (let i = 0; i < M; i++) {
                         kangDist[i] += jumps[wMem8[0x4000 + i]];
+                    }
+                }
+                if (rescueIndicesStep.length > 0) {
+                    for (let r = 0; r < rescueIndicesStep.length; r++) {
+                        const idx = rescueIndicesStep[r];
+                        flushDistOne(idx);
+                        this._resetOvershootKangaroo(idx, kangIsWild[idx] !== 0, true);
                     }
                 }
                 this.totalSteps += M;

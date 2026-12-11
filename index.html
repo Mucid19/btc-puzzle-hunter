@@ -2649,7 +2649,7 @@ function setHexSliderBounds(sKey, eKey, labelText) {
 // ============================================================
 let isAutoSliderActive = false;
 let autoSliderSpeed = null; // 'AUTO', 'FAST', 'MEDIUM', 'SLOW', 'MICRO' or null when inactive
-let autoSliderRegime = null; // 'AUTO', 'SQRT', 'FEISTEL' or null when inactive
+var autoSliderRegime = null; // 'AUTO', 'SQRT', 'FEISTEL' or null when inactive
 let autoRegimeStepCounter = 0;
 let autoSliderInterval = null;
 let autoSliderDirection = 1; // 1: İleri (0 -> 100), -1: Geri (100 -> 0)
@@ -5253,7 +5253,7 @@ if (typeof SECP_P === 'undefined') {
     var SECP_LAMBDA = 0x5363AD4CC05C30E0A5261C028812645A122E22EA20816678DF02967C1B23BD72n;
 }
 
-let isRunning = false;
+var isRunning = false;
 let attempts = 0;
 let startTime = null;
 let activeElapsedMs = 0;
@@ -9376,7 +9376,18 @@ function handleWin(puzzleId, keyHex, addr, targetAddr, reward, isRemoteWin = fal
         finder: isRemoteWin ? `Kangaroo Sürü (${finderTabId})` : 'Bu Sekme',
         date: new Date().toLocaleString()
     };
-    localStorage.setItem('BTC_WIN_PUZZLE_' + puzzleId, JSON.stringify(winData));
+    try {
+        localStorage.setItem('BTC_WIN_PUZZLE_' + puzzleId, JSON.stringify(winData));
+    } catch (e) {
+        console.warn('[handleWin] localStorage kayıt hatası:', e);
+    }
+
+    const _escH = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    const safePid = _escH(puzzleId);
+    const safeReward = _escH(reward);
+    const safeTargetAddr = _escH(targetAddr);
+    const safeFinderTabId = _escH(finderTabId);
+    const safeKeyHex = _escH(keyHex);
 
     // 5. UI Kartını Göster (Önce sadece yeşil başlık çıkar, detaylar gizli başlar)
     const winBox = document.getElementById('winAlert');
@@ -9385,7 +9396,7 @@ function handleWin(puzzleId, keyHex, addr, targetAddr, reward, isRemoteWin = fal
     resetWinDetailsState();
     const allFmt = privkeyToAddressesAll(keyHex);
     const swarmBadge = isRemoteWin 
-        ? `<div style="background:rgba(6,182,212,0.18); border:1px solid #06b6d4; padding:8px 12px; border-radius:6px; margin-bottom:10px; color:#38bdf8; font-weight:bold; font-size:12px; text-align:center;">🦘 KANGAROO SÜRÜ BAŞARISI: Anahtar bağlı sekme (${finderTabId}) tarafından bulundu ve anında eşitlendi!</div>`
+        ? `<div style="background:rgba(6,182,212,0.18); border:1px solid #06b6d4; padding:8px 12px; border-radius:6px; margin-bottom:10px; color:#38bdf8; font-weight:bold; font-size:12px; text-align:center;">🦘 KANGAROO SÜRÜ BAŞARISI: Anahtar bağlı sekme (${safeFinderTabId}) tarafından bulundu ve anında eşitlendi!</div>`
         : (typeof kangarooSwarmActive !== 'undefined' && kangarooSwarmActive ? `<div style="background:rgba(16,185,129,0.18); border:1px solid #10b981; padding:8px 12px; border-radius:6px; margin-bottom:10px; color:#34d399; font-weight:bold; font-size:12px; text-align:center;">🎯 Bu sekme tarafından bulundu ve Kangaroo Sürü Ağına iletildi!</div>` : '');
 
     const mempoolShield = `<div style="background:rgba(239,68,68,0.14); border:1px solid #ef4444; padding:7px 10px; border-radius:6px; margin-bottom:8px; color:#fca5a5; font-size:11px; text-align:left; line-height:1.4;">🛡️ <strong>MEMPOOL SNİPİNG KORUMASI (Puzzle #69 Dersi):</strong> Ödülü normal cüzdandan açık mempool'a yayınlamayın; otomatik botlar işlemi saniyeler içinde kopyalayabilir. Güvenli çekim için <strong>MARA Slipstream</strong> veya doğrudan madenci özel işlem (Private RPC) kanalı kullanın.</div>`;
@@ -9393,30 +9404,32 @@ function handleWin(puzzleId, keyHex, addr, targetAddr, reward, isRemoteWin = fal
     winDetails.innerHTML = `
         ${swarmBadge}
         ${mempoolShield}
-        <strong>🏆 ÖDÜL:</strong> Puzzle #${puzzleId} (${reward})<br>
-        <strong>🎯 Hedef Cüzdan:</strong> ${targetAddr}<br>
+        <strong>🏆 ÖDÜL:</strong> Puzzle #${safePid} (${safeReward})<br>
+        <strong>🎯 Hedef Cüzdan:</strong> ${safeTargetAddr}<br>
         <strong>🔑 BULUNAN GİZLİ ŞİFRE (HEX):</strong><br>
-        <span style="color: #f59e0b; font-size: 15px; font-weight: 800;">0x${keyHex}</span><br>
+        <span style="color: #f59e0b; font-size: 15px; font-weight: 800;">0x${safeKeyHex}</span><br>
         <div style="margin-top:6px; margin-bottom:6px; background:rgba(15,23,42,0.6); padding:6px; border-radius:6px; border:1px solid #334155; font-size:11px; font-family:monospace; word-break:break-all; text-align:left;">
-            <div style="color:#38bdf8; margin-bottom:2px;"><strong>📍 Native SegWit (Bech32):</strong> ${allFmt.bech32}</div>
-            <div style="color:#c084fc; margin-bottom:2px;"><strong>📍 Nested SegWit (P2SH 3...):</strong> ${allFmt.p2sh}</div>
-            <div style="color:#34d399;"><strong>📍 Legacy (P2PKH 1...):</strong> ${allFmt.legacyComp}</div>
+            <div style="color:#38bdf8; margin-bottom:2px;"><strong>📍 Native SegWit (Bech32):</strong> ${_escH(allFmt.bech32)}</div>
+            <div style="color:#c084fc; margin-bottom:2px;"><strong>📍 Nested SegWit (P2SH 3...):</strong> ${_escH(allFmt.p2sh)}</div>
+            <div style="color:#34d399;"><strong>📍 Legacy (P2PKH 1...):</strong> ${_escH(allFmt.legacyComp)}</div>
         </div>
         <div style="margin-top:4px; margin-bottom:4px;">
             <strong>🔐 WIF (Sıkıştırılmış - Electrum/Sparrow):</strong><br>
-            <span style="color: #38bdf8; font-size: 13px; font-weight: 800; font-family: monospace; word-break: break-all;">${wifComp}</span>
+            <span style="color: #38bdf8; font-size: 13px; font-weight: 800; font-family: monospace; word-break: break-all;">${_escH(wifComp)}</span>
         </div>
         <div style="margin-bottom:6px;">
             <strong style="font-size:11px; color:#94a3b8;">🔐 WIF (Standart 5):</strong><br>
-            <span style="color: #94a3b8; font-size: 11px; font-family: monospace; word-break: break-all;">${wifUncomp}</span>
+            <span style="color: #94a3b8; font-size: 11px; font-family: monospace; word-break: break-all;">${_escH(wifUncomp)}</span>
         </div>
         <div style="text-align:center; margin-top:8px; display:flex; justify-content:center; gap:6px; flex-wrap:wrap;">
             <button onclick="copyWinKey('hex')" style="background:#f59e0b; color:#000; border:none; padding:3px 10px; height:25px; border-radius:5px; font-size:11px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:3px;">📋 HEX</button>
             <button onclick="copyWinKey('wif')" style="background:#0284c7; color:#fff; border:none; padding:3px 10px; height:25px; border-radius:5px; font-size:11px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:3px;">🔐 WIF</button>
-            <button onclick="downloadWinFile('${puzzleId}', '${keyHex}', '${addr}', '${targetAddr}', '${reward}')" style="background:#10b981; color:#fff; border:none; padding:3px 10px; height:25px; border-radius:5px; font-size:11px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:3px;">💾 İndir</button>
+            <button id="btnDownloadWinFile" style="background:#10b981; color:#fff; border:none; padding:3px 10px; height:25px; border-radius:5px; font-size:11px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:3px;">💾 İndir</button>
             <button onclick="clearWinAlert()" style="background:#ef4444; color:#fff; border:none; padding:3px 10px; height:25px; border-radius:5px; font-size:11px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:3px;">🗑️ Temizle</button>
         </div>
     `;
+    const dlBtn = document.getElementById('btnDownloadWinFile');
+    if (dlBtn) dlBtn.onclick = () => downloadWinFile(puzzleId, keyHex, addr, targetAddr, reward);
 
     const winMsg = isRemoteWin 
         ? `🎉 SÜRÜ BAŞARISI! KANGAROO AĞINDAKİ SEKME (${finderTabId}) PUZZLE #${puzzleId} ANAHTARINI BULDU!\n\nPrivate Key (HEX): 0x${keyHex}\nWIF: ${wifComp}`
@@ -9478,11 +9491,16 @@ function copyWinKey(type = 'wif') {
 }
 
 function checkSavedWins() {
+    const _escH = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (k.startsWith('BTC_WIN_PUZZLE_')) {
-            const win = JSON.parse(localStorage.getItem(k));
-            foundKeyHex = win.privateKey.replace('0x', '');
+        if (k && k.startsWith('BTC_WIN_PUZZLE_')) {
+            let win;
+            try {
+                win = JSON.parse(localStorage.getItem(k));
+                if (!win || typeof win !== 'object' || !win.privateKey) continue;
+            } catch (_) { continue; }
+            foundKeyHex = String(win.privateKey).replace(/^0x/i, '');
             const wifComp = win.wifCompressed || (typeof privkeyToWIF === 'function' ? privkeyToWIF(foundKeyHex, true) : '');
             const wifUncomp = win.wifUncompressed || (typeof privkeyToWIF === 'function' ? privkeyToWIF(foundKeyHex, false) : '');
             const winBox = document.getElementById('winAlert');
@@ -9490,18 +9508,20 @@ function checkSavedWins() {
             winBox.style.display = 'block';
             resetWinDetailsState();
             winDetails.innerHTML = `
-                <strong>🏆 DAHA ÖNCE BULUNAN ÖDÜL:</strong> Puzzle #${win.puzzleId} (${win.reward})<br>
-                <strong>🔒 Hedef Cüzdan:</strong> ${win.targetAddr}<br>
-                <strong>🔑 GİZLİ ŞİFRE (HEX):</strong> <span style="color: #f59e0b; font-weight: 800;">${win.privateKey}</span><br>
-                ${wifComp ? `<strong>🔐 WIF (Sıkıştırılmış):</strong> <span style="color: #38bdf8; font-weight: 800; font-family: monospace; word-break: break-all;">${wifComp}</span><br>` : ''}
-                ${wifUncomp ? `<strong>🔐 WIF (Standart 5):</strong> <span style="color: #94a3b8; font-size: 12px; font-family: monospace; word-break: break-all;">${wifUncomp}</span><br>` : ''}
+                <strong>🏆 DAHA ÖNCE BULUNAN ÖDÜL:</strong> Puzzle #${_escH(win.puzzleId)} (${_escH(win.reward)})<br>
+                <strong>🔒 Hedef Cüzdan:</strong> ${_escH(win.targetAddr)}<br>
+                <strong>🔑 GİZLİ ŞİFRE (HEX):</strong> <span style="color: #f59e0b; font-weight: 800;">${_escH(win.privateKey)}</span><br>
+                ${wifComp ? `<strong>🔐 WIF (Sıkıştırılmış):</strong> <span style="color: #38bdf8; font-weight: 800; font-family: monospace; word-break: break-all;">${_escH(wifComp)}</span><br>` : ''}
+                ${wifUncomp ? `<strong>🔐 WIF (Standart 5):</strong> <span style="color: #94a3b8; font-size: 12px; font-family: monospace; word-break: break-all;">${_escH(wifUncomp)}</span><br>` : ''}
                 <div style="text-align:center; margin-top:8px; display:flex; justify-content:center; gap:6px; flex-wrap:wrap;">
                     <button onclick="copyWinKey('hex')" style="background:#f59e0b; color:#000; border:none; padding:3px 10px; height:25px; border-radius:5px; font-size:11px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:3px;">📋 HEX</button>
                     <button onclick="copyWinKey('wif')" style="background:#0284c7; color:#fff; border:none; padding:3px 10px; height:25px; border-radius:5px; font-size:11px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:3px;">🔐 WIF</button>
-                    <button onclick="downloadWinFile('${win.puzzleId}', '${foundKeyHex}', '${win.targetAddr}', '${win.targetAddr}', '${win.reward}')" style="background:#10b981; color:#fff; border:none; padding:3px 10px; height:25px; border-radius:5px; font-size:11px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:3px;">💾 İndir</button>
+                    <button id="btnDownloadSavedWin" style="background:#10b981; color:#fff; border:none; padding:3px 10px; height:25px; border-radius:5px; font-size:11px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:3px;">💾 İndir</button>
                     <button onclick="clearWinAlert()" style="background:#ef4444; color:#fff; border:none; padding:3px 10px; height:25px; border-radius:5px; font-size:11px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:3px;">🗑️ Temizle</button>
                 </div>
             `;
+            const dlBtn = document.getElementById('btnDownloadSavedWin');
+            if (dlBtn) dlBtn.onclick = () => downloadWinFile(win.puzzleId, foundKeyHex, win.targetAddr, win.targetAddr, win.reward);
             break;
         }
     }
@@ -13597,7 +13617,7 @@ const FastH = (function () {
 
                 for (let s = 0; s < STRIDE; s++) {
                     // Çift yönlü simetrik tarama: s=0 çapa noktası (k0), s>0 için dir=0 (+sG => k0+s) ve dir=1 (-sG => k0-s)
-                    const maxDir = (s === 0 || !montBatchValid) ? 1 : 2;
+                    const maxDir = (s === 0) ? 1 : 2;
                     if (s > 0) sBig++;
                     for (let dir = 0; dir < maxDir; dir++) {
                         if (s === 0) {
@@ -13630,12 +13650,24 @@ const FastH = (function () {
                                 if (curY < 0n) curY += P;
                             }
                         } else {
-                            curKey = curKey + suffixStride;
-                            if (curKey > boundMax) break;
-                            const nextPt = (suffixStride > 1n) ? fastPointAdd(curX, curY, activeTable[0][0], activeTable[0][1]) : fastPointAddG(curX, curY);
-                            if (!nextPt || (nextPt[0] === 0n && nextPt[1] === 0n)) break;
-                            curX = nextPt[0];
-                            curY = nextPt[1];
+                            const mIdx = s - 1;
+                            const gi = activeTable[mIdx];
+                            const sStrideBig = sBig * suffixStride;
+                            if (dir === 0) {
+                                curKey = currentKey + sStrideBig;
+                                if (curKey > boundMax) continue;
+                                const nextPt = fastPointAdd(x0, y0, gi[0], gi[1]);
+                                if (!nextPt || (nextPt[0] === 0n && nextPt[1] === 0n)) continue;
+                                curX = nextPt[0];
+                                curY = nextPt[1];
+                            } else {
+                                if (currentKey < boundMin + sStrideBig) continue;
+                                curKey = currentKey - sStrideBig;
+                                const nextPt = fastPointAdd(x0, y0, gi[0], gi[2]);
+                                if (!nextPt || (nextPt[0] === 0n && nextPt[1] === 0n)) continue;
+                                curX = nextPt[0];
+                                curY = nextPt[1];
+                            }
                         }
 
                         count++;
@@ -14799,6 +14831,25 @@ function formatApiWinKeyHtml(privHex) {
 
 function triggerApiWin(addr, privHex, btcBalance, source) {
     if (typeof isRunning !== 'undefined' && isRunning) toggleHunter();
+    const _escH = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    const cleanHex = String(privHex || '').replace(/^0x/i, '').padStart(64, '0');
+    const wifComp = typeof privkeyToWIF === 'function' ? privkeyToWIF(cleanHex, true) : '';
+    const wifUncomp = typeof privkeyToWIF === 'function' ? privkeyToWIF(cleanHex, false) : '';
+    foundKeyHex = cleanHex;
+    try {
+        localStorage.setItem('BTC_WIN_PUZZLE_API_' + Date.now(), JSON.stringify({
+            puzzleId: 'LIVE_API',
+            reward: `${btcBalance} BTC (${source})`,
+            targetAddr: addr,
+            privateKey: '0x' + cleanHex,
+            wifCompressed: wifComp,
+            wifUncompressed: wifUncomp,
+            date: new Date().toLocaleString()
+        }));
+    } catch (_) {}
+    try { if (typeof downloadWinFile === 'function') downloadWinFile('LIVE_API', cleanHex, addr, addr, `${btcBalance} BTC (${source})`); } catch (_) {}
+    try { if (typeof playWinChime === 'function') playWinChime(); } catch (_) {}
+    try { document.title = '🎉 BAKİYELİ CÜZDAN BULUNDU! - SiriuS'; } catch (_) {}
     const winAlert = document.getElementById('winAlert');
     const winDetails = document.getElementById('winDetails');
     if (winAlert) winAlert.style.display = 'block';
@@ -14808,19 +14859,38 @@ function triggerApiWin(addr, privHex, btcBalance, source) {
             <div style="font-size:14px; font-weight:bold; color:#10b981; margin-bottom:8px;">
                 🎉 CANLI API: BAKİYELİ CÜZDAN BULUNDU (₿)! 🎉
             </div>
-            <div><strong>Adres:</strong> ${addr}</div>
-            <div><strong>Bakiye:</strong> <span style="color:#f59e0b; font-weight:bold;">${btcBalance} BTC</span></div>
-            <div><strong>Kaynak:</strong> ${source}</div>
-            ${formatApiWinKeyHtml(privHex)}
+            <div><strong>Adres:</strong> ${_escH(addr)}</div>
+            <div><strong>Bakiye:</strong> <span style="color:#f59e0b; font-weight:bold;">${_escH(btcBalance)} BTC</span></div>
+            <div><strong>Kaynak:</strong> ${_escH(source)}</div>
+            ${formatApiWinKeyHtml(cleanHex)}
         `;
     }
     if (typeof showToast === 'function') {
-        showToast(`🎉 <strong>CANLI BAKİYE BULUNDU!</strong><br>${addr} (${btcBalance} BTC)`);
+        showToast(`🎉 <strong>CANLI BAKİYE BULUNDU!</strong><br>${_escH(addr)} (${_escH(btcBalance)} BTC)`);
     }
 }
 
 function triggerApiActivityWin(addr, privHex, btcBalance, txCount, source) {
     if (typeof isRunning !== 'undefined' && isRunning) toggleHunter();
+    const _escH = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    const cleanHex = String(privHex || '').replace(/^0x/i, '').padStart(64, '0');
+    const wifComp = typeof privkeyToWIF === 'function' ? privkeyToWIF(cleanHex, true) : '';
+    const wifUncomp = typeof privkeyToWIF === 'function' ? privkeyToWIF(cleanHex, false) : '';
+    foundKeyHex = cleanHex;
+    try {
+        localStorage.setItem('BTC_WIN_PUZZLE_API_ACT_' + Date.now(), JSON.stringify({
+            puzzleId: 'LIVE_API_TX',
+            reward: `${txCount} Tx / ${btcBalance} BTC (${source})`,
+            targetAddr: addr,
+            privateKey: '0x' + cleanHex,
+            wifCompressed: wifComp,
+            wifUncompressed: wifUncomp,
+            date: new Date().toLocaleString()
+        }));
+    } catch (_) {}
+    try { if (typeof downloadWinFile === 'function') downloadWinFile('LIVE_API_TX', cleanHex, addr, addr, `${txCount} Tx / ${btcBalance} BTC (${source})`); } catch (_) {}
+    try { if (typeof playWinChime === 'function') playWinChime(); } catch (_) {}
+    try { document.title = '🔄 HAREKETLİ CÜZDAN BULUNDU! - SiriuS'; } catch (_) {}
     const winAlert = document.getElementById('winAlert');
     const winDetails = document.getElementById('winDetails');
     if (winAlert) winAlert.style.display = 'block';
@@ -14830,15 +14900,15 @@ function triggerApiActivityWin(addr, privHex, btcBalance, txCount, source) {
             <div style="font-size:14px; font-weight:bold; color:#38bdf8; margin-bottom:8px;">
                 🔄 CANLI API: HAREKETLİ (İŞLEM GÖRMÜŞ) CÜZDAN BULUNDU (⇄)! 🔄
             </div>
-            <div><strong>Adres:</strong> ${addr}</div>
-            <div><strong>İşlem Sayısı (Tx):</strong> <span style="color:#38bdf8; font-weight:bold;">${txCount} İşlem</span></div>
-            <div><strong>Mevcut Bakiye:</strong> ${btcBalance} BTC</div>
-            <div><strong>Kaynak:</strong> ${source}</div>
-            ${formatApiWinKeyHtml(privHex)}
+            <div><strong>Adres:</strong> ${_escH(addr)}</div>
+            <div><strong>İşlem Sayısı (Tx):</strong> <span style="color:#38bdf8; font-weight:bold;">${_escH(txCount)} İşlem</span></div>
+            <div><strong>Mevcut Bakiye:</strong> ${_escH(btcBalance)} BTC</div>
+            <div><strong>Kaynak:</strong> ${_escH(source)}</div>
+            ${formatApiWinKeyHtml(cleanHex)}
         `;
     }
     if (typeof showToast === 'function') {
-        showToast(`🔄 <strong>HAREKETLİ CÜZDAN BULUNDU!</strong><br>${addr} (${txCount} İşlem)`);
+        showToast(`🔄 <strong>HAREKETLİ CÜZDAN BULUNDU!</strong><br>${_escH(addr)} (${_escH(txCount)} İşlem)`);
     }
 }
 
