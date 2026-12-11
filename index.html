@@ -39,7 +39,7 @@
     <!-- Pollard's Kangaroo Engine — gerçek eliptik eğri nokta çarpışma motoru O(√N) -->
     <script src="kangaroo_engine.js?v=v43"></script>
     <script src="webgpu_engine.js?v=v12"></script>
-    <script src="alt_engines.js?v=v3"></script>
+    <script src="alt_engines.js?v=v6"></script>
     <script src="feistel_bayesian_engine.js?v=v5"></script>
     <style>
         :root {
@@ -2352,10 +2352,9 @@ function onHexSliderChange(type) {
         }
 
         const isCosetActive = (typeof isPrefixFilterActive !== 'undefined' && isPrefixFilterActive && typeof isPrefixAutoJump !== 'undefined' && isPrefixAutoJump);
-        // 🔬 MİKRO-DARALTMA: Minimum aralık tamponu 1 adıma (1 / 1.000.000.000.000) düşürüldü
-        const minGap = isCosetActive ? 1000000 : 1;
+        const minGap = isCosetActive ? 1000000 : 0;
 
-        if (minStep >= maxStep || (maxStep - minStep) < minGap) {
+        if (minStep > maxStep || (minGap > 0 && (maxStep - minStep) < minGap)) {
             if (type === 'MIN') {
                 minStep = Math.max(limitMinStep, maxStep - minGap);
                 minEl.value = minStep;
@@ -2849,12 +2848,14 @@ function setSliderRegime(regime, isRemoteSync = false, forceState = null) {
                 const TOTAL_STEPS = 1000000000000n;
                 const pSpan = part.partMaxStep > part.partMinStep ? (part.partMaxStep - part.partMinStep) : TOTAL_STEPS;
                 let curW = BigInt(Math.round(Number(maxEl.value || 1000000000000))) - BigInt(Math.round(Number(minEl.value || 0)));
-                if (curW <= 0n || curW >= (pSpan * 90n / 100n)) {
+                const isMicroPin = (curW <= 1n);
+                if (!isMicroPin && curW >= (pSpan * 90n / 100n)) {
                     curW = pSpan / 16n;
                     if (curW < 1000n) curW = 1000n;
                 }
-                const availW = pSpan > curW ? (pSpan - curW) : 1n;
+                const availW = (!isMicroPin && pSpan > curW) ? (pSpan - curW) : pSpan;
                 let nMin = part.partMinStep;
+                let claimMax = part.partMaxStep;
                 if (typeof window !== 'undefined' && window.SiriusFeistelBayesian) {
                     const target = (typeof getActiveTarget === 'function') ? getActiveTarget() : null;
                     const puzzleId = target ? target.id : 71;
@@ -2866,16 +2867,58 @@ function setSliderRegime(regime, isRemoteSync = false, forceState = null) {
                         markPreviousScanned: false
                     });
                     nMin = claim.minStep;
+                    claimMax = claim.maxStep;
                 }
-                let nMax = nMin + curW;
-                if (nMax > part.partMaxStep) {
-                    nMax = part.partMaxStep;
-                    nMin = part.partMaxStep > curW ? (part.partMaxStep - curW) : part.partMinStep;
+                let fHexMin, fHexMax, nMax;
+                if (isMicroPin) {
+                    const isSqrtMode = (typeof isKangarooModeActive === 'function' && isKangarooModeActive())
+                        || ((typeof selectedAlgorithm === 'string') && (selectedAlgorithm.startsWith('KANGAROO') || selectedAlgorithm === 'BSGS_BLOOM' || selectedAlgorithm === 'MULTI_TARGET_RHO' || selectedAlgorithm === 'GLV_LATTICE_2D'));
+                    const stepSec = (typeof getCustomAutoSliderMs === 'function') ? Math.max(1, Math.round(getCustomAutoSliderMs().ms / 1000)) : 10;
+                    let targetKeySpan;
+                    if (isSqrtMode) {
+                        // BSGS (M=65536, S=2^17) / Kangaroo: ~25M dev adım/sn -> tam hızda 0 bekleme için süreye ölçekli pencere (2^43..2^48)
+                        targetKeySpan = BigInt(stepSec) * 25000000n * 131072n;
+                        if (targetKeySpan < (1n << 43n)) targetKeySpan = (1n << 43n);
+                        if (targetKeySpan > (1n << 48n)) targetKeySpan = (1n << 48n);
+                    } else {
+                        targetKeySpan = BigInt(stepSec) * 30000000n;
+                        if (targetKeySpan < (1n << 26n)) targetKeySpan = (1n << 26n);
+                        if (targetKeySpan > (1n << 32n)) targetKeySpan = (1n << 32n);
+                    }
+                    const blkHexMin = part.tStart + (part.total * nMin) / TOTAL_STEPS;
+                    let blkHexMax = part.tStart + (part.total * claimMax) / TOTAL_STEPS;
+                    if (blkHexMax > part.tEnd) blkHexMax = part.tEnd;
+                    const blkKeySpan = blkHexMax > blkHexMin ? (blkHexMax - blkHexMin) : 0n;
+                    fHexMin = blkHexMin;
+                    fHexMax = blkHexMax;
+                    if (blkKeySpan > targetKeySpan) {
+                        const keyRoom = blkKeySpan - targetKeySpan;
+                        let r160 = 0n;
+                        if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+                            const u32 = new Uint32Array(5);
+                            crypto.getRandomValues(u32);
+                            for (let ri = 0; ri < 5; ri++) r160 = (r160 << 32n) | BigInt(u32[ri]);
+                        }
+                        fHexMin = blkHexMin + ((r160 * (keyRoom + 1n)) >> 160n);
+                        fHexMax = fHexMin + targetKeySpan;
+                        if (fHexMax > part.tEnd) fHexMax = part.tEnd;
+                    }
+                    nMin = ((fHexMin - part.tStart) * TOTAL_STEPS) / part.total;
+                    nMax = ((fHexMax - part.tStart) * TOTAL_STEPS) / part.total;
+                    if (nMax > part.partMaxStep) nMax = part.partMaxStep;
+                    if (nMin < part.partMinStep) nMin = part.partMinStep;
+                    if (nMin > nMax) nMin = nMax;
+                } else {
+                    nMax = nMin + curW;
+                    if (nMax > part.partMaxStep) {
+                        nMax = part.partMaxStep;
+                        nMin = part.partMaxStep > curW ? (part.partMaxStep - curW) : part.partMinStep;
+                    }
+                    if (nMin < part.partMinStep) nMin = part.partMinStep;
+                    fHexMin = part.tStart + (part.total * nMin) / TOTAL_STEPS;
+                    fHexMax = part.tStart + (part.total * nMax) / TOTAL_STEPS;
+                    if (fHexMax > part.tEnd) fHexMax = part.tEnd;
                 }
-                if (nMin < part.partMinStep) nMin = part.partMinStep;
-                const fHexMin = part.tStart + (part.total * nMin) / TOTAL_STEPS;
-                let fHexMax = part.tStart + (part.total * nMax) / TOTAL_STEPS;
-                if (fHexMax > part.tEnd) fHexMax = part.tEnd;
                 isSliderSyncBusy = true;
                 try {
                     minEl.value = Number(nMin);
@@ -3285,14 +3328,17 @@ function stepAutoSlider() {
     let feistelExactHexMin = null, feistelExactHexMax = null;
 
     if (effRegime === 'FEISTEL' && typeof window !== 'undefined' && window.SiriusFeistelBayesian) {
-        // 🧩 %0 CAKISMALI 2-ADIK / FEISTEL + BAYEZYEN BLOK DAGITICISI (Weyl gibi kullanıcının ayarladığı pencere genişliğini koruyarak sıçrar!)
+        // 🧩 %0 CAKISMALI BAYEZYEN BLOK DAGITICISI:
+        // - Geniş pencere (span > 1): Kullanıcının ayarladığı yeşil–pembe genişliğini koruyarak zıplar.
+        // - Mikro pencere (span <= 1): Çözülebilir 2^30 (Standart) / 2^46 (Kanguru/BSGS) kesin hex penceresi açar!
         const target = (typeof getActiveTarget === 'function') ? getActiveTarget() : null;
         const puzzleId = target ? target.id : 71;
-        if (span >= (partSpan * 90n / 100n)) {
+        const isMicroPin = (span <= 1n);
+        if (!isMicroPin && span >= (partSpan * 90n / 100n)) {
             span = partSpan / 16n;
             if (span < 1000n) span = 1000n;
         }
-        const availableSpan = partSpan > span ? (partSpan - span) : 1n;
+        const availableSpan = (!isMicroPin && partSpan > span) ? (partSpan - span) : partSpan;
         const claim = window.SiriusFeistelBayesian.claimNextBlock(puzzleId, {
             tabIndex: part.tabIndex || 0,
             totalTabs: part.totalTabs || 1,
@@ -3300,11 +3346,53 @@ function stepAutoSlider() {
             partMaxStep: partMinStep + availableSpan,
             markPreviousScanned: true
         });
-        nextMin = claim.minStep;
-        nextMax = nextMin + span;
-        if (nextMax > partMaxStep) {
-            nextMax = partMaxStep;
-            nextMin = partMaxStep > span ? (partMaxStep - span) : partMinStep;
+        if (isMicroPin) {
+            const isSqrtMode = (typeof isKangarooModeActive === 'function' && isKangarooModeActive())
+                || ((typeof selectedAlgorithm === 'string') && (selectedAlgorithm.startsWith('KANGAROO') || selectedAlgorithm === 'BSGS_BLOOM' || selectedAlgorithm === 'MULTI_TARGET_RHO' || selectedAlgorithm === 'GLV_LATTICE_2D'));
+            const stepSec = (typeof getCustomAutoSliderMs === 'function') ? Math.max(1, Math.round(getCustomAutoSliderMs().ms / 1000)) : 10;
+            let targetKeySpan;
+            if (isSqrtMode) {
+                targetKeySpan = BigInt(stepSec) * 25000000n * 131072n;
+                if (targetKeySpan < (1n << 43n)) targetKeySpan = (1n << 43n);
+                if (targetKeySpan > (1n << 48n)) targetKeySpan = (1n << 48n);
+            } else {
+                targetKeySpan = BigInt(stepSec) * 30000000n;
+                if (targetKeySpan < (1n << 26n)) targetKeySpan = (1n << 26n);
+                if (targetKeySpan > (1n << 32n)) targetKeySpan = (1n << 32n);
+            }
+            const blkHexMin = tStart + (total * claim.minStep) / TOTAL_STEPS;
+            let blkHexMax = tStart + (total * claim.maxStep) / TOTAL_STEPS;
+            if (blkHexMax > tEnd) blkHexMax = tEnd;
+            const blkKeySpan = blkHexMax > blkHexMin ? (blkHexMax - blkHexMin) : 0n;
+            if (blkKeySpan > targetKeySpan) {
+                const keyRoom = blkKeySpan - targetKeySpan;
+                let r160 = 0n;
+                if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+                    const u32 = new Uint32Array(5);
+                    crypto.getRandomValues(u32);
+                    for (let ri = 0; ri < 5; ri++) r160 = (r160 << 32n) | BigInt(u32[ri]);
+                }
+                feistelExactHexMin = blkHexMin + ((r160 * (keyRoom + 1n)) >> 160n);
+                feistelExactHexMax = feistelExactHexMin + targetKeySpan;
+                if (feistelExactHexMax > tEnd) feistelExactHexMax = tEnd;
+                nextMin = ((feistelExactHexMin - tStart) * TOTAL_STEPS) / total;
+                nextMax = ((feistelExactHexMax - tStart) * TOTAL_STEPS) / total;
+            } else {
+                feistelExactHexMin = blkHexMin;
+                feistelExactHexMax = blkHexMax;
+                nextMin = claim.minStep;
+                nextMax = claim.maxStep;
+            }
+            if (nextMax > partMaxStep) nextMax = partMaxStep;
+            if (nextMin < partMinStep) nextMin = partMinStep;
+            if (nextMin > nextMax) nextMin = nextMax;
+        } else {
+            nextMin = claim.minStep;
+            nextMax = nextMin + span;
+            if (nextMax > partMaxStep) {
+                nextMax = partMaxStep;
+                nextMin = partMaxStep > span ? (partMaxStep - span) : partMinStep;
+            }
         }
         if (claim.wrappedEpoch && typeof showToast === 'function') {
             showToast(`🧩 Bulmaca #${puzzleId}: Tüm açık bloklar %0 çakışmayla tarandı! Tur #${claim.stats.epoch} başladı.`);
@@ -3401,18 +3489,6 @@ function updateAutoSliderUI() {
         let pMax = effPMax.toFixed(decimals);
         
         const rangeDiff = (typeof sliderMinHex !== 'undefined' && typeof sliderMaxHex !== 'undefined' && sliderMinHex !== null && sliderMaxHex !== null) ? (sliderMaxHex - sliderMinHex) : 0n;
-        let deltaText = '';
-        if (pMin === pMax && vDiff > 0) {
-            // Trilyonda bir seviyesindeki mikro aralıklarda iki yüzde aynı basamağa yuvarlandığında delta bilgisini göster
-            if (rangeDiff > 0n && rangeDiff < 100000000n) {
-                deltaText = ` (+${Number(rangeDiff + 1n).toLocaleString('tr-TR')})`;
-            } else if (rangeDiff > 0n) {
-                const diffBits = rangeDiff > 1n ? (rangeDiff - 1n).toString(2).length : 1;
-                deltaText = ` (2^${diffBits})`;
-            } else {
-                deltaText = ` (+${vDiff})`;
-            }
-        }
 
         const dirIcon = isAutoSliderActive ? (autoSliderDirection >= 1 ? '▶' : '◀') : '';
         const part = (typeof getTabPartitionBounds === 'function') ? getTabPartitionBounds() : null;
@@ -3429,9 +3505,7 @@ function updateAutoSliderUI() {
                 bayesTooltip = `🧩 B${blkTxt || '#0'} • %${st.coveragePct.toFixed(1)} • ${multTxt}`;
             } catch (_) {}
         }
-        const sliderText = deltaText 
-            ? `${dirIcon ? dirIcon + ' ' : ''}%${pMin}${deltaText}${tabInfo}${isSpaceCropped ? ' ✂️' : ''}${bayesInfo}`
-            : `${dirIcon ? dirIcon + ' ' : ''}%${pMin} - %${pMax}${tabInfo}${isSpaceCropped ? ' ✂️' : ''}${bayesInfo}`;
+        const sliderText = `${dirIcon ? dirIcon + ' ' : ''}%${pMin} - %${pMax}${tabInfo}${isSpaceCropped ? ' ✂️' : ''}${bayesInfo}`;
         if (statSlider && bayesTooltip) statSlider.title = bayesTooltip;
         
         if (badge) badge.innerText = sliderText;
@@ -9578,6 +9652,7 @@ const FastH = (function () {
     const _kroneckerBioMap = new Map();
 
     let isWorking = false;
+    let workerPausedOnExhausted = false;
     let workerCustomHashSet = new Set();
     let workerTargetMap = new Map();
     let workerTargetWords0 = new Set();
@@ -12115,6 +12190,7 @@ const FastH = (function () {
         const res = lastRes;
         if (res.status === 'WIN' && res.solvedKey) {
             const keyHex = res.solvedKey.toString(16).padStart(64, '0');
+            workerPausedOnExhausted = false;
             isWorking = false;
             self.postMessage({
                 type: 'win', workerId: workerId, keyHex, key: keyHex,
@@ -12135,6 +12211,7 @@ const FastH = (function () {
             algoLabel: `🎯⚡ BSGS + Bloom #${actT.id} ${res.wasm ? 'WASM ' : ''}(${res.progressPct !== undefined ? res.progressPct.toFixed(1) + '%' : 'Aktif'})`
         });
         if (res.status === 'EXHAUSTED') {
+            workerPausedOnExhausted = true;
             isWorking = false;
             return true;
         }
@@ -13765,6 +13842,7 @@ const FastH = (function () {
             }
             activeWorkerPrefix = cfg.userPrefix || '';
             activeWorkerGridCell = (cfg.userGridCell !== undefined && cfg.userGridCell !== null) ? cfg.userGridCell : 0;
+            workerPausedOnExhausted = false;
             isWorking = true;
             workBatch();
         } else if (d.cmd === 'updateConfig') {
@@ -13813,6 +13891,11 @@ const FastH = (function () {
             if (!cfg.isGridAutoJump && cfg.userGridCell !== undefined && cfg.userGridCell !== null) {
                 activeWorkerGridCell = cfg.userGridCell;
             }
+            if (workerPausedOnExhausted && !isWorking) {
+                workerPausedOnExhausted = false;
+                isWorking = true;
+                workBatch();
+            }
         } else if (d.cmd === 'addTrap') {
             if (workerKangarooEngine && d.pointKey && d.herd && d.dist) {
                 workerKangarooEngine.addRemoteTrap(d.pointKey, d.herd, d.dist, d.branch);
@@ -13852,6 +13935,7 @@ const FastH = (function () {
                 }
             }
         } else if (d.cmd === 'stop') {
+            workerPausedOnExhausted = false;
             isWorking = false;
         }
     };

@@ -327,6 +327,8 @@
     // =========================================================================
     // 1. DETERMINISTIC BSGS + 2-TIER BLOOM + NEGATION (±P) ENGINE
     // =========================================================================
+    const _BSGS_BABY_CACHE = new Map();
+
     class SiriusBSGSEngine {
         constructor(targetPubHex, rangeMin, rangeMax, options = {}) {
             this.targetPubHex = targetPubHex;
@@ -350,13 +352,24 @@
             this.M = Math.max(64, Math.min(this.maxTableSize, idealM));
             this.S = BigInt(this.M) * 2n;
 
-            // L1 Bloom (2 Mbit = 65536 Uint32s = 256 KB, k=3 hash -> M=65k'da %0.07 FP!) + L2 exact 64-bit x -> j Map
-            this.bloom = new Uint32Array(1 << 16);
-            this.babyMap = new Map();
             this._jsCheckedCur = false;
             this._wasm = createWasmKangarooCore();
 
-            this._buildBabyTable();
+            // L1 Bloom + L2 exact 64-bit x -> j Map (j*G yalnızca M'e bağlıdır -> zıplamalarda 0 ms önbellek!)
+            const cachedBaby = _BSGS_BABY_CACHE.get(this.M);
+            if (cachedBaby) {
+                this.bloom = cachedBaby.bloom;
+                this.babyMap = cachedBaby.babyMap;
+            } else {
+                this.bloom = new Uint32Array(1 << 16);
+                this.babyMap = new Map();
+                this._buildBabyTable();
+                if (_BSGS_BABY_CACHE.size >= 4) {
+                    const oldestKey = _BSGS_BABY_CACHE.keys().next().value;
+                    _BSGS_BABY_CACHE.delete(oldestKey);
+                }
+                _BSGS_BABY_CACHE.set(this.M, { bloom: this.bloom, babyMap: this.babyMap });
+            }
             this._initGiantWalk();
             this.isInitialized = true;
         }
@@ -475,7 +488,23 @@
             this.giantStartIdx = BigInt(this.workerId) * perWorker;
             this.giantEndIdx = this.giantStartIdx + perWorker;
             if (this.giantEndIdx > totalGiants) this.giantEndIdx = totalGiants;
-            this.giantIdx = this.giantStartIdx;
+            const workerSlice = this.giantEndIdx > this.giantStartIdx ? (this.giantEndIdx - this.giantStartIdx) : 0n;
+            // Yalnızca #81-#160 gibi dev uzaylarda (span > 2^80) 2^k sınırındaki fff/000 yığılmasını önlemek için iç noktadan başla;
+            // tüm test ve orta bulmacalarda (#1-#80) %100 deterministik baştan süpür (hiçbir anahtar atlanmaz).
+            if (this.span > (1n << 80n) && workerSlice > 1048576n) {
+                let r160 = 0n;
+                if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+                    const u32 = new Uint32Array(5);
+                    crypto.getRandomValues(u32);
+                    for (let ri = 0; ri < 5; ri++) r160 = (r160 << 32n) | BigInt(u32[ri]);
+                } else {
+                    for (let ri = 0; ri < 5; ri++) r160 = (r160 << 32n) | BigInt(Math.floor(Math.random() * 0x100000000));
+                }
+                const maxOff = workerSlice > 1024n ? (workerSlice - 1024n) : 1n;
+                this.giantIdx = this.giantStartIdx + ((r160 * maxOff) >> 160n);
+            } else {
+                this.giantIdx = this.giantStartIdx;
+            }
             this.batchSize = 64;
 
             if (this._wasm) {
