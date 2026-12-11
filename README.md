@@ -32,7 +32,11 @@ Only fast, mathematically sound, 511-key Montgomery / zero-collision engines are
 
 ### 4. Exposed Public-Key Solvers (`kangaroo_engine.js`, `alt_engines.js`)
 - **Pollard's Kangaroo (`O(√N)`)** with Distinguished Points (DP), `(x, ±y)` symmetry, and `#140–#160` DP/RAM Planner.
-- **Deterministic BSGS + 2-Layer Bloom** & **Multi-Target Pollard's Rho + GLV-6x**.
+- **Deterministic BSGS + 2-Layer Bloom** (with 0 ms shared Baby-Table cache across slider jumps) & **Multi-Target Pollard's Rho + GLV-6x**.
+
+### 5. Offline Anti-Bot Safe Sweep (`safe_sweep.html`)
+- **Zero-Dependency Single HTML File:** Double-click `safe_sweep.html` directly in your browser (works 100% offline / Air-Gap; no Python or `.bat` launcher required).
+- **Streamlined 3-Step Flow:** Paste discovered private key (Hex/WIF) → enter your own Bitcoin address (`bc1q...` P2WPKH/P2WSH, `bc1p...` Taproot, `1...`, `3...`) → sign locally with **RFC 6979 deterministic ECDSA + BIP-62/146 Low-S + strict BIP-66 DER** and submit directly to **MARA Slipstream** private mempool (with PowerShell/`curl` & portal fallback).
 
 ---
 
@@ -53,7 +57,7 @@ Only fast, mathematically sound, 511-key Montgomery / zero-collision engines are
 ---
 
 ## Security Notice (Mempool Front-Running)
-If you ever discover a private key for an active Bitcoin Puzzle, **do not broadcast a standard transaction to the public mempool** — automated RBF bots monitor public mempools and attempt to sweep puzzle outputs within seconds. Use a **private mining pool submission service** (e.g., MARA Slipstream or equivalent direct-to-miner relay) to confirm the sweep safely.
+If you ever discover a private key for an active Bitcoin Puzzle, **do not broadcast a standard transaction to the public mempool** — automated RBF bots monitor public mempools and attempt to sweep puzzle outputs within seconds. Open the included standalone **`safe_sweep.html`** (no server required) to sign the sweep offline on your device and submit it directly to a **private mining pool** (such as MARA Slipstream).
 
 ---
 
@@ -65,10 +69,11 @@ If you ever discover a private key for an active Bitcoin Puzzle, **do not broadc
 | `webgpu_engine.js` | WGSL compute shaders (secp256k1 `P±iG`, SHA-256, RIPEMD-160, Kangaroo) |
 | `feistel_bayesian_engine.js` | 0%-collision distributors (`PRIME_WEYL`, `HILBERT_2ADIC`, `FEISTEL`), heatmap & DP planner |
 | `kangaroo_engine.js` | Pollard's Kangaroo `O(√N)` solver engine |
-| `alt_engines.js` | BSGS + Bloom, Multi-Target Rho, and GLV-6x engines |
+| `alt_engines.js` | BSGS + Bloom (cached Baby-Table), Multi-Target Rho, and GLV-6x engines |
+| `safe_sweep.html` | Standalone offline Anti-Bot Safe Sweep tool (RFC 6979 / BIP-66 DER → MARA Slipstream) |
 | `all_160_puzzles.json` | All 160 Bitcoin Puzzle addresses, bit ranges, and 2026 solved status (`#1–#70`, `#75–#135`) |
 | `solved_puzzles_data.json` | Verified private keys & positions for 54 solved puzzles |
-| `sw.js` / `manifest.json` | Offline PWA Service Worker (`btc-puzzle-v120`) |
+| `sw.js` / `manifest.json` | Offline PWA Service Worker (`btc-puzzle-v132`, `no-store` network-first) |
 | `BASLAT.bat` | One-click Windows local server launcher |
 
 ---

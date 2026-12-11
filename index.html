@@ -12127,7 +12127,13 @@ const FastH = (function () {
                 const maxStep = (cfg.sliderMaxStep !== undefined && cfg.sliderMaxStep !== null) ? BigInt(Math.round(cfg.sliderMaxStep)) : 1000000000000n;
                 if ((minStep > 0n || maxStep < 1000000000000n) && curSpan > 1n) {
                     const nMin = s + (curSpan * minStep / 1000000000000n);
-                    const nMax = s + (curSpan * maxStep / 1000000000000n);
+                    let nMax = s + (curSpan * maxStep / 1000000000000n);
+                    if (nMax <= nMin) {
+                        let microSpan = (cfg.sliderMinHex && cfg.sliderMaxHex) ? (toBigIntSafe(cfg.sliderMaxHex) - toBigIntSafe(cfg.sliderMinHex)) : 0n;
+                        if (microSpan < 1024n) microSpan = (1n << 43n);
+                        nMax = nMin + microSpan;
+                        if (nMax > e) nMax = e;
+                    }
                     if (nMax > nMin) { s = nMin; e = nMax; }
                 }
             } else if (cfg.sliderMinHex && cfg.sliderMaxHex) {

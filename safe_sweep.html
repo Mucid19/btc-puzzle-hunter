@@ -1,0 +1,1953 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SiriuS BTC Puzzle — Anti-Bot Güvenli Çekim (Private Mempool Sweeper)</title>
+    <style>
+        :root {
+            --bg: #070b14;
+            --card: #0d1424;
+            --card-2: #111a2e;
+            --border: #1e293b;
+            --accent: #10b981;
+            --accent-2: #38bdf8;
+            --warn: #f59e0b;
+            --danger: #ef4444;
+            --purple: #a855f7;
+            --text: #e2e8f0;
+            --muted: #94a3b8;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+            background: radial-gradient(circle at top right, #0f1c36 0%, var(--bg) 55%);
+            color: var(--text);
+            min-height: 100vh;
+            line-height: 1.45;
+        }
+        .wrap {
+            max-width: 1120px;
+            margin: 0 auto;
+            padding: 18px 16px 48px;
+        }
+        .topbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            background: rgba(13, 20, 36, 0.92);
+            border: 1px solid #26354d;
+            border-radius: 12px;
+            padding: 14px 18px;
+            margin-bottom: 14px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.35);
+        }
+        .brand h1 {
+            margin: 0;
+            font-size: 18px;
+            font-weight: 800;
+            letter-spacing: 0.2px;
+            background: linear-gradient(90deg, #34d399, #38bdf8);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .brand p {
+            margin: 3px 0 0;
+            font-size: 12px;
+            color: var(--muted);
+        }
+        .top-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+        }
+        .pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 10px;
+            border-radius: 999px;
+            font-size: 11px;
+            font-weight: 700;
+            border: 1px solid #334155;
+            background: #0f172a;
+        }
+        .pill.online { border-color: #0ea5e9; color: #38bdf8; }
+        .pill.offline { border-color: #10b981; color: #34d399; }
+        .pill.danger { border-color: rgba(239,68,68,0.5); color: #fca5a5; background: rgba(239,68,68,0.1); }
+        .alert-box {
+            background: linear-gradient(135deg, rgba(239,68,68,0.12), rgba(245,158,11,0.08));
+            border: 1px solid rgba(239,68,68,0.45);
+            border-radius: 10px;
+            padding: 12px 15px;
+            margin-bottom: 16px;
+            font-size: 12.5px;
+            color: #fecaca;
+        }
+        .alert-box strong { color: #ffffff; }
+        .grid-2 {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+            gap: 14px;
+            margin-bottom: 14px;
+        }
+        .card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 16px;
+            box-shadow: 0 6px 22px rgba(0,0,0,0.28);
+        }
+        .card-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 12px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid #1a2438;
+        }
+        .card-title {
+            font-size: 14px;
+            font-weight: 800;
+            color: #f8fafc;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .step-badge {
+            background: rgba(16,185,129,0.15);
+            border: 1px solid rgba(16,185,129,0.45);
+            color: #34d399;
+            font-size: 10px;
+            font-weight: 800;
+            padding: 2px 8px;
+            border-radius: 999px;
+        }
+        label {
+            display: block;
+            font-size: 11.5px;
+            font-weight: 700;
+            color: #cbd5e1;
+            margin: 10px 0 5px;
+        }
+        input[type="text"], input[type="password"], input[type="number"], select, textarea {
+            width: 100%;
+            background: #080d18;
+            border: 1px solid #293548;
+            color: #f1f5f9;
+            border-radius: 7px;
+            padding: 9px 11px;
+            font-size: 12.5px;
+            font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+            outline: none;
+            transition: border-color 0.15s;
+        }
+        input:focus, select:focus, textarea:focus {
+            border-color: var(--accent-2);
+        }
+        textarea {
+            resize: vertical;
+            min-height: 82px;
+        }
+        .row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+        }
+        .row > .grow { flex: 1; min-width: 140px; }
+        button {
+            cursor: pointer;
+            border-radius: 7px;
+            border: 1px solid #334155;
+            background: #172236;
+            color: #e2e8f0;
+            font-size: 12px;
+            font-weight: 700;
+            padding: 8px 12px;
+            transition: transform 0.08s, filter 0.15s, border-color 0.15s;
+        }
+        button:hover { filter: brightness(1.12); border-color: #475569; }
+        button:active { transform: translateY(1px); }
+        button:disabled { opacity: 0.45; cursor: not-allowed; }
+        .btn-primary {
+            background: linear-gradient(135deg, #059669, #10b981);
+            border-color: #34d399;
+            color: #03150e;
+        }
+        .btn-cyan {
+            background: linear-gradient(135deg, #0284c7, #0ea5e9);
+            border-color: #38bdf8;
+            color: #04131f;
+        }
+        .btn-purple {
+            background: linear-gradient(135deg, #7c3aed, #a855f7);
+            border-color: #c084fc;
+            color: #ffffff;
+        }
+        .btn-warn {
+            background: rgba(245,158,11,0.16);
+            border-color: #f59e0b;
+            color: #fde68a;
+        }
+        .btn-danger {
+            background: linear-gradient(135deg, #b91c1c, #ef4444);
+            border-color: #fca5a5;
+            color: #ffffff;
+        }
+        .btn-sm { padding: 5px 9px; font-size: 11px; }
+        .kv-box {
+            margin-top: 10px;
+            background: #080e1a;
+            border: 1px solid #1c283d;
+            border-radius: 8px;
+            padding: 10px 12px;
+            font-size: 11.5px;
+        }
+        .kv-row {
+            display: flex;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 3px 0;
+            border-bottom: 1px dashed #172133;
+        }
+        .kv-row:last-child { border-bottom: none; }
+        .kv-k { color: var(--muted); white-space: nowrap; }
+        .kv-v {
+            font-family: ui-monospace, Consolas, monospace;
+            color: #f8fafc;
+            word-break: break-all;
+            text-align: right;
+        }
+        .utxo-list {
+            margin-top: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            max-height: 220px;
+            overflow-y: auto;
+        }
+        .utxo-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            background: #09101d;
+            border: 1px solid #1e2d45;
+            border-radius: 7px;
+            padding: 7px 10px;
+            font-size: 11.5px;
+        }
+        .utxo-item.dust {
+            border-color: rgba(245,158,11,0.5);
+            background: rgba(245,158,11,0.06);
+        }
+        .utxo-main {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-width: 0;
+            flex: 1;
+        }
+        .mono { font-family: ui-monospace, Consolas, monospace; }
+        .tag {
+            display: inline-block;
+            font-size: 10px;
+            font-weight: 800;
+            padding: 1px 6px;
+            border-radius: 4px;
+        }
+        .tag-ok { background: rgba(16,185,129,0.18); color: #34d399; border: 1px solid rgba(16,185,129,0.4); }
+        .tag-warn { background: rgba(245,158,11,0.18); color: #fcd34d; border: 1px solid rgba(245,158,11,0.45); }
+        .tag-err { background: rgba(239,68,68,0.18); color: #fca5a5; border: 1px solid rgba(239,68,68,0.45); }
+        .addr-visual {
+            margin-top: 6px;
+            padding: 8px 10px;
+            border-radius: 7px;
+            background: #070c16;
+            border: 1px solid #24324a;
+            font-family: ui-monospace, Consolas, monospace;
+            font-size: 13px;
+            word-break: break-all;
+            letter-spacing: 0.4px;
+        }
+        .av-start { color: #34d399; font-weight: 800; }
+        .av-mid { color: #94a3b8; }
+        .av-end { color: #38bdf8; font-weight: 800; }
+        .checks-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+            gap: 8px;
+            margin-top: 10px;
+        }
+        .chk-card {
+            background: #08111e;
+            border: 1px solid #1d2d44;
+            border-radius: 7px;
+            padding: 8px 10px;
+            font-size: 11.5px;
+        }
+        .chk-card.ok { border-color: rgba(16,185,129,0.5); color: #a7f3d0; }
+        .chk-card.fail { border-color: rgba(239,68,68,0.6); color: #fecaca; }
+        .log-box {
+            margin-top: 10px;
+            background: #050911;
+            border: 1px solid #1a2438;
+            border-radius: 8px;
+            padding: 10px;
+            font-family: ui-monospace, Consolas, monospace;
+            font-size: 11.5px;
+            max-height: 180px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            color: #cbd5e1;
+        }
+        .code-box {
+            background: #050911;
+            border: 1px solid #23324b;
+            border-radius: 7px;
+            padding: 9px 11px;
+            font-family: ui-monospace, Consolas, monospace;
+            font-size: 11px;
+            color: #93c5fd;
+            overflow-x: auto;
+            white-space: pre-wrap;
+            word-break: break-all;
+            margin-top: 6px;
+        }
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(2, 6, 15, 0.82);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            z-index: 9999;
+        }
+        .modal {
+            max-width: 520px;
+            width: 100%;
+            background: #0f172a;
+            border: 1px solid #38bdf8;
+            border-radius: 12px;
+            padding: 18px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.65);
+        }
+        .muted { color: var(--muted); font-size: 11.5px; }
+        .hidden { display: none !important; }
+        details.adv-box {
+            margin-top: 10px;
+            background: rgba(8, 13, 24, 0.7);
+            border: 1px solid #1c2940;
+            border-radius: 8px;
+            padding: 7px 10px;
+        }
+        details.adv-box > summary {
+            cursor: pointer;
+            font-size: 11.5px;
+            font-weight: 700;
+            color: #94a3b8;
+            user-select: none;
+            list-style: none;
+        }
+        details.adv-box > summary::-webkit-details-marker { display: none; }
+        details.adv-box[open] > summary { color: #38bdf8; margin-bottom: 8px; }
+    </style>
+</head>
+<body>
+<div class="wrap" style="max-width:860px;">
+    <div class="topbar">
+        <div class="brand">
+            <h1>🛡️ SiriuS Güvenli Çekim (Anti-Bot)</h1>
+            <p>%100 yerel çevrimdışı imzalama · Özel madenci havuzu (MARA Slipstream)</p>
+        </div>
+        <div class="top-actions">
+            <span id="netStatusPill" class="pill offline">🔒 Yerel</span>
+            <button type="button" class="btn-warn btn-sm" onclick="loadSafeSimulation()">🧪 Test</button>
+            <button type="button" class="btn-sm" onclick="wipeAllSecrets()">🧹 Temizle</button>
+        </div>
+    </div>
+
+    <div class="alert-box">
+        <strong>⚠️ Önemli:</strong> Bulunan ödülü asla Electrum veya halka açık mempool sitelerinden göndermeyin (botlar anında çalar). Bu sayfada cihazınızda imzalayıp yalnızca <strong>MARA Slipstream</strong> özel havuzuna gönderin.
+    </div>
+
+    <div class="grid-2">
+        <!-- ADIM 1 -->
+        <div class="card">
+            <div class="card-header">
+                <div class="card-title">🔑 1. Bulunan Anahtar &amp; Bakiye</div>
+                <span class="step-badge">ADIM 1</span>
+            </div>
+
+            <label for="privKeyInput">Özel Anahtar (Hex veya WIF)</label>
+            <div class="row">
+                <input id="privKeyInput" class="grow" type="password" autocomplete="off" spellcheck="false"
+                       placeholder="Bulunan özel anahtarı yapıştırın..."
+                       oninput="onPrivateKeyChanged()">
+                <button type="button" class="btn-sm" id="btnTogglePrivVis" onclick="togglePrivVisibility()">👁️</button>
+            </div>
+
+            <div class="row" style="margin-top:10px;">
+                <button type="button" class="btn-cyan grow" id="btnFetchUtxos" onclick="fetchReadOnlyUtxos(); fetchLiveFees();">🌐 Bakiyeyi (UTXO) Getir</button>
+            </div>
+
+            <div id="derivedInfoBox" class="kv-box">
+                <div class="kv-row"><span class="kv-k">Durum</span><span id="kvPrivStatus" class="kv-v">Anahtar bekleniyor</span></div>
+                <div class="kv-row"><span class="kv-k">Kaynak Adres</span><span id="kvSrcAddr" class="kv-v">—</span></div>
+                <div class="kv-row"><span class="kv-k">Toplam Bakiye</span><span id="kvTotalIn" class="kv-v">0 sat (0.00000000 BTC)</span></div>
+            </div>
+
+            <div id="utxoList" class="utxo-list"></div>
+
+            <details class="adv-box">
+                <summary>⚙️ Gelişmiş (Manuel UTXO / Teknik Detay)</summary>
+                <label style="margin:0 0 8px; display:inline-flex; align-items:center; gap:6px; cursor:pointer;">
+                    <input type="checkbox" id="chkCompressed" checked onchange="onCompressedToggle()">
+                    Sıkıştırılmış PubKey (Puzzle #1..160 standart)
+                </label>
+                <div class="kv-box" style="margin-top:0;">
+                    <div class="kv-row"><span class="kv-k">PubKey</span><span id="kvSrcPub" class="kv-v">—</span></div>
+                    <div class="kv-row"><span class="kv-k">HASH160</span><span id="kvSrcH160" class="kv-v">—</span></div>
+                </div>
+                <div class="row" style="margin-top:8px;">
+                    <button type="button" class="btn-sm" onclick="toggleManualUtxoPanel()">➕ Manuel UTXO Ekle</button>
+                    <button type="button" class="btn-sm" onclick="promptPasteUtxoJson()">📋 JSON Yapıştır</button>
+                </div>
+                <div id="manualUtxoPanel" class="kv-box hidden">
+                    <div class="row">
+                        <div class="grow">
+                            <label for="manTxid" style="margin-top:0;">TXID (64 Hex)</label>
+                            <input id="manTxid" type="text" placeholder="txid hex...">
+                        </div>
+                        <div style="width:70px;">
+                            <label for="manVout" style="margin-top:0;">Vout</label>
+                            <input id="manVout" type="number" min="0" value="0">
+                        </div>
+                        <div style="width:115px;">
+                            <label for="manValue" style="margin-top:0;">Satoshi</label>
+                            <input id="manValue" type="number" min="546" placeholder="100000000">
+                        </div>
+                    </div>
+                    <div class="row" style="margin-top:8px;">
+                        <button type="button" class="btn-primary btn-sm" onclick="addManualUtxo()">Ekle</button>
+                    </div>
+                </div>
+            </details>
+        </div>
+
+        <!-- ADIM 2 -->
+        <div class="card">
+            <div class="card-header">
+                <div class="card-title">🏦 2. Senin Cüzdanın &amp; Ücret</div>
+                <span class="step-badge">ADIM 2</span>
+            </div>
+
+            <label for="destAddrInput">Hedef Bitcoin Adresin (bc1q... / bc1p... / 1... / 3...)</label>
+            <input id="destAddrInput" type="text" autocomplete="off" spellcheck="false"
+                   placeholder="Kendi güvenli BTC adresini yapıştır..."
+                   oninput="onDestAddressChanged()">
+
+            <div id="destVisualStrip" class="addr-visual hidden" title="İlk 8 ve son 8 karakteri cüzdanınızla karşılaştırın"></div>
+
+            <label>Madenci Ücreti</label>
+            <div class="row">
+                <button type="button" class="btn-sm btn-cyan" id="btnPreset2x" onclick="applyFeePreset('2X')">⚡ 2x Öncelikli</button>
+                <button type="button" class="btn-sm" onclick="applyFeePreset('100')">100 sat/vB</button>
+                <button type="button" class="btn-sm" onclick="applyFeePreset('0.005')">0.005 BTC</button>
+                <input id="feeValueInput" class="grow" type="number" step="any" min="1" value="100" oninput="updateSummary()" style="min-width:70px;">
+            </div>
+
+            <div class="kv-box">
+                <div class="kv-row"><span class="kv-k">Adres Durumu</span><span id="kvDestType" class="kv-v">Adres bekleniyor</span></div>
+                <div class="kv-row"><span class="kv-k">Madenci Ücreti</span><span id="kvEstFee" class="kv-v">—</span></div>
+                <div class="kv-row"><span class="kv-k">Cüzdana Net Gidecek</span><span id="kvNetOut" class="kv-v" style="color:#34d399; font-weight:800;">—</span></div>
+            </div>
+            <div id="feeWarningBanner" class="kv-box hidden" style="border-color:#f59e0b; color:#fde68a;"></div>
+
+            <details class="adv-box">
+                <summary>⚙️ Gelişmiş Ücret / RBF / Script</summary>
+                <div class="row">
+                    <select id="feeModeSelect" style="width:150px;" onchange="updateSummary()">
+                        <option value="SAT_VB" selected>sat / vByte</option>
+                        <option value="FIXED_SAT">Sabit Satoshi</option>
+                        <option value="FIXED_BTC">Sabit BTC</option>
+                    </select>
+                    <button type="button" class="btn-sm" onclick="applyFeePreset('300')">300 sat/vB</button>
+                    <button type="button" class="btn-sm" onclick="applyFeePreset('0.02')">0.02 BTC</button>
+                </div>
+                <label for="nSeqSelect">RBF Bayrağı (nSequence)</label>
+                <select id="nSeqSelect" onchange="updateSummary()">
+                    <option value="0xffffffff" selected>RBF Kapalı (Önerilen)</option>
+                    <option value="0xfffffffd">Opt-in RBF Açık</option>
+                </select>
+                <div class="kv-box">
+                    <div class="kv-row"><span class="kv-k">Tahmini Boyut</span><span id="kvEstSize" class="kv-v">—</span></div>
+                    <div class="kv-row"><span class="kv-k">scriptPubKey</span><span id="kvDestSpk" class="kv-v">—</span></div>
+                </div>
+                <div id="feeGuidanceText" class="muted" style="margin-top:6px;">
+                    Slipstream en az 2× mempool ücreti ister.
+                </div>
+            </details>
+        </div>
+    </div>
+
+    <!-- ADIM 3: İMZALA & GÖNDER (TEK KART) -->
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">🚀 3. İmzala &amp; Özel Havuza Gönder</div>
+            <span class="step-badge">ADIM 3</span>
+        </div>
+
+        <div class="row">
+            <button type="button" class="btn-primary" onclick="signAndVerifyTransaction()">🔐 1. İşlemi İmzala</button>
+            <button type="button" class="btn-danger" id="btnSlipstreamSend" disabled onclick="openConfirmSendModal()">🚀 2. MARA Slipstream'e Gönder</button>
+            <button type="button" class="btn-sm" id="btnCopyRawTx" disabled onclick="copyRawTx()">📋 Raw TX Kopyala</button>
+            <button type="button" class="btn-purple btn-sm" onclick="window.open('https://slipstream.mara.com/', '_blank', 'noopener')">🌐 Slipstream Portal</button>
+        </div>
+
+        <div id="verifyChecksGrid" class="checks-grid hidden"></div>
+
+        <div id="signedSummaryBox" class="kv-box hidden">
+            <div class="kv-row"><span class="kv-k">TXID</span><span id="kvSignedTxid" class="kv-v" style="color:#38bdf8;">—</span></div>
+            <div class="kv-row"><span class="kv-k">Boyut / Ücret</span><span id="kvSignedSizeFee" class="kv-v">—</span></div>
+            <div class="kv-row"><span class="kv-k">Çıktı Doğrulaması</span><span id="kvSignedOutCheck" class="kv-v">—</span></div>
+        </div>
+
+        <div id="cliFallbackBox" class="kv-box hidden">
+            <div><strong>💻 Tarayıcı CORS Engeli — Terminalden Gönderim:</strong></div>
+            <div class="row" style="margin-top:6px;">
+                <button type="button" class="btn-sm btn-cyan" onclick="copyTextById('psCmdBox')">📋 PowerShell Kopyala</button>
+                <button type="button" class="btn-sm" onclick="copyTextById('curlCmdBox')">📋 curl Kopyala</button>
+            </div>
+            <div id="psCmdBox" class="code-box"></div>
+            <div id="curlCmdBox" class="code-box"></div>
+        </div>
+
+        <details class="adv-box" style="margin-top:12px;">
+            <summary>📋 Ham İşlem (Raw TX), Ön-Kontrol, Yedek Havuzlar &amp; Log</summary>
+            <div class="row" style="margin-bottom:8px;">
+                <button type="button" class="btn-cyan btn-sm" id="btnSlipstreamTest" disabled onclick="testMARASlipstream()">🧪 Slipstream Ön-Kontrol</button>
+                <button type="button" class="btn-sm" id="btnDownloadRawTx" disabled onclick="downloadRawTx()">💾 .txt İndir</button>
+                <button type="button" class="btn-sm" id="btnCheckStatus" onclick="checkTxStatus()">🔎 TX Durum Sorgula</button>
+            </div>
+            <textarea id="rawTxOutput" readonly placeholder="İmzalandığında ham işlem (Raw TX) burada görünür..."></textarea>
+            <div class="muted" style="margin-top:8px;">
+                <strong>Yedek özel havuzlar (çok büyük ödüller için):</strong> MARA Slipstream (<code>slipstream.mara.com</code>) · ViaBTC Paid Accelerator · F2Pool / Foundry / AntPool OOB.
+            </div>
+            <div id="actionLog" class="log-box">Hazır. Tüm kriptografik işlemler %100 cihazınızda yerel çalışır.</div>
+        </details>
+    </div>
+</div>
+
+<!-- ONAY MODALI -->
+<div id="confirmModalBackdrop" class="modal-backdrop">
+    <div class="modal">
+        <div style="font-size:15px; font-weight:800; color:#f8fafc; margin-bottom:8px;">🚀 MARA Slipstream Özel Havuz Gönderimi Onayı</div>
+        <div class="muted" style="margin-bottom:10px;">
+            Bu işlem herkese açık P2P mempool'a <strong>değil</strong>, doğrudan <code>slipstream.mara.com/api/transactions</code> özel havuzuna gönderilecektir. Lütfen son kez doğrulayın:
+        </div>
+        <div id="modalConfirmSummary" class="kv-box" style="margin-bottom:12px;"></div>
+        <div class="row" style="justify-content:flex-end;">
+            <button type="button" onclick="closeConfirmSendModal()">İptal</button>
+            <button type="button" class="btn-danger" onclick="executeMARASlipstreamSend()">✅ Doğruladım, Slipstream'e Gönder</button>
+        </div>
+    </div>
+</div>
+
+<script>
+'use strict';
+
+// =========================================================================
+// 1. PURE JS CRYPTO & SECP256K1 ENGINE (ZERO EXTERNAL DEPENDENCIES)
+// =========================================================================
+const SECP_P = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFC2Fn;
+const SECP_N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141n;
+const SECP_N_HALF = SECP_N >> 1n;
+const SECP_GX = 0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798n;
+const SECP_GY = 0x483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8n;
+
+function mod(a, m) {
+    const r = a % m;
+    return r >= 0n ? r : r + m;
+}
+
+function invMod(a, m) {
+    let lm = 1n, hm = 0n;
+    let low = mod(a, m), high = m;
+    if (low === 0n) throw new Error('Modüler ters tanımsız (0)');
+    while (low > 1n) {
+        const r = high / low;
+        const nm = hm - lm * r;
+        const nnew = high - low * r;
+        hm = lm; high = low;
+        lm = nm; low = nnew;
+    }
+    return mod(lm, m);
+}
+
+function pointDouble(pt) {
+    if (!pt) return null;
+    const [x, y] = pt;
+    if (y === 0n) return null;
+    const lam = mod(3n * x * x * invMod(2n * y, SECP_P), SECP_P);
+    const x3 = mod(lam * lam - 2n * x, SECP_P);
+    const y3 = mod(lam * (x - x3) - y, SECP_P);
+    return [x3, y3];
+}
+
+function pointAdd(p1, p2) {
+    if (!p1) return p2;
+    if (!p2) return p1;
+    const [x1, y1] = p1;
+    const [x2, y2] = p2;
+    if (x1 === x2) {
+        if (y1 !== y2) return null;
+        return pointDouble(p1);
+    }
+    const lam = mod((y2 - y1) * invMod(x2 - x1, SECP_P), SECP_P);
+    const x3 = mod(lam * lam - x1 - x2, SECP_P);
+    const y3 = mod(lam * (x1 - x3) - y1, SECP_P);
+    return [x3, y3];
+}
+
+function scalarMul(k, pt) {
+    let n = mod(k, SECP_N);
+    if (n === 0n || !pt) return null;
+    let res = null;
+    let addend = pt;
+    while (n > 0n) {
+        if (n & 1n) res = pointAdd(res, addend);
+        addend = pointDouble(addend);
+        n >>= 1n;
+    }
+    return res;
+}
+
+function scalarMulG(k) {
+    return scalarMul(k, [SECP_GX, SECP_GY]);
+}
+
+function hexToBytes(hex) {
+    const clean = String(hex).trim().toLowerCase().replace(/^0x/, '');
+    if (clean.length % 2 !== 0 || /[^0-9a-f]/.test(clean)) throw new Error('Geçersiz hex dizisi');
+    const out = new Uint8Array(clean.length / 2);
+    for (let i = 0; i < out.length; i++) out[i] = parseInt(clean.substr(i * 2, 2), 16);
+    return out;
+}
+
+function bytesToHex(bytes) {
+    let s = '';
+    for (let i = 0; i < bytes.length; i++) s += bytes[i].toString(16).padStart(2, '0');
+    return s;
+}
+
+function bigToBytes32(n) {
+    return hexToBytes(n.toString(16).padStart(64, '0'));
+}
+
+function bytesToBig(bytes) {
+    if (!bytes || bytes.length === 0) return 0n;
+    return BigInt('0x' + bytesToHex(bytes));
+}
+
+function concatBytes(...arrays) {
+    let len = 0;
+    for (const a of arrays) len += a.length;
+    const out = new Uint8Array(len);
+    let off = 0;
+    for (const a of arrays) {
+        out.set(a, off);
+        off += a.length;
+    }
+    return out;
+}
+
+// Pure JS SHA-256 (FIPS 180-4)
+const SHA256_K = new Uint32Array([
+    0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+    0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+    0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+    0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+    0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+]);
+
+function sha256(msgBytes) {
+    const data = msgBytes instanceof Uint8Array ? msgBytes : new Uint8Array(msgBytes);
+    const bitLenHi = Math.floor((data.length * 8) / 0x100000000);
+    const bitLenLo = (data.length * 8) >>> 0;
+    const paddedLen = Math.ceil((data.length + 9) / 64) * 64;
+    const buf = new Uint8Array(paddedLen);
+    buf.set(data);
+    buf[data.length] = 0x80;
+    const dv = new DataView(buf.buffer);
+    dv.setUint32(paddedLen - 8, bitLenHi, false);
+    dv.setUint32(paddedLen - 4, bitLenLo, false);
+
+    let h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a;
+    let h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19;
+    const w = new Uint32Array(64);
+    const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+
+    for (let o = 0; o < paddedLen; o += 64) {
+        for (let i = 0; i < 16; i++) w[i] = dv.getUint32(o + i * 4, false);
+        for (let i = 16; i < 64; i++) {
+            const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+            const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+            w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+        }
+        let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
+        for (let i = 0; i < 64; i++) {
+            const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+            const ch = (e & f) ^ ((~e) & g);
+            const temp1 = (h + S1 + ch + SHA256_K[i] + w[i]) >>> 0;
+            const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+            const maj = (a & b) ^ (a & c) ^ (b & c);
+            const temp2 = (S0 + maj) >>> 0;
+            h = g; g = f; f = e; e = (d + temp1) >>> 0;
+            d = c; c = b; b = a; a = (temp1 + temp2) >>> 0;
+        }
+        h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0;
+        h4 = (h4 + e) >>> 0; h5 = (h5 + f) >>> 0; h6 = (h6 + g) >>> 0; h7 = (h7 + h) >>> 0;
+    }
+    const out = new Uint8Array(32);
+    const outDv = new DataView(out.buffer);
+    outDv.setUint32(0, h0, false); outDv.setUint32(4, h1, false);
+    outDv.setUint32(8, h2, false); outDv.setUint32(12, h3, false);
+    outDv.setUint32(16, h4, false); outDv.setUint32(20, h5, false);
+    outDv.setUint32(24, h6, false); outDv.setUint32(28, h7, false);
+    return out;
+}
+
+function hash256(bytes) {
+    return sha256(sha256(bytes));
+}
+
+function hmacSha256(keyBytes, msgBytes) {
+    let k = keyBytes instanceof Uint8Array ? keyBytes : new Uint8Array(keyBytes);
+    if (k.length > 64) k = sha256(k);
+    const kPad = new Uint8Array(64);
+    kPad.set(k);
+    const iKey = new Uint8Array(64);
+    const oKey = new Uint8Array(64);
+    for (let i = 0; i < 64; i++) {
+        iKey[i] = kPad[i] ^ 0x36;
+        oKey[i] = kPad[i] ^ 0x5c;
+    }
+    return sha256(concatBytes(oKey, sha256(concatBytes(iKey, msgBytes))));
+}
+
+// Pure JS RIPEMD-160
+const RMD_ZL = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,7,4,13,1,10,6,15,3,12,0,9,5,2,14,11,8,3,10,14,4,9,15,8,1,2,7,0,6,13,11,5,12,1,9,11,10,0,8,12,4,13,3,7,15,14,5,6,2,4,0,5,9,7,12,2,10,14,1,3,8,11,6,15,13];
+const RMD_ZR = [5,14,7,0,9,2,11,4,13,6,15,8,1,10,3,12,6,11,3,7,0,13,5,10,14,15,8,12,4,9,1,2,15,5,1,3,7,14,6,9,11,8,12,2,10,0,4,13,8,6,4,1,3,11,15,0,5,12,2,13,9,7,10,14,12,15,10,4,1,5,8,7,6,2,13,14,0,3,9,11];
+const RMD_SL = [11,14,15,12,5,8,7,9,11,13,14,15,6,7,9,8,7,6,8,13,11,9,7,15,7,12,15,9,11,7,13,12,11,13,6,7,14,9,13,15,14,8,13,6,5,12,7,5,11,12,14,15,14,15,9,8,9,14,5,6,8,6,5,12,9,15,5,11,6,8,13,12,5,12,13,14,11,8,5,6];
+const RMD_SR = [8,9,9,11,13,15,15,5,7,7,8,11,14,14,12,6,9,13,15,7,12,8,9,11,7,7,12,7,6,15,13,11,9,7,15,11,8,6,6,14,12,13,5,14,13,13,7,5,15,5,8,11,14,14,6,14,6,9,12,9,12,5,15,8,8,5,12,9,12,5,14,6,8,13,6,5,15,13,11,11];
+const RMD_KL = [0x00000000, 0x5a827999, 0x6ed9eba1, 0x8f1bbcdc, 0xa953fd4e];
+const RMD_KR = [0x50a28be6, 0x5c4dd124, 0x6d703ef3, 0x7a6d76e9, 0x00000000];
+
+function ripemd160(msgBytes) {
+    const data = msgBytes instanceof Uint8Array ? msgBytes : new Uint8Array(msgBytes);
+    const paddedLen = Math.ceil((data.length + 9) / 64) * 64;
+    const buf = new Uint8Array(paddedLen);
+    buf.set(data);
+    buf[data.length] = 0x80;
+    const dv = new DataView(buf.buffer);
+    dv.setUint32(paddedLen - 8, (data.length * 8) >>> 0, true);
+    dv.setUint32(paddedLen - 4, Math.floor((data.length * 8) / 0x100000000), true);
+
+    let h0 = 0x67452301, h1 = 0xefcdab89, h2 = 0x98badcfe, h3 = 0x10325476, h4 = 0xc3d2e1f0;
+    const x = new Uint32Array(16);
+    const rotl = (v, n) => ((v << n) | (v >>> (32 - n))) >>> 0;
+    const f = (j, a, b, c) => {
+        if (j < 16) return (a ^ b ^ c) >>> 0;
+        if (j < 32) return ((a & b) | ((~a) & c)) >>> 0;
+        if (j < 48) return ((a | (~b)) ^ c) >>> 0;
+        if (j < 64) return ((a & c) | (b & (~c))) >>> 0;
+        return (a ^ (b | (~c))) >>> 0;
+    };
+
+    for (let o = 0; o < paddedLen; o += 64) {
+        for (let i = 0; i < 16; i++) x[i] = dv.getUint32(o + i * 4, true);
+        let al = h0, bl = h1, cl = h2, dl = h3, el = h4;
+        let ar = h0, br = h1, cr = h2, dr = h3, er = h4;
+        for (let j = 0; j < 80; j++) {
+            const rIdx = Math.floor(j / 16);
+            let tl = (al + f(j, bl, cl, dl) + x[RMD_ZL[j]] + RMD_KL[rIdx]) >>> 0;
+            tl = (rotl(tl, RMD_SL[j]) + el) >>> 0;
+            al = el; el = dl; dl = rotl(cl, 10); cl = bl; bl = tl;
+
+            let tr = (ar + f(79 - j, br, cr, dr) + x[RMD_ZR[j]] + RMD_KR[rIdx]) >>> 0;
+            tr = (rotl(tr, RMD_SR[j]) + er) >>> 0;
+            ar = er; er = dr; dr = rotl(cr, 10); cr = br; br = tr;
+        }
+        const t = (h1 + cl + dr) >>> 0;
+        h1 = (h2 + dl + er) >>> 0;
+        h2 = (h3 + el + ar) >>> 0;
+        h3 = (h4 + al + br) >>> 0;
+        h4 = (h0 + bl + cr) >>> 0;
+        h0 = t;
+    }
+    const out = new Uint8Array(20);
+    const outDv = new DataView(out.buffer);
+    outDv.setUint32(0, h0, true); outDv.setUint32(4, h1, true);
+    outDv.setUint32(8, h2, true); outDv.setUint32(12, h3, true);
+    outDv.setUint32(16, h4, true);
+    return out;
+}
+
+function hash160(bytes) {
+    return ripemd160(sha256(bytes));
+}
+
+// =========================================================================
+// 2. BASE58CHECK & BECH32 / BECH32M ENCODING & DECODING
+// =========================================================================
+const B58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+const B58_MAP = new Map(B58_ALPHABET.split('').map((c, i) => [c, BigInt(i)]));
+
+function base58Encode(bytes) {
+    let leadingZeros = 0;
+    for (let i = 0; i < bytes.length && bytes[i] === 0; i++) leadingZeros++;
+    let num = bytesToBig(bytes);
+    let chars = '';
+    while (num > 0n) {
+        chars = B58_ALPHABET[Number(num % 58n)] + chars;
+        num /= 58n;
+    }
+    return '1'.repeat(leadingZeros) + chars;
+}
+
+function base58Decode(str) {
+    if (!str || typeof str !== 'string') throw new Error('Boş Base58 verisi');
+    let leadingOnes = 0;
+    for (let i = 0; i < str.length && str[i] === '1'; i++) leadingOnes++;
+    let num = 0n;
+    for (let i = 0; i < str.length; i++) {
+        const v = B58_MAP.get(str[i]);
+        if (v === undefined) throw new Error('Geçersiz Base58 karakteri: ' + str[i]);
+        num = num * 58n + v;
+    }
+    let body = new Uint8Array(0);
+    if (num > 0n) {
+        let hex = num.toString(16);
+        if (hex.length % 2 !== 0) hex = '0' + hex;
+        body = hexToBytes(hex);
+    }
+    return concatBytes(new Uint8Array(leadingOnes), body);
+}
+
+function base58CheckEncode(versionByte, payloadBytes) {
+    const raw = concatBytes(new Uint8Array([versionByte]), payloadBytes);
+    const chk = hash256(raw).slice(0, 4);
+    return base58Encode(concatBytes(raw, chk));
+}
+
+function base58CheckDecode(str) {
+    const full = base58Decode(str);
+    if (full.length < 5) throw new Error('Base58Check çok kısa');
+    const payloadWithVer = full.slice(0, -4);
+    const chk = full.slice(-4);
+    const exp = hash256(payloadWithVer).slice(0, 4);
+    for (let i = 0; i < 4; i++) {
+        if (chk[i] !== exp[i]) throw new Error('Base58Check sağlama toplamı (checksum) geçersiz');
+    }
+    return { version: payloadWithVer[0], payload: payloadWithVer.slice(1) };
+}
+
+const BECH32_CHARSET = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
+const BECH32_REV = new Map(BECH32_CHARSET.split('').map((c, i) => [c, i]));
+const BECH32_CONST = 1;
+const BECH32M_CONST = 0x2bc830a3;
+
+function bech32Polymod(values) {
+    const GEN = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3];
+    let chk = 1;
+    for (let p = 0; p < values.length; p++) {
+        const b = chk >>> 25;
+        chk = ((chk & 0x1ffffff) << 5) ^ values[p];
+        for (let i = 0; i < 5; i++) {
+            if ((b >>> i) & 1) chk ^= GEN[i];
+        }
+    }
+    return chk >>> 0;
+}
+
+function bech32HrpExpand(hrp) {
+    const ret = [];
+    for (let i = 0; i < hrp.length; i++) ret.push(hrp.charCodeAt(i) >>> 5);
+    ret.push(0);
+    for (let i = 0; i < hrp.length; i++) ret.push(hrp.charCodeAt(i) & 31);
+    return ret;
+}
+
+function convertBits(data, fromBits, toBits, pad) {
+    let acc = 0, bits = 0;
+    const ret = [];
+    const maxv = (1 << toBits) - 1;
+    for (let p = 0; p < data.length; p++) {
+        const value = data[p];
+        if (value < 0 || (value >>> fromBits) !== 0) throw new Error('Bit dönüşüm hatası');
+        acc = (acc << fromBits) | value;
+        bits += fromBits;
+        while (bits >= toBits) {
+            bits -= toBits;
+            ret.push((acc >>> bits) & maxv);
+        }
+    }
+    if (pad) {
+        if (bits > 0) ret.push((acc << (toBits - bits)) & maxv);
+    } else if (bits >= fromBits || ((acc << (toBits - bits)) & maxv)) {
+        throw new Error('Bech32 padding bit hatası');
+    }
+    return ret;
+}
+
+function bech32Encode(hrp, version, programBytes) {
+    const encodingConst = (version === 0) ? BECH32_CONST : BECH32M_CONST;
+    const data = [version].concat(convertBits(programBytes, 8, 5, true));
+    const values = bech32HrpExpand(hrp).concat(data).concat([0,0,0,0,0,0]);
+    const modRes = (bech32Polymod(values) ^ encodingConst) >>> 0;
+    const checksum = [];
+    for (let p = 0; p < 6; p++) checksum.push((modRes >>> (5 * (5 - p))) & 31);
+    let out = hrp + '1';
+    for (const d of data.concat(checksum)) out += BECH32_CHARSET[d];
+    return out;
+}
+
+function bech32Decode(addr) {
+    if (!addr || typeof addr !== 'string') throw new Error('Boş Bech32 adresi');
+    if (addr.length < 8 || addr.length > 90) throw new Error('Geçersiz Bech32 uzunluğu');
+    let hasLower = false, hasUpper = false;
+    for (let i = 0; i < addr.length; i++) {
+        const c = addr.charCodeAt(i);
+        if (c < 33 || c > 126) throw new Error('Geçersiz ASCII karakter');
+        if (c >= 97 && c <= 122) hasLower = true;
+        if (c >= 65 && c <= 90) hasUpper = true;
+    }
+    if (hasLower && hasUpper) throw new Error('Büyük/küçük harf karıştırılamaz (Bech32)');
+    const s = addr.toLowerCase();
+    const pos = s.lastIndexOf('1');
+    if (pos < 1 || pos + 7 > s.length) throw new Error('Geçersiz Bech32 ayıracı');
+    const hrp = s.slice(0, pos);
+    const data = [];
+    for (let i = pos + 1; i < s.length; i++) {
+        const v = BECH32_REV.get(s[i]);
+        if (v === undefined) throw new Error('Geçersiz Bech32 karakteri: ' + s[i]);
+        data.push(v);
+    }
+    const pm = bech32Polymod(bech32HrpExpand(hrp).concat(data));
+    let encoding = null;
+    if (pm === BECH32_CONST) encoding = 'bech32';
+    else if (pm === BECH32M_CONST) encoding = 'bech32m';
+    else throw new Error('Bech32 / Bech32m checksum geçersiz');
+
+    const words = data.slice(0, -6);
+    if (words.length < 1) throw new Error('Witness versiyonu yok');
+    const version = words[0];
+    if (version > 16) throw new Error('Geçersiz witness versiyonu');
+    if (version === 0 && encoding !== 'bech32') throw new Error('SegWit v0 için Bech32 (BIP-173) gerekir');
+    if (version !== 0 && encoding !== 'bech32m') throw new Error('Taproot / v1+ için Bech32m (BIP-350) gerekir');
+
+    const program = new Uint8Array(convertBits(words.slice(1), 5, 8, false));
+    if (program.length < 2 || program.length > 40) throw new Error('Geçersiz witness program uzunluğu');
+    if (version === 0 && program.length !== 20 && program.length !== 32) {
+        throw new Error('Witness v0 yalnızca 20 veya 32 byte olabilir');
+    }
+    if (version === 1 && program.length !== 32) {
+        throw new Error('Taproot (v1) yalnızca 32 byte olabilir');
+    }
+    return { hrp, encoding, version, program };
+}
+
+function addressToScriptPubKey(addr) {
+    const clean = String(addr || '').trim();
+    if (!clean) throw new Error('Hedef adres boş');
+    const low = clean.toLowerCase();
+    if (low.startsWith('bc1')) {
+        const dec = bech32Decode(clean);
+        if (dec.hrp !== 'bc') throw new Error('Yalnızca Bitcoin Mainnet (bc1...) desteklenir');
+        const verOp = dec.version === 0 ? 0x00 : (0x50 + dec.version);
+        const type = dec.version === 0
+            ? (dec.program.length === 20 ? 'P2WPKH (SegWit v0)' : 'P2WSH (SegWit v0)')
+            : (dec.version === 1 ? 'P2TR (Taproot)' : 'SegWit v' + dec.version);
+        return {
+            type,
+            scriptPubKey: concatBytes(new Uint8Array([verOp, dec.program.length]), dec.program)
+        };
+    }
+    const b58 = base58CheckDecode(clean);
+    if (b58.payload.length !== 20) throw new Error('Geçersiz adres hash160 uzunluğu');
+    if (b58.version === 0x00) {
+        return {
+            type: 'P2PKH (Legacy 1...)',
+            scriptPubKey: concatBytes(new Uint8Array([0x76, 0xa9, 0x14]), b58.payload, new Uint8Array([0x88, 0xac]))
+        };
+    }
+    if (b58.version === 0x05) {
+        return {
+            type: 'P2SH (3...)',
+            scriptPubKey: concatBytes(new Uint8Array([0xa9, 0x14]), b58.payload, new Uint8Array([0x87]))
+        };
+    }
+    throw new Error('Desteklenmeyen Mainnet adres öneki (version=' + b58.version + ')');
+}
+
+function scriptPubKeyToAddress(spk) {
+    if (spk.length === 25 && spk[0] === 0x76 && spk[1] === 0xa9 && spk[2] === 0x14 && spk[23] === 0x88 && spk[24] === 0xac) {
+        return base58CheckEncode(0x00, spk.slice(3, 23));
+    }
+    if (spk.length === 23 && spk[0] === 0xa9 && spk[1] === 0x14 && spk[22] === 0x87) {
+        return base58CheckEncode(0x05, spk.slice(2, 22));
+    }
+    if (spk.length >= 4 && spk.length <= 42 && spk[1] === spk.length - 2) {
+        const verOp = spk[0];
+        let version = -1;
+        if (verOp === 0x00) version = 0;
+        else if (verOp >= 0x51 && verOp <= 0x60) version = verOp - 0x50;
+        if (version >= 0) {
+            return bech32Encode('bc', version, spk.slice(2));
+        }
+    }
+    throw new Error('Tanınmayan scriptPubKey formatı');
+}
+
+// =========================================================================
+// 3. KEYS, RFC 6979 DETERMINISTIC ECDSA SIGNER & CANONICAL BIP-66 VERIFIER
+// =========================================================================
+function parsePrivateKey(input, compressedDefault = true) {
+    const raw = String(input || '').trim();
+    if (!raw) throw new Error('Özel anahtar boş');
+
+    if (/^(5|K|L)[1-9A-HJ-NP-Za-km-z]{49,51}$/.test(raw)) {
+        const dec = base58CheckDecode(raw);
+        if (dec.version !== 0x80) throw new Error('Mainnet WIF öneki (0x80) bulunamadı');
+        if (dec.payload.length === 33 && dec.payload[32] === 0x01) {
+            const priv = bytesToBig(dec.payload.slice(0, 32));
+            if (priv < 1n || priv >= SECP_N) throw new Error('WIF özel anahtar aralık dışı');
+            return { privBig: priv, compressed: true, format: 'WIF-Compressed' };
+        }
+        if (dec.payload.length === 32) {
+            const priv = bytesToBig(dec.payload);
+            if (priv < 1n || priv >= SECP_N) throw new Error('WIF özel anahtar aralık dışı');
+            return { privBig: priv, compressed: false, format: 'WIF-Uncompressed' };
+        }
+        throw new Error('Geçersiz WIF uzunluğu');
+    }
+
+    const hex = raw.replace(/^0x/i, '').toLowerCase();
+    if (!/^[0-9a-f]{1,64}$/.test(hex)) throw new Error('Geçersiz Hex veya WIF özel anahtar');
+    const priv = BigInt('0x' + hex);
+    if (priv < 1n || priv >= SECP_N) throw new Error('Özel anahtar 1..N-1 aralığında değil');
+    return { privBig: priv, compressed: Boolean(compressedDefault), format: 'Hex' };
+}
+
+function privToPubBytes(privBig, compressed = true) {
+    const pt = scalarMulG(privBig);
+    if (!pt) throw new Error('Geçersiz özel anahtar noktası');
+    const [x, y] = pt;
+    const xb = bigToBytes32(x);
+    if (compressed) {
+        const prefix = (y & 1n) === 0n ? 0x02 : 0x03;
+        return concatBytes(new Uint8Array([prefix]), xb);
+    }
+    return concatBytes(new Uint8Array([0x04]), xb, bigToBytes32(y));
+}
+
+function derIntBytes(n) {
+    let hex = n.toString(16);
+    if (hex.length % 2 !== 0) hex = '0' + hex;
+    let b = hexToBytes(hex);
+    let i = 0;
+    while (i < b.length - 1 && b[i] === 0) i++;
+    b = b.slice(i);
+    if (b[0] & 0x80) b = concatBytes(new Uint8Array([0x00]), b);
+    return b;
+}
+
+function encodeDerSigWithSighash(r, s, sighashByte = 0x01) {
+    const rb = derIntBytes(r);
+    const sb = derIntBytes(s);
+    const seqLen = 2 + rb.length + 2 + sb.length;
+    return concatBytes(
+        new Uint8Array([0x30, seqLen, 0x02, rb.length]),
+        rb,
+        new Uint8Array([0x02, sb.length]),
+        sb,
+        new Uint8Array([sighashByte])
+    );
+}
+
+// RFC 6979 deterministic ECDSA with SHA-256 + BIP-62/146 Low-S
+function ecdsaSignRfc6979(privBig, msgHash32) {
+    if (!(msgHash32 instanceof Uint8Array) || msgHash32.length !== 32) {
+        throw new Error('msgHash32 32 byte olmalıdır');
+    }
+    const xBytes = bigToBytes32(privBig);
+    const h1 = msgHash32;
+    const h1Int = mod(bytesToBig(h1), SECP_N);
+    const h1Octets = bigToBytes32(h1Int);
+
+    let V = new Uint8Array(32).fill(0x01);
+    let K = new Uint8Array(32).fill(0x00);
+
+    K = hmacSha256(K, concatBytes(V, new Uint8Array([0x00]), xBytes, h1Octets));
+    V = hmacSha256(K, V);
+    K = hmacSha256(K, concatBytes(V, new Uint8Array([0x01]), xBytes, h1Octets));
+    V = hmacSha256(K, V);
+
+    const z = mod(bytesToBig(h1), SECP_N);
+    for (let attempt = 0; attempt < 128; attempt++) {
+        V = hmacSha256(K, V);
+        const k = bytesToBig(V);
+        if (k >= 1n && k < SECP_N) {
+            const pt = scalarMulG(k);
+            if (pt) {
+                const r = mod(pt[0], SECP_N);
+                if (r !== 0n) {
+                    let s = mod(invMod(k, SECP_N) * mod(z + r * privBig, SECP_N), SECP_N);
+                    if (s !== 0n) {
+                        if (s > SECP_N_HALF) s = SECP_N - s;
+                        return { r, s, derWithSighash: encodeDerSigWithSighash(r, s, 0x01) };
+                    }
+                }
+            }
+        }
+        K = hmacSha256(K, concatBytes(V, new Uint8Array([0x00])));
+        V = hmacSha256(K, V);
+    }
+    throw new Error('RFC 6979 geçerli nonce üretemedi');
+}
+
+function parsePubKeyPoint(pubBytes) {
+    if (pubBytes.length === 33 && (pubBytes[0] === 0x02 || pubBytes[0] === 0x03)) {
+        const x = bytesToBig(pubBytes.slice(1, 33));
+        if (x >= SECP_P) throw new Error('PubKey X sınır dışı');
+        const ySq = mod(x * x * x + 7n, SECP_P);
+        // P ≡ 3 (mod 4) on secp256k1 => sqrt = ySq^((P+1)/4) mod P
+        const exp = (SECP_P + 1n) >> 2n;
+        let y = 1n, base = ySq, e = exp;
+        while (e > 0n) {
+            if (e & 1n) y = mod(y * base, SECP_P);
+            base = mod(base * base, SECP_P);
+            e >>= 1n;
+        }
+        if (mod(y * y, SECP_P) !== ySq) throw new Error('PubKey eğri üzerinde değil');
+        const wantOdd = pubBytes[0] === 0x03;
+        if ((y & 1n) === 1n !== wantOdd) y = SECP_P - y;
+        return [x, y];
+    }
+    if (pubBytes.length === 65 && pubBytes[0] === 0x04) {
+        const x = bytesToBig(pubBytes.slice(1, 33));
+        const y = bytesToBig(pubBytes.slice(33, 65));
+        if (x >= SECP_P || y >= SECP_P) throw new Error('PubKey X/Y sınır dışı');
+        if (mod(y * y, SECP_P) !== mod(x * x * x + 7n, SECP_P)) throw new Error('PubKey eğri üzerinde değil');
+        return [x, y];
+    }
+    throw new Error('Geçersiz PubKey formatı');
+}
+
+function decodeStrictDerSig(sigWithSighash) {
+    if (sigWithSighash.length < 9 || sigWithSighash.length > 73) throw new Error('DER imza boyutu geçersiz');
+    const sighash = sigWithSighash[sigWithSighash.length - 1];
+    const sig = sigWithSighash.slice(0, -1);
+    if (sig[0] !== 0x30 || sig[1] !== sig.length - 2) throw new Error('BIP-66 DER başlık hatası');
+    if (sig[2] !== 0x02) throw new Error('BIP-66 R tag hatası');
+    const rLen = sig[3];
+    if (rLen === 0 || 4 + rLen >= sig.length) throw new Error('BIP-66 R uzunluk hatası');
+    const rBytes = sig.slice(4, 4 + rLen);
+    if (rBytes[0] & 0x80) throw new Error('BIP-66 R negatif olamaz');
+    if (rLen > 1 && rBytes[0] === 0x00 && !(rBytes[1] & 0x80)) throw new Error('BIP-66 R gereksiz 00 dolgu');
+
+    const sTagIdx = 4 + rLen;
+    if (sig[sTagIdx] !== 0x02) throw new Error('BIP-66 S tag hatası');
+    const sLen = sig[sTagIdx + 1];
+    if (sLen === 0 || sTagIdx + 2 + sLen !== sig.length) throw new Error('BIP-66 S uzunluk hatası');
+    const sBytes = sig.slice(sTagIdx + 2, sTagIdx + 2 + sLen);
+    if (sBytes[0] & 0x80) throw new Error('BIP-66 S negatif olamaz');
+    if (sLen > 1 && sBytes[0] === 0x00 && !(sBytes[1] & 0x80)) throw new Error('BIP-66 S gereksiz 00 dolgu');
+
+    const r = bytesToBig(rBytes);
+    const s = bytesToBig(sBytes);
+    if (r < 1n || r >= SECP_N || s < 1n || s >= SECP_N) throw new Error('r/s aralık dışı');
+    if (s > SECP_N_HALF) throw new Error('Low-S (BIP-62/146) ihlali');
+    return { r, s, sighash };
+}
+
+function ecdsaVerifyDerWithSighash(sigWithSighash, msgHash32, pubBytes) {
+    const { r, s, sighash } = decodeStrictDerSig(sigWithSighash);
+    if (sighash !== 0x01) throw new Error('Beklenen SIGHASH_ALL (0x01)');
+    const Q = parsePubKeyPoint(pubBytes);
+    const z = mod(bytesToBig(msgHash32), SECP_N);
+    const w = invMod(s, SECP_N);
+    const u1 = mod(z * w, SECP_N);
+    const u2 = mod(r * w, SECP_N);
+    const R = pointAdd(scalarMulG(u1), scalarMul(u2, Q));
+    if (!R) throw new Error('Doğrulama noktası sonsuzda');
+    if (mod(R[0], SECP_N) !== r) throw new Error('ECDSA imza doğrulaması başarısız');
+    return true;
+}
+
+// =========================================================================
+// 4. BITCOIN LEGACY P2PKH SERIALIZER, SIGNER & INDEPENDENT DECODER
+// =========================================================================
+function writeUint32LE(n) {
+    const b = new Uint8Array(4);
+    new DataView(b.buffer).setUint32(0, n >>> 0, true);
+    return b;
+}
+
+function writeUint64LE(big) {
+    const b = new Uint8Array(8);
+    const dv = new DataView(b.buffer);
+    dv.setUint32(0, Number(big & 0xFFFFFFFFn), true);
+    dv.setUint32(4, Number((big >> 32n) & 0xFFFFFFFFn), true);
+    return b;
+}
+
+function writeVarInt(n) {
+    if (n < 0xfd) return new Uint8Array([n]);
+    if (n <= 0xffff) {
+        const b = new Uint8Array(3);
+        b[0] = 0xfd;
+        new DataView(b.buffer).setUint16(1, n, true);
+        return b;
+    }
+    const b = new Uint8Array(5);
+    b[0] = 0xfe;
+    new DataView(b.buffer).setUint32(1, n >>> 0, true);
+    return b;
+}
+
+function pushData(bytes) {
+    if (bytes.length >= 0x4c) throw new Error('pushData yalnızca <76 byte veri içindir');
+    return concatBytes(new Uint8Array([bytes.length]), bytes);
+}
+
+function serializeTx(version, inputs, outputs, locktime) {
+    const parts = [writeUint32LE(version), writeVarInt(inputs.length)];
+    for (const inp of inputs) {
+        parts.push(inp.txidLE, writeUint32LE(inp.vout), writeVarInt(inp.scriptSig.length), inp.scriptSig, writeUint32LE(inp.sequence));
+    }
+    parts.push(writeVarInt(outputs.length));
+    for (const out of outputs) {
+        parts.push(writeUint64LE(out.value), writeVarInt(out.scriptPubKey.length), out.scriptPubKey);
+    }
+    parts.push(writeUint32LE(locktime));
+    return concatBytes(...parts);
+}
+
+function estimateP2PKHBytes(numInputs, destSpkLen, compressed = true) {
+    const scriptSigLen = compressed ? 107 : 139;
+    const inSize = 32 + 4 + 1 + scriptSigLen + 4;
+    const outSize = 8 + 1 + destSpkLen;
+    return 4 + 1 + (numInputs * inSize) + 1 + outSize + 4;
+}
+
+function buildAndSignP2PKH({ privBig, compressed, utxos, destAddress, feeSats, nSequence = 0xFFFFFFFF }) {
+    if (!Array.isArray(utxos) || utxos.length === 0) throw new Error('En az 1 UTXO seçilmelidir');
+    const pubBytes = privToPubBytes(privBig, compressed);
+    const srcH160 = hash160(pubBytes);
+    const srcAddress = base58CheckEncode(0x00, srcH160);
+    const srcSpk = concatBytes(new Uint8Array([0x76, 0xa9, 0x14]), srcH160, new Uint8Array([0x88, 0xac]));
+
+    const dest = addressToScriptPubKey(destAddress);
+    if (destAddress.trim() === srcAddress) throw new Error('Hedef adres kaynak bulmaca adresiyle aynı olamaz');
+
+    let totalIn = 0n;
+    const normInputs = utxos.map((u, idx) => {
+        const txidClean = String(u.txid || '').trim().toLowerCase();
+        if (!/^[0-9a-f]{64}$/.test(txidClean)) throw new Error('UTXO #' + (idx + 1) + ' geçersiz TXID');
+        const vout = Number(u.vout);
+        if (!Number.isInteger(vout) || vout < 0) throw new Error('UTXO #' + (idx + 1) + ' geçersiz vout');
+        const val = BigInt(u.value);
+        if (val <= 0n) throw new Error('UTXO #' + (idx + 1) + ' tutarı pozitif olmalıdır');
+        totalIn += val;
+        return {
+            txidHex: txidClean,
+            txidLE: hexToBytes(txidClean).reverse(),
+            vout,
+            value: val,
+            scriptSig: new Uint8Array(0),
+            sequence: nSequence >>> 0
+        };
+    });
+
+    const feeBig = BigInt(feeSats);
+    if (feeBig <= 0n) throw new Error('Madenci ücreti 0 olamaz');
+    if (feeBig >= totalIn) throw new Error('Madenci ücreti toplam bakiyeden küçük olmalıdır');
+    const sendValue = totalIn - feeBig;
+    if (sendValue < 546n) throw new Error('Net gönderim miktarı dust limitinin (546 sat) altında: ' + sendValue);
+
+    const outputs = [{ value: sendValue, scriptPubKey: dest.scriptPubKey }];
+    const emptyInputs = normInputs.map(inp => Object.assign({}, inp, { scriptSig: new Uint8Array(0) }));
+
+    const signedInputs = [];
+    for (let i = 0; i < normInputs.length; i++) {
+        const preInputs = emptyInputs.map((inp, j) => Object.assign({}, inp, { scriptSig: (j === i) ? srcSpk : new Uint8Array(0) }));
+        const preimage = concatBytes(serializeTx(2, preInputs, outputs, 0), writeUint32LE(1));
+        const sighash = hash256(preimage);
+        const sig = ecdsaSignRfc6979(privBig, sighash);
+        const scriptSig = concatBytes(pushData(sig.derWithSighash), pushData(pubBytes));
+        signedInputs.push(Object.assign({}, normInputs[i], { scriptSig }));
+    }
+
+    const rawBytes = serializeTx(2, signedInputs, outputs, 0);
+    const rawHex = bytesToHex(rawBytes);
+    const verified = decodeAndVerifyRawTx(rawHex, srcSpk, pubBytes, destAddress.trim(), sendValue);
+    return Object.assign({
+        rawHex,
+        totalIn,
+        feeSats: feeBig,
+        sendValue,
+        srcAddress,
+        destType: dest.type
+    }, verified);
+}
+
+function decodeAndVerifyRawTx(rawHex, expectedSrcSpk, expectedPubBytes, expectedDestAddr, expectedSendValue) {
+    const raw = hexToBytes(rawHex);
+    const dv = new DataView(raw.buffer);
+    let p = 0;
+    const readU32 = () => { if (p + 4 > raw.length) throw new Error('TX kısa (u32)'); const v = dv.getUint32(p, true); p += 4; return v; };
+    const readU64 = () => {
+        if (p + 8 > raw.length) throw new Error('TX kısa (u64)');
+        const lo = BigInt(dv.getUint32(p, true));
+        const hi = BigInt(dv.getUint32(p + 4, true));
+        p += 8;
+        return (hi << 32n) | lo;
+    };
+    const readVar = () => {
+        if (p >= raw.length) throw new Error('TX kısa (varint)');
+        const b0 = raw[p++];
+        if (b0 < 0xfd) return b0;
+        if (b0 === 0xfd) { const v = dv.getUint16(p, true); p += 2; return v; }
+        if (b0 === 0xfe) { const v = dv.getUint32(p, true); p += 4; return v; }
+        throw new Error('Desteklenmeyen 64-bit varint');
+    };
+
+    const version = readU32();
+    const inCount = readVar();
+    if (inCount < 1) throw new Error('Girdi sayısı 0');
+    const parsedInputs = [];
+    for (let i = 0; i < inCount; i++) {
+        if (p + 32 > raw.length) throw new Error('Girdi TXID kısa');
+        const txidLE = raw.slice(p, p + 32); p += 32;
+        const vout = readU32();
+        const sigLen = readVar();
+        if (p + sigLen > raw.length) throw new Error('scriptSig kısa');
+        const scriptSig = raw.slice(p, p + sigLen); p += sigLen;
+        const sequence = readU32();
+        parsedInputs.push({ txidLE, vout, scriptSig, sequence });
+    }
+    const outCount = readVar();
+    if (outCount !== 1) throw new Error('Beklenmeyen çıktı sayısı: ' + outCount);
+    const parsedOutputs = [];
+    for (let i = 0; i < outCount; i++) {
+        const value = readU64();
+        const spkLen = readVar();
+        if (p + spkLen > raw.length) throw new Error('scriptPubKey kısa');
+        const scriptPubKey = raw.slice(p, p + spkLen); p += spkLen;
+        parsedOutputs.push({ value, scriptPubKey });
+    }
+    const locktime = readU32();
+    if (p !== raw.length) throw new Error('TX sonunda fazladan veri var');
+
+    const decodedDestAddr = scriptPubKeyToAddress(parsedOutputs[0].scriptPubKey);
+    if (decodedDestAddr !== expectedDestAddr) {
+        throw new Error('Çıktı adres uyuşmazlığı: ' + decodedDestAddr + ' != ' + expectedDestAddr);
+    }
+    if (parsedOutputs[0].value !== expectedSendValue) {
+        throw new Error('Çıktı tutar uyuşmazlığı');
+    }
+
+    let sigsVerified = 0;
+    for (let i = 0; i < parsedInputs.length; i++) {
+        const ss = parsedInputs[i].scriptSig;
+        const sigPushLen = ss[0];
+        const sigWithHash = ss.slice(1, 1 + sigPushLen);
+        const pubPushLen = ss[1 + sigPushLen];
+        const pubInScript = ss.slice(2 + sigPushLen, 2 + sigPushLen + pubPushLen);
+        if (2 + sigPushLen + pubPushLen !== ss.length) throw new Error('Girdi scriptSig ayrıştırma hatası #' + i);
+        if (bytesToHex(pubInScript) !== bytesToHex(expectedPubBytes)) throw new Error('PubKey uyuşmazlığı #' + i);
+
+        const preInputs = parsedInputs.map((inp, j) => Object.assign({}, inp, { scriptSig: (j === i) ? expectedSrcSpk : new Uint8Array(0) }));
+        const preimage = concatBytes(serializeTx(version, preInputs, parsedOutputs, locktime), writeUint32LE(1));
+        const sighash = hash256(preimage);
+        ecdsaVerifyDerWithSighash(sigWithHash, sighash, pubInScript);
+        sigsVerified++;
+    }
+
+    const txid = bytesToHex(hash256(raw).reverse());
+    return {
+        txid,
+        byteLength: raw.length,
+        sigsVerified,
+        inputCount: parsedInputs.length,
+        decodedDestAddr
+    };
+}
+
+// =========================================================================
+// 5. UI STATE & ANTI-BOT WORKFLOW HANDLERS
+// =========================================================================
+const state = {
+    privBig: null,
+    compressed: true,
+    srcAddress: '',
+    srcPubHex: '',
+    srcH160Hex: '',
+    utxos: [], // { txid, vout, value (number), confirmed, selected }
+    liveFees: null,
+    lastSigned: null
+};
+
+function formatBtc(satsBig) {
+    const s = BigInt(satsBig);
+    const whole = s / 100000000n;
+    const frac = (s % 100000000n).toString().padStart(8, '0');
+    return `${whole}.${frac}`;
+}
+
+function logMsg(msg) {
+    const box = document.getElementById('actionLog');
+    if (!box) return;
+    const ts = new Date().toLocaleTimeString('tr-TR');
+    box.textContent = `[${ts}] ${msg}\n` + box.textContent;
+}
+
+function updateOnlineBadge() {
+    const pill = document.getElementById('netStatusPill');
+    if (!pill) return;
+    const isFile = (typeof location !== 'undefined' && location.protocol === 'file:');
+    const online = (typeof navigator !== 'undefined' && navigator.onLine);
+    if (!online) {
+        pill.className = 'pill offline';
+        pill.textContent = '🔒 Çevrimdışı (Air-Gap Güvenli)';
+    } else if (isFile) {
+        pill.className = 'pill offline';
+        pill.textContent = '🖥️ Yerel Dosya · Çevrimiçi';
+    } else {
+        pill.className = 'pill online';
+        pill.textContent = '🌐 Çevrimiçi (İmzalama Yerel)';
+    }
+}
+
+function invalidateSignedTx() {
+    state.lastSigned = null;
+    document.getElementById('rawTxOutput').value = '';
+    document.getElementById('btnCopyRawTx').disabled = true;
+    document.getElementById('btnDownloadRawTx').disabled = true;
+    document.getElementById('btnSlipstreamTest').disabled = true;
+    document.getElementById('btnSlipstreamSend').disabled = true;
+    document.getElementById('verifyChecksGrid').classList.add('hidden');
+    document.getElementById('signedSummaryBox').classList.add('hidden');
+    document.getElementById('cliFallbackBox').classList.add('hidden');
+}
+
+function togglePrivVisibility() {
+    const el = document.getElementById('privKeyInput');
+    const btn = document.getElementById('btnTogglePrivVis');
+    if (el.type === 'password') {
+        el.type = 'text';
+        btn.textContent = '🙈 Gizle';
+    } else {
+        el.type = 'password';
+        btn.textContent = '👁️ Göster';
+    }
+}
+
+function onCompressedToggle() {
+    state.compressed = document.getElementById('chkCompressed').checked;
+    onPrivateKeyChanged(true);
+}
+
+function onPrivateKeyChanged(fromToggle = false) {
+    invalidateSignedTx();
+    const raw = document.getElementById('privKeyInput').value.trim();
+    const statusEl = document.getElementById('kvPrivStatus');
+    const addrEl = document.getElementById('kvSrcAddr');
+    const pubEl = document.getElementById('kvSrcPub');
+    const h160El = document.getElementById('kvSrcH160');
+
+    if (!raw) {
+        state.privBig = null; state.srcAddress = ''; state.srcPubHex = ''; state.srcH160Hex = '';
+        statusEl.innerHTML = 'Özel anahtar bekleniyor';
+        addrEl.textContent = '—'; pubEl.textContent = '—'; h160El.textContent = '—';
+        updateSummary();
+        return;
+    }
+
+    try {
+        const chkComp = document.getElementById('chkCompressed');
+        const parsed = parsePrivateKey(raw, chkComp.checked);
+        if (!fromToggle && parsed.format.startsWith('WIF')) {
+            chkComp.checked = parsed.compressed;
+        }
+        state.privBig = parsed.privBig;
+        state.compressed = parsed.format.startsWith('WIF') ? parsed.compressed : chkComp.checked;
+
+        const pubBytes = privToPubBytes(state.privBig, state.compressed);
+        const h160Bytes = hash160(pubBytes);
+        state.srcPubHex = bytesToHex(pubBytes);
+        state.srcH160Hex = bytesToHex(h160Bytes);
+        state.srcAddress = base58CheckEncode(0x00, h160Bytes);
+
+        statusEl.innerHTML = `<span class="tag tag-ok">✅ Geçerli (${parsed.format})</span>`;
+        addrEl.textContent = state.srcAddress;
+        pubEl.textContent = state.srcPubHex;
+        h160El.textContent = state.srcH160Hex;
+    } catch (err) {
+        state.privBig = null; state.srcAddress = ''; state.srcPubHex = ''; state.srcH160Hex = '';
+        statusEl.innerHTML = `<span class="tag tag-err">❌ ${err.message}</span>`;
+        addrEl.textContent = '—'; pubEl.textContent = '—'; h160El.textContent = '—';
+    }
+    updateSummary();
+}
+
+function renderUtxos() {
+    const listEl = document.getElementById('utxoList');
+    const totalEl = document.getElementById('kvTotalIn');
+    listEl.innerHTML = '';
+
+    let selCount = 0;
+    let totalSats = 0n;
+    state.utxos.forEach((u, idx) => {
+        const isDust = BigInt(u.value) < 5000n;
+        if (u.selected) {
+            selCount++;
+            totalSats += BigInt(u.value);
+        }
+        const div = document.createElement('div');
+        div.className = 'utxo-item' + (isDust ? ' dust' : '');
+        div.innerHTML = `
+            <div class="utxo-main">
+                <input type="checkbox" ${u.selected ? 'checked' : ''} onchange="toggleUtxoSelect(${idx}, this.checked)">
+                <div style="min-width:0; overflow:hidden; text-overflow:ellipsis;">
+                    <div class="mono" style="color:#e2e8f0;">${u.txid.slice(0, 12)}...${u.txid.slice(-8)}:${u.vout}</div>
+                    <div class="muted">${u.confirmed ? '✅ Onaylı' : '⏳ Onaysız'} ${isDust ? '· <span class="tag tag-warn">⚠️ DUST / YEM UTXO (&lt;5000 sat)</span>' : ''}</div>
+                </div>
+            </div>
+            <div class="mono" style="text-align:right; white-space:nowrap;">
+                <div style="font-weight:800; color:#34d399;">${Number(u.value).toLocaleString('tr-TR')} sat</div>
+                <div class="muted">${formatBtc(BigInt(u.value))} BTC</div>
+            </div>
+        `;
+        listEl.appendChild(div);
+    });
+
+    totalEl.textContent = `${selCount} UTXO · ${totalSats.toString()} sat (${formatBtc(totalSats)} BTC)`;
+    updateSummary();
+}
+
+function toggleUtxoSelect(idx, checked) {
+    if (state.utxos[idx]) state.utxos[idx].selected = Boolean(checked);
+    invalidateSignedTx();
+    renderUtxos();
+}
+
+function toggleManualUtxoPanel() {
+    document.getElementById('manualUtxoPanel').classList.toggle('hidden');
+}
+
+function addManualUtxo() {
+    invalidateSignedTx();
+    const txid = document.getElementById('manTxid').value.trim().toLowerCase();
+    const vout = parseInt(document.getElementById('manVout').value, 10);
+    const val = parseInt(document.getElementById('manValue').value, 10);
+    if (!/^[0-9a-f]{64}$/.test(txid)) return logMsg('❌ Manuel UTXO eklenemedi: TXID 64 hex olmalıdır.');
+    if (!Number.isInteger(vout) || vout < 0) return logMsg('❌ Geçersiz Vout.');
+    if (!Number.isInteger(val) || val <= 0) return logMsg('❌ Geçersiz Satoshi tutarı.');
+    state.utxos.push({ txid, vout, value: val, confirmed: true, selected: val >= 5000 });
+    renderUtxos();
+    logMsg(`➕ Manuel UTXO eklendi: ${txid.slice(0, 12)}...:${vout} (${val} sat)`);
+}
+
+function promptPasteUtxoJson() {
+    const txt = prompt('mempool.space /api/address/<adres>/utxo JSON dizisini yapıştırın:');
+    if (!txt) return;
+    try {
+        const arr = JSON.parse(txt);
+        if (!Array.isArray(arr)) throw new Error('JSON dizi değil');
+        applyFetchedUtxos(arr);
+        logMsg(`✅ ${arr.length} UTXO JSON'dan yüklendi.`);
+    } catch (e) {
+        logMsg('❌ JSON ayrıştırma hatası: ' + e.message);
+    }
+}
+
+function applyFetchedUtxos(arr) {
+    const hasLarge = arr.some(u => Number(u.value) >= 5000);
+    state.utxos = arr.map(u => {
+        const val = Number(u.value);
+        return {
+            txid: String(u.txid).toLowerCase(),
+            vout: Number(u.vout),
+            value: val,
+            confirmed: Boolean(u.status ? u.status.confirmed : (u.confirmed !== false)),
+            selected: hasLarge ? (val >= 5000) : true
+        };
+    });
+    renderUtxos();
+}
+
+async function fetchReadOnlyUtxos() {
+    if (!state.srcAddress) {
+        return logMsg('⚠️ Önce Adım 1\'e geçerli bulmaca özel anahtarını girin.');
+    }
+    invalidateSignedTx();
+    const addr = state.srcAddress;
+    logMsg(`🌐 Yalnızca açık adres (${addr}) için UTXO sorgulanıyor...`);
+    const urls = [
+        `https://mempool.space/api/address/${addr}/utxo`,
+        `https://blockstream.info/api/address/${addr}/utxo`
+    ];
+    for (const url of urls) {
+        try {
+            const resp = await fetch(url);
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            const data = await resp.json();
+            applyFetchedUtxos(data);
+            logMsg(`✅ ${data.length} UTXO alındı (${new URL(url).hostname}).`);
+            return;
+        } catch (err) {
+            logMsg(`⚠️ ${new URL(url).hostname} hatası: ${err.message}`);
+        }
+    }
+    logMsg('❌ UTXO otomatik çekilemedi (çevrimdışı veya ağ engeli). "Manuel / Air-Gap UTXO" butonunu kullanabilirsiniz.');
+}
+
+async function fetchLiveFees() {
+    try {
+        const resp = await fetch('https://mempool.space/api/v1/fees/recommended');
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        state.liveFees = await resp.json();
+        const fastest = Number(state.liveFees.fastestFee || 10);
+        const rec = Math.max(4, fastest * 2);
+        document.getElementById('btnPreset2x').textContent = `⚡ 2x Öncelikli (${rec} sat/vB)`;
+        logMsg(`⛽ Güncel mempool ücretleri alındı: En hızlı=${fastest} sat/vB → Slipstream 2x öneri=${rec} sat/vB`);
+        updateSummary();
+    } catch (e) {
+        logMsg('⚠️ Güncel fee çekilemedi: ' + e.message);
+    }
+}
+
+function onDestAddressChanged() {
+    invalidateSignedTx();
+    const addr = document.getElementById('destAddrInput').value.trim();
+    const typeEl = document.getElementById('kvDestType');
+    const spkEl = document.getElementById('kvDestSpk');
+    const stripEl = document.getElementById('destVisualStrip');
+
+    if (!addr) {
+        typeEl.textContent = 'Adres bekleniyor';
+        spkEl.textContent = '—';
+        stripEl.classList.add('hidden');
+        updateSummary();
+        return;
+    }
+
+    try {
+        const res = addressToScriptPubKey(addr);
+        if (state.srcAddress && addr === state.srcAddress) {
+            throw new Error('Hedef adres kaynak bulmaca adresiyle aynı olamaz');
+        }
+        typeEl.innerHTML = `<span class="tag tag-ok">✅ ${res.type}</span>`;
+        spkEl.textContent = bytesToHex(res.scriptPubKey);
+        if (addr.length > 16) {
+            const p1 = addr.slice(0, 8), p2 = addr.slice(8, -8), p3 = addr.slice(-8);
+            stripEl.innerHTML = `<span class="av-start">${p1}</span><span class="av-mid">${p2}</span><span class="av-end">${p3}</span> <span class="muted">(İlk 8 / Son 8'i donanım cüzdanınızla teyit edin)</span>`;
+        } else {
+            stripEl.textContent = addr;
+        }
+        stripEl.classList.remove('hidden');
+    } catch (err) {
+        typeEl.innerHTML = `<span class="tag tag-err">❌ ${err.message}</span>`;
+        spkEl.textContent = '—';
+        stripEl.classList.add('hidden');
+    }
+    updateSummary();
+}
+
+function applyFeePreset(code) {
+    const modeEl = document.getElementById('feeModeSelect');
+    const valEl = document.getElementById('feeValueInput');
+    if (code === '2X') {
+        modeEl.value = 'SAT_VB';
+        const fastest = state.liveFees ? Number(state.liveFees.fastestFee || 10) : 25;
+        valEl.value = Math.max(4, fastest * 2);
+    } else if (code === '100' || code === '300') {
+        modeEl.value = 'SAT_VB';
+        valEl.value = code;
+    } else {
+        modeEl.value = 'FIXED_BTC';
+        valEl.value = code;
+    }
+    updateSummary();
+}
+
+function computeDesiredFee(estBytes) {
+    const mode = document.getElementById('feeModeSelect').value;
+    const raw = parseFloat(document.getElementById('feeValueInput').value);
+    if (!isFinite(raw) || raw <= 0) return 0n;
+    if (mode === 'SAT_VB') return BigInt(Math.ceil(raw * estBytes));
+    if (mode === 'FIXED_SAT') return BigInt(Math.round(raw));
+    return BigInt(Math.round(raw * 1e8));
+}
+
+function updateSummary() {
+    const selected = state.utxos.filter(u => u.selected);
+    const totalIn = selected.reduce((a, u) => a + BigInt(u.value), 0n);
+    const destAddr = document.getElementById('destAddrInput').value.trim();
+    let destSpkLen = 22; // P2WPKH default est
+    try { if (destAddr) destSpkLen = addressToScriptPubKey(destAddr).scriptPubKey.length; } catch (_) {}
+
+    const estBytes = selected.length > 0 ? estimateP2PKHBytes(selected.length, destSpkLen, state.compressed) : 0;
+    const feeSats = estBytes > 0 ? computeDesiredFee(estBytes) : 0n;
+    const netOut = totalIn > feeSats ? (totalIn - feeSats) : 0n;
+    const effRate = estBytes > 0 ? (Number(feeSats) / estBytes) : 0;
+
+    document.getElementById('kvEstSize').textContent = estBytes > 0 ? `~${estBytes} byte (${selected.length} girdi)` : '—';
+    document.getElementById('kvEstFee').textContent = estBytes > 0 ? `${feeSats} sat (${formatBtc(feeSats)} BTC · ${effRate.toFixed(1)} sat/vB)` : '—';
+    document.getElementById('kvNetOut').textContent = estBytes > 0 ? `${netOut} sat (${formatBtc(netOut)} BTC)` : '—';
+
+    const warnEl = document.getElementById('feeWarningBanner');
+    const warns = [];
+    if (estBytes > 0) {
+        if (effRate < 2) warns.push('⚠️ Ücret 2 sat/vB altında — MARA Slipstream işlemi reddedebilir.');
+        else if (effRate < 10) warns.push('ℹ️ Ücret 10 sat/vB altında — sıkışık mempool saatlerinde Slipstream 2x öncelik isteyebilir.');
+        if (totalIn > 0n && feeSats * 10n > totalIn) warns.push('⚠️ DİKKAT: Seçilen madenci ücreti toplam bakiyenin %10\'unu aşıyor!');
+        if (netOut < 546n) warns.push('❌ Net çıktı 546 satoshi dust limitinin altında kalıyor!');
+    }
+    if (warns.length > 0) {
+        warnEl.innerHTML = warns.join('<br>');
+        warnEl.classList.remove('hidden');
+    } else {
+        warnEl.classList.add('hidden');
+    }
+}
+
+function signAndVerifyTransaction() {
+    invalidateSignedTx();
+    try {
+        if (!state.privBig) throw new Error('Geçerli bulmaca özel anahtarı girilmemiş');
+        const selected = state.utxos.filter(u => u.selected);
+        if (selected.length === 0) throw new Error('En az 1 UTXO seçilmelidir');
+        const destAddr = document.getElementById('destAddrInput').value.trim();
+        const destInfo = addressToScriptPubKey(destAddr);
+        const estBytes = estimateP2PKHBytes(selected.length, destInfo.scriptPubKey.length, state.compressed);
+        const feeSats = computeDesiredFee(estBytes);
+        const nSeq = parseInt(document.getElementById('nSeqSelect').value, 16) >>> 0;
+
+        const signed = buildAndSignP2PKH({
+            privBig: state.privBig,
+            compressed: state.compressed,
+            utxos: selected,
+            destAddress: destAddr,
+            feeSats,
+            nSequence: nSeq
+        });
+        state.lastSigned = signed;
+
+        document.getElementById('rawTxOutput').value = signed.rawHex;
+        document.getElementById('btnCopyRawTx').disabled = false;
+        document.getElementById('btnDownloadRawTx').disabled = false;
+        document.getElementById('btnSlipstreamTest').disabled = false;
+        document.getElementById('btnSlipstreamSend').disabled = false;
+
+        const effRate = (Number(signed.feeSats) / signed.byteLength).toFixed(2);
+        document.getElementById('kvSignedTxid').textContent = signed.txid;
+        document.getElementById('kvSignedSizeFee').textContent = `${signed.byteLength} byte · ${signed.feeSats} sat (${formatBtc(signed.feeSats)} BTC · ${effRate} sat/vB)`;
+        document.getElementById('kvSignedOutCheck').textContent = `✅ ${signed.decodedDestAddr} → ${formatBtc(signed.sendValue)} BTC`;
+        document.getElementById('signedSummaryBox').classList.remove('hidden');
+
+        const checksEl = document.getElementById('verifyChecksGrid');
+        checksEl.innerHTML = `
+            <div class="chk-card ok">✅ <strong>RFC 6979 Deterministik</strong><br>Kriptografik nonce sızıntısı riski yok</div>
+            <div class="chk-card ok">✅ <strong>BIP-66 DER &amp; Low-S</strong><br>Standart dışı imza reddi koruması aktif</div>
+            <div class="chk-card ok">✅ <strong>ECDSA Doğrulandı (${signed.sigsVerified}/${signed.inputCount})</strong><br>Ham TX byte'larından bağımsız teyit edildi</div>
+            <div class="chk-card ok">✅ <strong>Hedef scriptPubKey Eşleşti</strong><br>${signed.destType} → ${formatBtc(signed.sendValue)} BTC</div>
+            <div class="chk-card ok">🔒 <strong>0 Genel Ağ Yayını</strong><br>Yalnızca yerel cihazınızda duruyor</div>
+        `;
+        checksEl.classList.remove('hidden');
+
+        populateCliCommands(signed.rawHex);
+        logMsg(`🔐 İşlem yerelde imzalandı ve ${signed.sigsVerified}/${signed.inputCount} imza bağımsız olarak doğrulandı. TXID: ${signed.txid}`);
+    } catch (err) {
+        logMsg('❌ İmzalama/doğrulama hatası: ' + err.message);
+    }
+}
+
+function populateCliCommands(rawHex) {
+    document.getElementById('psCmdBox').textContent =
+        `Invoke-RestMethod -Method Post -Uri "https://slipstream.mara.com/api/transactions" -ContentType "application/json" -Body '{"hex":"${rawHex}"}'`;
+    document.getElementById('curlCmdBox').textContent =
+        `curl -X POST https://slipstream.mara.com/api/transactions -H "Content-Type: application/json" -d '{"hex":"${rawHex}"}'`;
+    document.getElementById('cliFallbackBox').classList.remove('hidden');
+}
+
+async function copyRawTx() {
+    const val = document.getElementById('rawTxOutput').value;
+    if (!val) return;
+    await navigator.clipboard.writeText(val);
+    logMsg('📋 İmzalı Raw TX panoya kopyalandı.');
+}
+
+async function copyTextById(id) {
+    const el = document.getElementById(id);
+    if (!el || !el.textContent) return;
+    await navigator.clipboard.writeText(el.textContent);
+    logMsg('📋 Terminal komutu panoya kopyalandı.');
+}
+
+function downloadRawTx() {
+    if (!state.lastSigned) return;
+    const s = state.lastSigned;
+    const content = [
+        'SiriuS BTC Puzzle - Anti-Bot Imzali Ham Islem (PRIVATE MEMPOOL ONLY)',
+        'TXID: ' + s.txid,
+        'Kaynak Adres: ' + s.srcAddress,
+        'Hedef Adres: ' + s.decodedDestAddr,
+        'Net Tutar: ' + s.sendValue + ' sat (' + formatBtc(s.sendValue) + ' BTC)',
+        'Madenci Ucreti: ' + s.feeSats + ' sat',
+        'Boyut: ' + s.byteLength + ' byte',
+        '',
+        'RAW_TX_HEX:',
+        s.rawHex
+    ].join('\n');
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `safe_sweep_${s.txid.slice(0, 10)}.txt`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    logMsg('💾 Ham işlem Air-Gap aktarım dosyası indirildi.');
+}
+
+async function testMARASlipstream() {
+    if (!state.lastSigned) return;
+    logMsg('🧪 MARA Slipstream ön-kontrol (mempool/tests) deneniyor...');
+    try {
+        const resp = await fetch('https://slipstream.mara.com/api/mempool/tests', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ hex: state.lastSigned.rawHex })
+        });
+        const txt = await resp.text();
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}: ${txt}`);
+        logMsg(`✅ MARA Slipstream Ön-Kontrol Başarılı: ${txt}`);
+    } catch (err) {
+        document.getElementById('cliFallbackBox').classList.remove('hidden');
+        logMsg(`⚠️ Tarayıcı doğrudan Slipstream CORS isteğine izin vermedi (${err.message}). Aşağıdaki PowerShell / curl komutunu kullanın veya Slipstream portalını açıp Raw TX'i yapıştırın.`);
+    }
+}
+
+function openConfirmSendModal() {
+    if (!state.lastSigned) return;
+    const s = state.lastSigned;
+    document.getElementById('modalConfirmSummary').innerHTML = `
+        <div class="kv-row"><span class="kv-k">TXID</span><span class="kv-v">${s.txid.slice(0, 18)}...${s.txid.slice(-10)}</span></div>
+        <div class="kv-row"><span class="kv-k">Hedef</span><span class="kv-v" style="color:#34d399;">${s.decodedDestAddr}</span></div>
+        <div class="kv-row"><span class="kv-k">Net Ödeme</span><span class="kv-v">${formatBtc(s.sendValue)} BTC</span></div>
+        <div class="kv-row"><span class="kv-k">Madenci Ücreti</span><span class="kv-v">${s.feeSats} sat (${(Number(s.feeSats)/s.byteLength).toFixed(1)} sat/vB)</span></div>
+    `;
+    document.getElementById('confirmModalBackdrop').style.display = 'flex';
+}
+
+function closeConfirmSendModal() {
+    document.getElementById('confirmModalBackdrop').style.display = 'none';
+}
+
+async function executeMARASlipstreamSend() {
+    closeConfirmSendModal();
+    if (!state.lastSigned) return;
+    logMsg('🚀 MARA Slipstream özel havuzuna (api/transactions) gönderiliyor...');
+    try {
+        const resp = await fetch('https://slipstream.mara.com/api/transactions', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ hex: state.lastSigned.rawHex })
+        });
+        const txt = await resp.text();
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}: ${txt}`);
+        logMsg(`🎉 MARA SLIPSTREAM KABUL ETTİ! Yanıt: ${txt}`);
+    } catch (err) {
+        document.getElementById('cliFallbackBox').classList.remove('hidden');
+        try { await navigator.clipboard.writeText(state.lastSigned.rawHex); } catch (_) {}
+        logMsg(`⚠️ Tarayıcı doğrudan gönderimi CORS ile engelledi (${err.message}). Raw TX panoya kopyalandı; alttaki PowerShell komutuyla veya Slipstream web portalı üzerinden anında özel gönderim yapabilirsiniz!`);
+    }
+}
+
+async function checkTxStatus() {
+    const txid = state.lastSigned ? state.lastSigned.txid : prompt('Durumu sorgulanacak TXID (64 Hex):');
+    if (!txid) return;
+    logMsg(`🔎 TX durumu kontrol ediliyor: ${txid}`);
+    try {
+        const resp = await fetch(`https://slipstream.mara.com/api/transactions/status?txid=${encodeURIComponent(txid)}`);
+        if (resp.ok) {
+            logMsg('📡 Slipstream Durum: ' + await resp.text());
+            return;
+        }
+    } catch (_) {}
+    try {
+        const resp2 = await fetch(`https://mempool.space/api/tx/${encodeURIComponent(txid)}/status`);
+        if (!resp2.ok) throw new Error('Henüz halka açık blokta görünmüyor (HTTP ' + resp2.status + ')');
+        logMsg('📡 Blok Durumu: ' + await resp2.text());
+    } catch (e) {
+        logMsg('ℹ️ TX henüz blokzincire girmemiş veya CORS kısıtı var: ' + e.message);
+    }
+}
+
+function loadSafeSimulation() {
+    invalidateSignedTx();
+    // Güvenli test vektörü (gerçek bakiye içermez — yalnızca lokal imzalama ve doğrulama testi için)
+    document.getElementById('privKeyInput').value = '0000000000000000000000000000000000000000000000000002832ed74f2b5e';
+    document.getElementById('chkCompressed').checked = true;
+    onPrivateKeyChanged();
+    state.utxos = [
+        { txid: 'a1'.repeat(32), vout: 0, value: 710000000, confirmed: true, selected: true },
+        { txid: 'b2'.repeat(32), vout: 1, value: 600, confirmed: true, selected: false }
+    ];
+    renderUtxos();
+    document.getElementById('destAddrInput').value = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4';
+    onDestAddressChanged();
+    document.getElementById('feeModeSelect').value = 'FIXED_BTC';
+    document.getElementById('feeValueInput').value = '0.01';
+    updateSummary();
+    logMsg('🧪 Güvenli test/simülasyon verisi yüklendi (0.01 BTC ücret + dust koruma örneği). Adım 3\'ten yerel imzalama testi yapabilirsiniz.');
+}
+
+function wipeAllSecrets() {
+    document.getElementById('privKeyInput').value = '';
+    document.getElementById('destAddrInput').value = '';
+    state.privBig = null;
+    state.srcAddress = '';
+    state.srcPubHex = '';
+    state.srcH160Hex = '';
+    state.utxos = [];
+    onPrivateKeyChanged();
+    renderUtxos();
+    onDestAddressChanged();
+    invalidateSignedTx();
+    logMsg('🧹 Tüm özel anahtar ve işlem verileri bellekten temizlendi.');
+}
+
+if (typeof window !== 'undefined') {
+    window.addEventListener('online', updateOnlineBadge);
+    window.addEventListener('offline', updateOnlineBadge);
+    window.addEventListener('DOMContentLoaded', () => {
+        updateOnlineBadge();
+        updateSummary();
+    });
+}
+</script>
+</body>
+</html>
