@@ -1407,6 +1407,7 @@ const state = {
     srcH160Hex: '',
     utxos: [], // { txid, vout, value (number), confirmed, selected }
     liveFees: null,
+    slipstreamRates: null,
     lastSigned: null
 };
 
@@ -1625,13 +1626,31 @@ async function fetchReadOnlyUtxos() {
     logMsg('❌ UTXO otomatik çekilemedi (çevrimdışı veya ağ engeli). "Manuel / Air-Gap UTXO" butonunu kullanabilirsiniz.');
 }
 
+async function fetchSlipstreamRates() {
+    // Belge: GET /api/rates -> submit_fee_rate (asgari kabul), effective_rate (tipik madenciliğe giriş)
+    try {
+        const resp = await fetch('https://slipstream.mara.com/api/rates');
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        const j = await resp.json();
+        const submit = Number(j.submit_fee_rate), eff = Number(j.effective_rate);
+        if (!isFinite(submit) || !isFinite(eff)) throw new Error('beklenmeyen yanıt');
+        state.slipstreamRates = { submit, effective: eff };
+        logMsg(`📡 Slipstream canlı oranlar: asgari kabul=${submit} sat/vB, tipik madenciliğe giriş=${eff} sat/vB`);
+    } catch (e) {
+        state.slipstreamRates = null;
+        logMsg('ℹ️ Slipstream oranları alınamadı (CORS/ağ), varsayılan eşik 2 sat/vB kullanılıyor: ' + e.message);
+    }
+}
+
 async function fetchLiveFees() {
+    await fetchSlipstreamRates();
     try {
         const resp = await fetch('https://mempool.space/api/v1/fees/recommended');
         if (!resp.ok) throw new Error('HTTP ' + resp.status);
         state.liveFees = await resp.json();
         const fastest = Number(state.liveFees.fastestFee || 10);
-        const rec = Math.max(4, fastest * 2);
+        const ssEff = state.slipstreamRates ? state.slipstreamRates.effective : 0;
+        const rec = Math.max(4, fastest * 2, Math.ceil(ssEff));
         document.getElementById('btnPreset2x').textContent = `⚡ 2x Öncelikli (${rec} sat/vB)`;
         logMsg(`⛽ Güncel mempool ücretleri alındı: En hızlı=${fastest} sat/vB → Slipstream 2x öneri=${rec} sat/vB`);
         updateSummary();
@@ -1683,7 +1702,8 @@ function applyFeePreset(code) {
     if (code === '2X') {
         modeEl.value = 'SAT_VB';
         const fastest = state.liveFees ? Number(state.liveFees.fastestFee || 10) : 25;
-        valEl.value = Math.max(4, fastest * 2);
+        const ssEff = state.slipstreamRates ? state.slipstreamRates.effective : 0;
+        valEl.value = Math.max(4, fastest * 2, Math.ceil(ssEff));
     } else if (code === '100' || code === '300') {
         modeEl.value = 'SAT_VB';
         valEl.value = code;
@@ -1722,7 +1742,10 @@ function updateSummary() {
     const warnEl = document.getElementById('feeWarningBanner');
     const warns = [];
     if (estBytes > 0) {
-        if (effRate < 2) warns.push('⚠️ Ücret 2 sat/vB altında — MARA Slipstream işlemi reddedebilir.');
+        const ssFloor = state.slipstreamRates ? Math.max(1, state.slipstreamRates.submit) : 2;
+        const ssEffNow = state.slipstreamRates ? state.slipstreamRates.effective : 0;
+        if (effRate < ssFloor) warns.push(`⚠️ Ücret ${ssFloor} sat/vB altında — MARA Slipstream işlemi reddedebilir.`);
+        else if (ssEffNow && effRate < ssEffNow) warns.push(`ℹ️ Ücret Slipstream'in tipik madenciliğe giriş oranının (${ssEffNow} sat/vB) altında — kabul edilir ama madenciliğe girmesi gecikebilir.`);
         else if (effRate < 10) warns.push('ℹ️ Ücret 10 sat/vB altında — sıkışık mempool saatlerinde Slipstream 2x öncelik isteyebilir.');
         if (totalIn > 0n && feeSats * 10n > totalIn) warns.push('⚠️ DİKKAT: Seçilen madenci ücreti toplam bakiyenin %10\'unu aşıyor!');
         if (netOut < 546n) warns.push('❌ Net çıktı 546 satoshi dust limitinin altında kalıyor!');
@@ -1788,9 +1811,9 @@ function signAndVerifyTransaction() {
 
 function populateCliCommands(rawHex) {
     document.getElementById('psCmdBox').textContent =
-        `Invoke-RestMethod -Method Post -Uri "https://slipstream.mara.com/api/transactions" -ContentType "application/json" -Body '{"hex":"${rawHex}"}'`;
+        `Invoke-RestMethod -Method Post -Uri "https://slipstream.mara.com/api/transactions" -ContentType "application/json" -Body '{"tx_hex":"${rawHex}"}'`;
     document.getElementById('curlCmdBox').textContent =
-        `curl -X POST https://slipstream.mara.com/api/transactions -H "Content-Type: application/json" -d '{"hex":"${rawHex}"}'`;
+        `curl -X POST https://slipstream.mara.com/api/transactions -H "Content-Type: application/json" -d '{"tx_hex":"${rawHex}"}'`;
     document.getElementById('cliFallbackBox').classList.remove('hidden');
 }
 
@@ -1839,7 +1862,7 @@ async function testMARASlipstream() {
         const resp = await fetch('https://slipstream.mara.com/api/mempool/tests', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ hex: state.lastSigned.rawHex })
+            body: JSON.stringify({ tx_hexes: [state.lastSigned.rawHex] })
         });
         const txt = await resp.text();
         if (!resp.ok) throw new Error(`HTTP ${resp.status}: ${txt}`);
@@ -1874,7 +1897,7 @@ async function executeMARASlipstreamSend() {
         const resp = await fetch('https://slipstream.mara.com/api/transactions', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ hex: state.lastSigned.rawHex })
+            body: JSON.stringify({ tx_hex: state.lastSigned.rawHex })
         });
         const txt = await resp.text();
         if (!resp.ok) throw new Error(`HTTP ${resp.status}: ${txt}`);
@@ -1891,7 +1914,7 @@ async function checkTxStatus() {
     if (!txid) return;
     logMsg(`🔎 TX durumu kontrol ediliyor: ${txid}`);
     try {
-        const resp = await fetch(`https://slipstream.mara.com/api/transactions/status?txid=${encodeURIComponent(txid)}`);
+        const resp = await fetch(`https://slipstream.mara.com/api/transactions/status?tx_id=${encodeURIComponent(txid)}`);
         if (resp.ok) {
             logMsg('📡 Slipstream Durum: ' + await resp.text());
             return;
