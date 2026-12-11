@@ -35,34 +35,32 @@
     const memoryStorage = new Map();
 
     function storageGet(key) {
-        if (memoryStorage.has(key)) return memoryStorage.get(key);
         try {
             if (root && root.localStorage) {
                 return root.localStorage.getItem(key);
             }
         } catch (_) {}
-        return null;
+        return memoryStorage.has(key) ? memoryStorage.get(key) : null;
     }
 
     function storageSet(key, val) {
-        const strVal = String(val);
         try {
             if (root && root.localStorage) {
-                root.localStorage.setItem(key, strVal);
-                memoryStorage.delete(key);
+                root.localStorage.setItem(key, val);
                 return;
             }
         } catch (_) {}
-        memoryStorage.set(key, strVal);
+        memoryStorage.set(key, String(val));
     }
 
     function storageRemove(key) {
-        memoryStorage.delete(key);
         try {
             if (root && root.localStorage) {
                 root.localStorage.removeItem(key);
+                return;
             }
         } catch (_) {}
+        memoryStorage.delete(key);
     }
 
     function normalizeBits(bits) {
@@ -76,23 +74,8 @@
     }
 
     function normalizeSeed(seed) {
-        if (seed === null || seed === undefined || String(seed).trim() === '') return DEFAULT_SEED;
         const n = Number(seed);
         return Number.isFinite(n) ? (n >>> 0) : DEFAULT_SEED;
-    }
-
-    function sanitizeStatusArray(u8) {
-        for (let i = 0; i < u8.length; i++) {
-            if (u8[i] > 3) u8[i] = 0;
-        }
-        return u8;
-    }
-
-    function sanitizeActiveBlockId(val, totalBlocks) {
-        if (val === null || val === undefined || val === '') return null;
-        const n = Number(val);
-        if (!Number.isFinite(n)) return null;
-        return Math.max(0, Math.min(totalBlocks - 1, Math.trunc(n)));
     }
 
     function encodeUint8Base64(u8) {
@@ -272,42 +255,24 @@
             return b;
         }
 
-        _syncFromStorage(state) {
-            const key = this._stateKey(state.puzzleId, state.bits);
-            const existingRaw = storageGet(key);
-            if (!existingRaw) return;
-            try {
-                const existing = JSON.parse(existingRaw);
-                if (!existing || typeof existing !== 'object' || !existing.statusB64) return;
-                const remoteEpoch = Math.max(1, Number(existing.epoch) || 1);
-                const remoteStatus = sanitizeStatusArray(decodeUint8Base64(existing.statusB64, state.totalBlocks));
-                if (remoteEpoch > state.epoch) {
-                    state.epoch = remoteEpoch;
-                    state.status.set(remoteStatus);
-                    state.cursor = Math.max(0, Number(existing.cursor) || 0) % state.totalBlocks;
-                    if (existing.tabCursors && typeof existing.tabCursors === 'object') {
-                        state.tabCursors = { ...existing.tabCursors };
-                    }
-                } else if (remoteEpoch === state.epoch) {
-                    for (let i = 0; i < state.totalBlocks; i++) {
-                        if (state.status[i] === 0 && (remoteStatus[i] === 1 || remoteStatus[i] === 2 || remoteStatus[i] === 3)) {
-                            state.status[i] = remoteStatus[i];
-                        } else if (state.status[i] === 3 && remoteStatus[i] === 2) {
-                            state.status[i] = 2;
-                        }
-                    }
-                    if (existing.tabCursors && typeof existing.tabCursors === 'object') {
-                        state.tabCursors = { ...existing.tabCursors, ...state.tabCursors };
-                    }
-                }
-            } catch (_) {}
-        }
-
         _saveState(state, skipMerge = false) {
             const key = this._stateKey(state.puzzleId, state.bits);
-            // Coklu sekme cakisma korumasi: ayni/yeni epoch icinde baska sekmenin isaretledigi bloklari (1, 2 veya 3) koru
+            // Coklu sekme cakisma korumasi: ayni epoch icinde baska sekmenin isaretledigi bloklari (1 veya 2) koru
             if (!skipMerge) {
-                this._syncFromStorage(state);
+                const existingRaw = storageGet(key);
+                if (existingRaw) {
+                    try {
+                        const existing = JSON.parse(existingRaw);
+                        if (existing && Number(existing.epoch) === state.epoch && existing.statusB64) {
+                            const remoteStatus = decodeUint8Base64(existing.statusB64, state.totalBlocks);
+                            for (let i = 0; i < state.totalBlocks; i++) {
+                                if (state.status[i] === 0 && (remoteStatus[i] === 1 || remoteStatus[i] === 2)) {
+                                    state.status[i] = remoteStatus[i];
+                                }
+                            }
+                        }
+                    } catch (_) {}
+                }
             }
             const serialized = JSON.stringify({
                 puzzleId: state.puzzleId,
@@ -343,25 +308,25 @@
             if (raw) {
                 try {
                     const parsed = JSON.parse(raw);
-                    if (parsed && typeof parsed === 'object') {
-                        state = {
-                            puzzleId: pid,
-                            bits,
-                            totalBlocks,
-                            mode: normalizeMode(parsed.mode),
-                            seed: normalizeSeed(parsed.seed),
-                            antiHerding: parsed.antiHerding !== false,
-                            preferMsb9Zero: parsed.preferMsb9Zero !== false,
-                            epoch: Math.max(1, Math.trunc(Number(parsed.epoch) || 1)),
-                            cursor: Math.max(0, Math.trunc(Number(parsed.cursor) || 0)) % totalBlocks,
-                            tabCursors: (parsed.tabCursors && typeof parsed.tabCursors === 'object') ? parsed.tabCursors : {},
-                            activeBlockId: sanitizeActiveBlockId(parsed.activeBlockId, totalBlocks),
-                            updatedAt: Number(parsed.updatedAt) || Date.now(),
-                            status: parsed.statusB64
-                                ? sanitizeStatusArray(decodeUint8Base64(parsed.statusB64, totalBlocks))
-                                : new Uint8Array(totalBlocks)
-                        };
-                    }
+                    state = {
+                        puzzleId: pid,
+                        bits,
+                        totalBlocks,
+                        mode: normalizeMode(parsed.mode),
+                        seed: normalizeSeed(parsed.seed),
+                        antiHerding: parsed.antiHerding !== false,
+                        preferMsb9Zero: parsed.preferMsb9Zero !== false,
+                        epoch: Math.max(1, Number(parsed.epoch) || 1),
+                        cursor: Math.max(0, Number(parsed.cursor) || 0) % totalBlocks,
+                        tabCursors: (parsed.tabCursors && typeof parsed.tabCursors === 'object') ? parsed.tabCursors : {},
+                        activeBlockId: (parsed.activeBlockId === null || parsed.activeBlockId === undefined)
+                            ? null
+                            : Math.max(0, Math.min(totalBlocks - 1, Number(parsed.activeBlockId))),
+                        updatedAt: Number(parsed.updatedAt) || Date.now(),
+                        status: parsed.statusB64
+                            ? decodeUint8Base64(parsed.statusB64, totalBlocks)
+                            : new Uint8Array(totalBlocks)
+                    };
                 } catch (_) {
                     state = null;
                 }
@@ -528,22 +493,20 @@
                 state.activeBlockId = null;
             }
 
-            // Coklu sekme senkronizasyonu: secimden once diger sekmelerin son durumunu al
-            this._syncFromStorage(state);
-
             let wrappedEpoch = false;
             // 1. Once MSB-9=0 (bit n-10=0) ve Anti-Herding onceligi ile ara, sonra kalanlara gec
             let pick = this._pickWithPriority(state, tabIndex, totalTabs);
 
-            // 3. Bu sekmenin/uzayin acik blogu kalmadiysa yeni epoch baslat (yalnizca sifirlanabilir blok varsa)
+            // 3. Bu sekmenin/uzayin acik blogu kalmadiysa yeni epoch baslat
             if (!pick) {
                 let anyOpen = false;
-                let anyResettable = false;
                 for (let i = 0; i < N; i++) {
-                    if (state.status[i] === 0) anyOpen = true;
-                    else if (state.status[i] === 1 || state.status[i] === 3) anyResettable = true;
+                    if (state.status[i] === 0) {
+                        anyOpen = true;
+                        break;
+                    }
                 }
-                if ((!anyOpen || totalTabs === 1) && anyResettable) {
+                if (!anyOpen || totalTabs === 1) {
                     for (let i = 0; i < N; i++) {
                         if (state.status[i] === 1 || state.status[i] === 3) {
                             state.status[i] = 0;
@@ -554,10 +517,11 @@
                     state.tabCursors = {};
                     wrappedEpoch = true;
                     pick = this._pickWithPriority(state, tabIndex, totalTabs);
-                } else if (anyOpen && totalTabs > 1) {
+                } else {
                     // Coklu sekmede bu sekmenin kendi dilimi bitti ama baska dilimde acik blok var:
+                    // Eger tum kendi dilimi bitmisse yalnizca acik kalan bloklardan cek ya da epoch sar
                     pick = this._pickWithPriority(state, 0, 1);
-                    if (!pick && anyResettable) {
+                    if (!pick) {
                         for (let i = 0; i < N; i++) {
                             if (state.status[i] === 1 || state.status[i] === 3) {
                                 state.status[i] = 0;
@@ -603,16 +567,11 @@
         }
 
         blockToSteps(blockId, totalBlocks, partMinStep, partMaxStep) {
-            const toSafeBig = (v, def) => {
-                if (typeof v === 'bigint') return v;
-                const n = Number(v);
-                return Number.isFinite(n) ? BigInt(Math.trunc(n)) : def;
-            };
-            const pMin = toSafeBig(partMinStep, 0n);
-            const pMax = toSafeBig(partMaxStep, 1000000000000n);
+            const pMin = typeof partMinStep === 'bigint' ? partMinStep : BigInt(partMinStep ?? 0);
+            const pMax = typeof partMaxStep === 'bigint' ? partMaxStep : BigInt(partMaxStep ?? 1000000000000n);
             const partSpan = pMax > pMin ? (pMax - pMin) : 1n;
-            const N = BigInt(Math.max(1, Math.trunc(Number(totalBlocks) || 1)));
-            const b = BigInt(Math.max(0, Math.trunc(Number(blockId) || 0)));
+            const N = BigInt(totalBlocks);
+            const b = BigInt(blockId);
 
             const minStep = pMin + (partSpan * b) / N;
             let maxStep = pMin + (partSpan * (b + 1n)) / N;
@@ -624,7 +583,7 @@
         claimSpecificBlock(puzzleId, blockId, opts = {}) {
             const state = this.getPuzzleState(puzzleId);
             const N = state.totalBlocks;
-            const id = Math.max(0, Math.min(N - 1, Math.trunc(Number(blockId) || 0)));
+            const id = Math.max(0, Math.min(N - 1, Number(blockId) || 0));
             if (state.activeBlockId !== null && state.activeBlockId !== id) {
                 const prev = state.activeBlockId;
                 if (state.status[prev] === 3) state.status[prev] = 1;
@@ -738,9 +697,6 @@
 
         importJSON(puzzleId, jsonStr) {
             const parsed = JSON.parse(jsonStr);
-            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-                throw new Error('JSON nesnesi bekleniyor');
-            }
             const pid = String(puzzleId);
             const bits = normalizeBits(parsed.bits ?? this._getPreferredBits(pid));
             const totalBlocks = 1 << bits;
@@ -752,12 +708,14 @@
                 seed: normalizeSeed(parsed.seed),
                 antiHerding: parsed.antiHerding !== false,
                 preferMsb9Zero: parsed.preferMsb9Zero !== false,
-                epoch: Math.max(1, Math.trunc(Number(parsed.epoch) || 1)),
-                cursor: Math.max(0, Math.trunc(Number(parsed.cursor) || 0)) % totalBlocks,
+                epoch: Math.max(1, Number(parsed.epoch) || 1),
+                cursor: Math.max(0, Number(parsed.cursor) || 0) % totalBlocks,
                 tabCursors: (parsed.tabCursors && typeof parsed.tabCursors === 'object') ? parsed.tabCursors : {},
-                activeBlockId: sanitizeActiveBlockId(parsed.activeBlockId, totalBlocks),
+                activeBlockId: (parsed.activeBlockId === null || parsed.activeBlockId === undefined)
+                    ? null
+                    : Math.max(0, Math.min(totalBlocks - 1, Number(parsed.activeBlockId))),
                 updatedAt: Date.now(),
-                status: sanitizeStatusArray(decodeUint8Base64(String(parsed.statusB64 || ''), totalBlocks))
+                status: decodeUint8Base64(String(parsed.statusB64 || ''), totalBlocks)
             };
             this.cache.set(`${pid}_b${bits}`, state);
             this.activeBitsByPuzzle.set(pid, bits);
@@ -767,12 +725,6 @@
     }
 
     const tracker = new BayesianSpaceTracker();
-    if (root && typeof root.addEventListener === 'function') {
-        root.addEventListener('storage', function (ev) {
-            if (!ev || !ev.key || !ev.key.startsWith(STORAGE_PREFIX)) return;
-            tracker.cache.clear();
-        });
-    }
 
     // ========================================================================
     // 3. ETKILESIMLI BAYEZYEN ISI HARITASI & KONTROL MODALI (DOM Lazy Init)
@@ -832,8 +784,8 @@
         if (root && root.RealPollardKangaroo && typeof root.RealPollardKangaroo.computeOptimalDpPlan === 'function') {
             return root.RealPollardKangaroo.computeOptimalDpPlan(opts);
         }
-        const effSpanBits = (typeof opts.span === 'bigint' && opts.span > 1n)
-            ? (opts.span - 1n).toString(2).length
+        const effSpanBits = (typeof opts.span === 'bigint' && opts.span > 0n)
+            ? opts.span.toString(2).length
             : Math.max(2, Number(opts.spanBits) || 139);
         const ramGB = Math.max(0.01, Number(opts.ramGB ?? 16));
         const bytesPerRecord = Math.max(8, Number(opts.bytesPerRecord ?? 32));
@@ -846,12 +798,10 @@
         const expectedOps = Math.pow(2, workBits);
         const ramBytes = Math.max(1024, ramGB * 1024 * 1024 * 1024);
         const maxRecords = Math.max(2, ramBytes / bytesPerRecord);
-        const rawDMin = Math.ceil(workBits - Math.log2(maxRecords));
-        const rawDMax = Math.floor(workBits + Math.log2(maxOverheadRatio) - Math.log2(herdCount));
-        const dMin = Math.max(2, rawDMin);
-        const dMax = Math.max(2, rawDMax);
-        const feasible = rawDMin <= rawDMax && rawDMin <= 58 && rawDMax >= 2;
-        const recommendedDp = Math.max(2, Math.min(58, feasible ? dMin : Math.min(58, Math.max(2, rawDMax))));
+        const dMin = Math.max(2, Math.ceil(workBits - Math.log2(maxRecords)));
+        const dMax = Math.max(2, Math.floor(workBits + Math.log2(maxOverheadRatio) - Math.log2(herdCount)));
+        const feasible = dMin <= dMax;
+        const recommendedDp = Math.max(2, Math.min(58, feasible ? dMin : dMax));
         const dpCount = Math.pow(2, workBits - recommendedDp);
         const memoryBytes = dpCount * bytesPerRecord;
         const memoryGB = memoryBytes / (1024 * 1024 * 1024);
@@ -917,7 +867,7 @@
             } catch (_) {}
             if (actSpan > 1n) {
                 span = actSpan;
-                spanBits = (actSpan - 1n).toString(2).length;
+                spanBits = actSpan.toString(2).length;
                 const t = getCurrentTargetInfo();
                 targetTitle = `Aktif Kaydıraç (#${t.id}, ${spanBits}-bit)`;
             } else {
@@ -937,8 +887,7 @@
             maxOverheadRatio: 0.01
         });
 
-        const rawOv = root ? root.KANGAROO_DP_OVERRIDE : undefined;
-        const ovVal = (rawOv !== undefined && rawOv !== null && String(rawOv).trim() !== '') ? Number(rawOv) : NaN;
+        const ovVal = (root && root.KANGAROO_DP_OVERRIDE !== undefined) ? Number(root.KANGAROO_DP_OVERRIDE) : NaN;
         const ovBadge = Number.isFinite(ovVal)
             ? ` • Aktif Override: d=${ovVal}`
             : ' • Override: Otomatik';
@@ -1320,13 +1269,10 @@
             btn.textContent = '⏳ Ölçülüyor...';
             statusEl.style.display = 'block';
 
-            const origLevel = selEl ? selEl.value : 'MEDIUM';
             const levels = ['LOW', 'MEDIUM', 'HIGH', 'ULTRA'];
             const results = [];
-            let aborted = false;
             try {
                 for (let i = 0; i < levels.length; i++) {
-                    if (!gpu.running) { aborted = true; break; }
                     const lvl = levels[i];
                     statusEl.textContent = `⚡ GPU Oto-Tuner: ${lvl} seviyesi test ediliyor (${i + 1}/${levels.length})...`;
                     if (selEl) {
@@ -1341,24 +1287,15 @@
                     }
                     // 700ms ısınma + 1100ms örnekleme
                     await new Promise(r => setTimeout(r, 700));
-                    if (!gpu.running) { aborted = true; break; }
                     let sumSpd = 0, samples = 0;
                     for (let s = 0; s < 5; s++) {
                         await new Promise(r => setTimeout(r, 220));
-                        if (!gpu.running) { aborted = true; break; }
+                        if (!gpu.running) break;
                         const sp = Number(gpu.gpuSpeed) || 0;
                         if (sp > 0) { sumSpd += sp; samples++; }
                     }
-                    if (aborted) break;
                     const avg = samples > 0 ? (sumSpd / samples) : 0;
                     results.push({ lvl, avg });
-                }
-                if (aborted || results.length === 0) {
-                    if (selEl) selEl.value = origLevel;
-                    if (typeof root.onGpuIntensityChange === 'function') root.onGpuIntensityChange();
-                    else gpu.setIntensity(origLevel);
-                    statusEl.textContent = `⏹️ GPU Oto-Tuner durduruldu (önceki ayar ${origLevel} korundu).`;
-                    return;
                 }
                 results.sort((a, b) => b.avg - a.avg);
                 const best = results[0] || { lvl: 'MEDIUM', avg: 0 };
@@ -1416,37 +1353,26 @@
                 navigator.clipboard.writeText(txt).catch(() => {});
             }
             const blob = new Blob([txt], { type: 'application/json' });
-            const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
-            a.href = url;
+            a.href = URL.createObjectURL(blob);
             a.download = `bayesian_map_puzzle_${t.id}.json`;
             a.click();
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            URL.revokeObjectURL(a.href);
         });
 
         document.getElementById('btnBayesImport').addEventListener('click', function () {
             const t = getCurrentTargetInfo();
-            const fileInput = document.createElement('input');
-            fileInput.type = 'file';
-            fileInput.accept = '.json,application/json';
-            fileInput.onchange = function () {
-                const f = fileInput.files && fileInput.files[0];
-                if (!f) return;
-                const reader = new FileReader();
-                reader.onload = function () {
-                    try {
-                        tracker.importJSON(t.id, String(reader.result || ''));
-                        refreshModal();
-                        if (root && typeof root.showToast === 'function') {
-                            root.showToast(`📥 Bulmaca #${t.id} Bayezyen haritası içe aktarıldı.`);
-                        }
-                    } catch (err) {
-                        if (typeof alert === 'function') alert('Geçersiz JSON: ' + err.message);
-                    }
-                };
-                reader.readAsText(f);
-            };
-            fileInput.click();
+            const txt = typeof prompt === 'function' ? prompt(`Bulmaca #${t.id} için dışa aktarılmış JSON metnini yapıştırın:`) : null;
+            if (!txt) return;
+            try {
+                tracker.importJSON(t.id, txt);
+                refreshModal();
+                if (root && typeof root.showToast === 'function') {
+                    root.showToast(`📥 Bulmaca #${t.id} Bayezyen haritası içe aktarıldı.`);
+                }
+            } catch (err) {
+                if (typeof alert === 'function') alert('Geçersiz JSON: ' + err.message);
+            }
         });
 
         document.getElementById('btnBayesReset').addEventListener('click', function () {

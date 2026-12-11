@@ -975,13 +975,10 @@ function addressToScriptPubKey(addr) {
     if (low.startsWith('bc1')) {
         const dec = bech32Decode(clean);
         if (dec.hrp !== 'bc') throw new Error('Yalnızca Bitcoin Mainnet (bc1...) desteklenir');
-        if (dec.version !== 0 && dec.version !== 1) {
-            throw new Error('Desteklenmeyen SegWit versiyonu (v' + dec.version + '): güvenlik için yalnızca v0 (bc1q) ve v1 Taproot (bc1p) desteklenir');
-        }
-        const verOp = dec.version === 0 ? 0x00 : 0x51;
+        const verOp = dec.version === 0 ? 0x00 : (0x50 + dec.version);
         const type = dec.version === 0
             ? (dec.program.length === 20 ? 'P2WPKH (SegWit v0)' : 'P2WSH (SegWit v0)')
-            : 'P2TR (Taproot)';
+            : (dec.version === 1 ? 'P2TR (Taproot)' : 'SegWit v' + dec.version);
         return {
             type,
             scriptPubKey: concatBytes(new Uint8Array([verOp, dec.program.length]), dec.program)
@@ -1030,24 +1027,20 @@ function parsePrivateKey(input, compressedDefault = true) {
     const raw = String(input || '').trim();
     if (!raw) throw new Error('Özel anahtar boş');
 
-    if (/^(?:5[1-9A-HJ-NP-Za-km-z]{50}|[KL][1-9A-HJ-NP-Za-km-z]{51})$/.test(raw)) {
-        try {
-            const dec = base58CheckDecode(raw);
-            if (dec.version !== 0x80) throw new Error('Mainnet WIF öneki (0x80) bulunamadı');
-            if (dec.payload.length === 33 && dec.payload[32] === 0x01) {
-                const priv = bytesToBig(dec.payload.slice(0, 32));
-                if (priv < 1n || priv >= SECP_N) throw new Error('WIF özel anahtar aralık dışı');
-                return { privBig: priv, compressed: true, format: 'WIF-Compressed' };
-            }
-            if (dec.payload.length === 32) {
-                const priv = bytesToBig(dec.payload);
-                if (priv < 1n || priv >= SECP_N) throw new Error('WIF özel anahtar aralık dışı');
-                return { privBig: priv, compressed: false, format: 'WIF-Uncompressed' };
-            }
-            throw new Error('Geçersiz WIF uzunluğu');
-        } catch (wifErr) {
-            if (!/^[0-9a-fA-F]{1,64}$/.test(raw)) throw wifErr;
+    if (/^(5|K|L)[1-9A-HJ-NP-Za-km-z]{49,51}$/.test(raw)) {
+        const dec = base58CheckDecode(raw);
+        if (dec.version !== 0x80) throw new Error('Mainnet WIF öneki (0x80) bulunamadı');
+        if (dec.payload.length === 33 && dec.payload[32] === 0x01) {
+            const priv = bytesToBig(dec.payload.slice(0, 32));
+            if (priv < 1n || priv >= SECP_N) throw new Error('WIF özel anahtar aralık dışı');
+            return { privBig: priv, compressed: true, format: 'WIF-Compressed' };
         }
+        if (dec.payload.length === 32) {
+            const priv = bytesToBig(dec.payload);
+            if (priv < 1n || priv >= SECP_N) throw new Error('WIF özel anahtar aralık dışı');
+            return { privBig: priv, compressed: false, format: 'WIF-Uncompressed' };
+        }
+        throw new Error('Geçersiz WIF uzunluğu');
     }
 
     const hex = raw.replace(/^0x/i, '').toLowerCase();
@@ -1270,15 +1263,11 @@ function buildAndSignP2PKH({ privBig, compressed, utxos, destAddress, feeSats, n
     if (destAddress.trim() === srcAddress) throw new Error('Hedef adres kaynak bulmaca adresiyle aynı olamaz');
 
     let totalIn = 0n;
-    const seenOutpoints = new Set();
     const normInputs = utxos.map((u, idx) => {
         const txidClean = String(u.txid || '').trim().toLowerCase();
         if (!/^[0-9a-f]{64}$/.test(txidClean)) throw new Error('UTXO #' + (idx + 1) + ' geçersiz TXID');
         const vout = Number(u.vout);
-        if (!Number.isInteger(vout) || vout < 0 || vout > 0xFFFFFFFF) throw new Error('UTXO #' + (idx + 1) + ' geçersiz vout');
-        const outKey = txidClean + ':' + vout;
-        if (seenOutpoints.has(outKey)) throw new Error('Tekrarlı UTXO tespit edildi: ' + txidClean.slice(0, 12) + '...:' + vout);
-        seenOutpoints.add(outKey);
+        if (!Number.isInteger(vout) || vout < 0) throw new Error('UTXO #' + (idx + 1) + ' geçersiz vout');
         const val = BigInt(u.value);
         if (val <= 0n) throw new Error('UTXO #' + (idx + 1) + ' tutarı pozitif olmalıdır');
         totalIn += val;
@@ -1373,10 +1362,8 @@ function decodeAndVerifyRawTx(rawHex, expectedSrcSpk, expectedPubBytes, expected
     if (p !== raw.length) throw new Error('TX sonunda fazladan veri var');
 
     const decodedDestAddr = scriptPubKeyToAddress(parsedOutputs[0].scriptPubKey);
-    const normExpectedAddr = expectedDestAddr.toLowerCase().startsWith('bc1')
-        ? expectedDestAddr.toLowerCase()
-        : expectedDestAddr;
-    if (decodedDestAddr !== normExpectedAddr) {
+    const expectedNorm = decodedDestAddr.startsWith('bc1') ? expectedDestAddr.toLowerCase() : expectedDestAddr;
+    if (decodedDestAddr !== expectedNorm) {
         throw new Error('Çıktı adres uyuşmazlığı: ' + decodedDestAddr + ' != ' + expectedDestAddr);
     }
     if (parsedOutputs[0].value !== expectedSendValue) {
@@ -1494,10 +1481,8 @@ function onPrivateKeyChanged(fromToggle = false) {
     const h160El = document.getElementById('kvSrcH160');
 
     if (!raw) {
-        const chkComp = document.getElementById('chkCompressed');
-        if (chkComp) chkComp.disabled = false;
         state.privBig = null; state.srcAddress = ''; state.srcPubHex = ''; state.srcH160Hex = '';
-        statusEl.textContent = 'Özel anahtar bekleniyor';
+        statusEl.innerHTML = 'Özel anahtar bekleniyor';
         addrEl.textContent = '—'; pubEl.textContent = '—'; h160El.textContent = '—';
         updateSummary();
         return;
@@ -1506,15 +1491,11 @@ function onPrivateKeyChanged(fromToggle = false) {
     try {
         const chkComp = document.getElementById('chkCompressed');
         const parsed = parsePrivateKey(raw, chkComp.checked);
-        const isWif = parsed.format.startsWith('WIF');
-        if (isWif) {
+        if (!fromToggle && parsed.format.startsWith('WIF')) {
             chkComp.checked = parsed.compressed;
-            chkComp.disabled = true;
-        } else {
-            chkComp.disabled = false;
         }
         state.privBig = parsed.privBig;
-        state.compressed = isWif ? parsed.compressed : chkComp.checked;
+        state.compressed = parsed.format.startsWith('WIF') ? parsed.compressed : chkComp.checked;
 
         const pubBytes = privToPubBytes(state.privBig, state.compressed);
         const h160Bytes = hash160(pubBytes);
@@ -1522,23 +1503,13 @@ function onPrivateKeyChanged(fromToggle = false) {
         state.srcH160Hex = bytesToHex(h160Bytes);
         state.srcAddress = base58CheckEncode(0x00, h160Bytes);
 
-        statusEl.textContent = '';
-        const okSpan = document.createElement('span');
-        okSpan.className = 'tag tag-ok';
-        okSpan.textContent = `✅ Geçerli (${parsed.format})`;
-        statusEl.appendChild(okSpan);
+        statusEl.innerHTML = `<span class="tag tag-ok">✅ Geçerli (${parsed.format})</span>`;
         addrEl.textContent = state.srcAddress;
         pubEl.textContent = state.srcPubHex;
         h160El.textContent = state.srcH160Hex;
     } catch (err) {
-        const chkComp = document.getElementById('chkCompressed');
-        if (chkComp) chkComp.disabled = false;
         state.privBig = null; state.srcAddress = ''; state.srcPubHex = ''; state.srcH160Hex = '';
-        statusEl.textContent = '';
-        const errSpan = document.createElement('span');
-        errSpan.className = 'tag tag-err';
-        errSpan.textContent = `❌ ${err.message}`;
-        statusEl.appendChild(errSpan);
+        statusEl.innerHTML = `<span class="tag tag-err">❌ ${err.message}</span>`;
         addrEl.textContent = '—'; pubEl.textContent = '—'; h160El.textContent = '—';
     }
     updateSummary();
@@ -1547,16 +1518,15 @@ function onPrivateKeyChanged(fromToggle = false) {
 function renderUtxos() {
     const listEl = document.getElementById('utxoList');
     const totalEl = document.getElementById('kvTotalIn');
-    listEl.textContent = '';
+    listEl.innerHTML = '';
 
     let selCount = 0;
     let totalSats = 0n;
     state.utxos.forEach((u, idx) => {
-        const valBig = BigInt(u.value);
-        const isDust = valBig < 5000n;
+        const isDust = BigInt(u.value) < 5000n;
         if (u.selected) {
             selCount++;
-            totalSats += valBig;
+            totalSats += BigInt(u.value);
         }
         const div = document.createElement('div');
         div.className = 'utxo-item' + (isDust ? ' dust' : '');
@@ -1567,44 +1537,49 @@ function renderUtxos() {
         cb.type = 'checkbox';
         cb.checked = Boolean(u.selected);
         cb.addEventListener('change', () => toggleUtxoSelect(idx, cb.checked));
+        mainDiv.appendChild(cb);
 
-        const infoDiv = document.createElement('div');
-        infoDiv.style.cssText = 'min-width:0; overflow:hidden; text-overflow:ellipsis;';
-        const txDiv = document.createElement('div');
-        txDiv.className = 'mono';
-        txDiv.style.color = '#e2e8f0';
-        txDiv.textContent = `${u.txid.slice(0, 12)}...${u.txid.slice(-8)}:${u.vout}`;
+        const infoWrap = document.createElement('div');
+        infoWrap.style.minWidth = '0';
+        infoWrap.style.overflow = 'hidden';
+        infoWrap.style.textOverflow = 'ellipsis';
 
-        const metaDiv = document.createElement('div');
-        metaDiv.className = 'muted';
-        metaDiv.textContent = u.confirmed ? '✅ Onaylı' : '⏳ Onaysız';
+        const txLine = document.createElement('div');
+        txLine.className = 'mono';
+        txLine.style.color = '#e2e8f0';
+        const txStr = String(u.txid || '');
+        txLine.textContent = `${txStr.slice(0, 12)}...${txStr.slice(-8)}:${Number(u.vout)}`;
+        infoWrap.appendChild(txLine);
+
+        const statusLine = document.createElement('div');
+        statusLine.className = 'muted';
+        statusLine.textContent = u.confirmed ? '✅ Onaylı' : '⏳ Onaysız';
         if (isDust) {
-            metaDiv.appendChild(document.createTextNode(' · '));
+            statusLine.appendChild(document.createTextNode(' · '));
             const dustTag = document.createElement('span');
             dustTag.className = 'tag tag-warn';
             dustTag.textContent = '⚠️ DUST / YEM UTXO (<5000 sat)';
-            metaDiv.appendChild(dustTag);
+            statusLine.appendChild(dustTag);
         }
+        infoWrap.appendChild(statusLine);
+        mainDiv.appendChild(infoWrap);
 
-        infoDiv.appendChild(txDiv);
-        infoDiv.appendChild(metaDiv);
-        mainDiv.appendChild(cb);
-        mainDiv.appendChild(infoDiv);
-
-        const amtDiv = document.createElement('div');
-        amtDiv.className = 'mono';
-        amtDiv.style.cssText = 'text-align:right; white-space:nowrap;';
-        const satDiv = document.createElement('div');
-        satDiv.style.cssText = 'font-weight:800; color:#34d399;';
-        satDiv.textContent = `${Number(u.value).toLocaleString('tr-TR')} sat`;
-        const btcDiv = document.createElement('div');
-        btcDiv.className = 'muted';
-        btcDiv.textContent = `${formatBtc(valBig)} BTC`;
-        amtDiv.appendChild(satDiv);
-        amtDiv.appendChild(btcDiv);
+        const valWrap = document.createElement('div');
+        valWrap.className = 'mono';
+        valWrap.style.textAlign = 'right';
+        valWrap.style.whiteSpace = 'nowrap';
+        const satLine = document.createElement('div');
+        satLine.style.fontWeight = '800';
+        satLine.style.color = '#34d399';
+        satLine.textContent = `${Number(u.value).toLocaleString('tr-TR')} sat`;
+        const btcLine = document.createElement('div');
+        btcLine.className = 'muted';
+        btcLine.textContent = `${formatBtc(BigInt(u.value))} BTC`;
+        valWrap.appendChild(satLine);
+        valWrap.appendChild(btcLine);
 
         div.appendChild(mainDiv);
-        div.appendChild(amtDiv);
+        div.appendChild(valWrap);
         listEl.appendChild(div);
     });
 
@@ -1628,11 +1603,8 @@ function addManualUtxo() {
     const vout = parseInt(document.getElementById('manVout').value, 10);
     const val = parseInt(document.getElementById('manValue').value, 10);
     if (!/^[0-9a-f]{64}$/.test(txid)) return logMsg('❌ Manuel UTXO eklenemedi: TXID 64 hex olmalıdır.');
-    if (!Number.isInteger(vout) || vout < 0 || vout > 0xFFFFFFFF) return logMsg('❌ Geçersiz Vout.');
-    if (!Number.isSafeInteger(val) || val <= 0) return logMsg('❌ Geçersiz Satoshi tutarı.');
-    if (state.utxos.some(u => u.txid === txid && u.vout === vout)) {
-        return logMsg('⚠️ Bu UTXO zaten listede mevcut.');
-    }
+    if (!Number.isInteger(vout) || vout < 0) return logMsg('❌ Geçersiz Vout.');
+    if (!Number.isInteger(val) || val <= 0) return logMsg('❌ Geçersiz Satoshi tutarı.');
     state.utxos.push({ txid, vout, value: val, confirmed: true, selected: val >= 5000 });
     renderUtxos();
     logMsg(`➕ Manuel UTXO eklendi: ${txid.slice(0, 12)}...:${vout} (${val} sat)`);
@@ -1652,29 +1624,17 @@ function promptPasteUtxoJson() {
 }
 
 function applyFetchedUtxos(arr) {
-    const seen = new Set();
-    const valid = [];
-    for (const u of arr) {
-        if (!u || typeof u !== 'object') continue;
-        const txid = String(u.txid || '').trim().toLowerCase();
-        const vout = Number(u.vout);
+    const hasLarge = arr.some(u => Number(u.value) >= 5000);
+    state.utxos = arr.map(u => {
         const val = Number(u.value);
-        if (!/^[0-9a-f]{64}$/.test(txid)) continue;
-        if (!Number.isInteger(vout) || vout < 0 || vout > 0xFFFFFFFF) continue;
-        if (!Number.isSafeInteger(val) || val <= 0) continue;
-        const key = txid + ':' + vout;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        valid.push({
-            txid,
-            vout,
+        return {
+            txid: String(u.txid).toLowerCase(),
+            vout: Number(u.vout),
             value: val,
             confirmed: Boolean(u.status ? u.status.confirmed : (u.confirmed !== false)),
-            selected: true
-        });
-    }
-    const hasLarge = valid.some(u => u.value >= 5000);
-    state.utxos = valid.map(u => Object.assign(u, { selected: hasLarge ? (u.value >= 5000) : true }));
+            selected: hasLarge ? (val >= 5000) : true
+        };
+    });
     renderUtxos();
 }
 
@@ -2029,10 +1989,6 @@ function loadSafeSimulation() {
 function wipeAllSecrets() {
     document.getElementById('privKeyInput').value = '';
     document.getElementById('destAddrInput').value = '';
-    const manTxid = document.getElementById('manTxid'); if (manTxid) manTxid.value = '';
-    const manVout = document.getElementById('manVout'); if (manVout) manVout.value = '0';
-    const manValue = document.getElementById('manValue'); if (manValue) manValue.value = '';
-    const actionLog = document.getElementById('actionLog'); if (actionLog) actionLog.textContent = '';
     state.privBig = null;
     state.srcAddress = '';
     state.srcPubHex = '';

@@ -821,7 +821,7 @@ fn fe_reduce_512(t_in: array<u32, 16>) -> array<u32, 8> {
   for (var i: u32 = 0u; i < 8u; i = i + 1u) { r[i] = t[i]; }
   var c977: u32 = 0u;
   for (var i: u32 = 0u; i < 8u; i = i + 1u) {
-    let p = mul32_64(t[8u + i], 977u);
+    let p = mul32_977(t[8u + i]);
     let s1 = r[i] + p.x; let c1 = select(0u, 1u, s1 < r[i]);
     let s2 = s1 + c977; let c2 = select(0u, 1u, s2 < s1);
     r[i] = s2; c977 = p.y + c1 + c2;
@@ -833,7 +833,7 @@ fn fe_reduce_512(t_in: array<u32, 16>) -> array<u32, 8> {
     let s2 = s1 + csh; let c2 = select(0u, 1u, s2 < s1);
     r[i] = s2; csh = c1 + c2;
   }
-  let top = c977 + csh; let ft = mul32_64(top, 977u); let f15 = mul32_64(t[15], 977u);
+  let top = c977 + csh; let ft = mul32_977(top); let f15 = mul32_977(t[15]);
   let s0 = r[0] + ft.x; var cy0 = select(0u, 1u, s0 < r[0]);
   let s0b = s0 + f15.x; cy0 = cy0 + select(0u, 1u, s0b < s0); r[0] = s0b;
   let add1 = ft.y + cy0; var cy1 = select(0u, 1u, add1 < ft.y);
@@ -1055,7 +1055,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
       ny = fe_sub(fe_mul(lam, fe_sub(kx[k], nx)), ky[k]);
       var didEsc: bool = false;
       var escJb: u32 = jb;
-      if (params.useSotaNeg != 0u && (nx[0] == h0[k] || nx[0] == h1[k] || nx[0] == h2[k] || nx[0] == h3[k])) {
+      if (params.useSotaNeg != 0u && ((step > 0u && nx[0] == h0[k]) || (step > 1u && nx[0] == h1[k]) || (step > 2u && nx[0] == h2[k]) || (step > 3u && nx[0] == h3[k]))) {
         // SOTA-Negasyon 4-döngü kaçışı: CPU WASM ile aynı kural — (nx, ny) üzerine ±J_{(ji+1)&63} ekle
         let escJi = (jIdx[k] + 1u) & 63u;
         escJb = escJi * 8u;
@@ -1577,21 +1577,34 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                     this._intentionalDestroy = false;
                     device.lost.then((info) => {
                         const isDestroyed = (info && info.reason === 'destroyed') || this._intentionalDestroy;
-                        this._sessionId = (this._sessionId || 0) + 1;
                         this.ready = false;
                         this.running = false;
+                        this.gpuSpeed = 0;
                         this._initPromise = null;
-                        if (isDestroyed) {
-                            this.statusText = 'Hazır';
-                            return;
-                        }
-                        console.warn('[WebGPU] Device lost (recoverable on next init):', info && info.message ? info.message : info);
+                        this._lastKeysPerDisp = 0;
+                        this._lastBloomSig = null;
                         this.device = null;
                         this.pipe = null;
                         this.kangPipe = null;
                         this.bg = null;
                         this.kangBg = null;
-                        this.statusText = 'GPU Kaybedildi (Yeniden Başlatılabilir)';
+                        if (isDestroyed) {
+                            this.statusText = 'Hazır';
+                            return;
+                        }
+                        console.warn('[WebGPU] Device lost:', info && info.message ? info.message : info);
+                        this._deviceLostCount = (this._deviceLostCount || 0) + 1;
+                        if (this._deviceLostCount <= 3) {
+                            // Geçici TDR / sürücü sıfırlaması: yoğunluğu bir kademe düşürerek sayfa yenilemeden kurtarmaya izin ver
+                            const levels = ['LOW', 'MEDIUM', 'HIGH', 'ULTRA'];
+                            const curIdx = levels.indexOf(this.intensity || 'MEDIUM');
+                            if (curIdx > 0) this.setIntensity(levels[curIdx - 1]);
+                            this.unavailable = false;
+                            this.statusText = `GPU Sıfırlandı (${this.intensity} ile yeniden denenebilir)`;
+                        } else {
+                            this.unavailable = true;
+                            this.statusText = 'GPU Kaybedildi';
+                        }
                     });
 
                     this.statusText = 'Shader Derleniyor...';
@@ -1716,8 +1729,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                     return true;
                 } catch (e) {
                     console.warn('[WebGPU] Init failed, falling back to CPU:', e);
-                    this._cleanupResources();
-                    this._initPromise = null;
+                    this.unavailable = true;
                     this.statusText = 'Hata';
                     return false;
                 }
@@ -2076,9 +2088,9 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                                 let foundKey = baseKey;
                                 if (subKind === 1) foundKey = baseMod === 0n ? 0n : (SECP_N - baseMod);
                                 else if (subKind === 2) foundKey = (SECP_LAMBDA * baseMod) % SECP_N;
-                                else if (subKind === 3) { const t = (SECP_LAMBDA * baseMod) % SECP_N; foundKey = t === 0n ? 0n : (SECP_N - t); }
+                                else if (subKind === 3) foundKey = SECP_N - ((SECP_LAMBDA * baseMod) % SECP_N);
                                 else if (subKind === 4) foundKey = (SECP_LAMBDA2 * baseMod) % SECP_N;
-                                else if (subKind === 5) { const t = (SECP_LAMBDA2 * baseMod) % SECP_N; foundKey = t === 0n ? 0n : (SECP_N - t); }
+                                else if (subKind === 5) foundKey = SECP_N - ((SECP_LAMBDA2 * baseMod) % SECP_N);
                                 return { foundKey, subKind };
                             };
 
@@ -2098,7 +2110,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                                 for (let b = 0; b < bCount; b++) {
                                     const ob = 5 + b * 3;
                                     const { foundKey } = decodeHitKey(hit[ob], hit[ob + 1], hit[ob + 2]);
-                                    if (foundKey >= 1n && foundKey < SECP_N && callbacks.onBloomHit(foundKey)) {
+                                    if (callbacks.onBloomHit(foundKey)) {
                                         if (nextPending) { inflightNext = null; try { await nextPending.mapPromise; readBufs[nextPending.bufIdx].unmap(); } catch (_) {} }
                                         this.stop();
                                         return;
@@ -2151,7 +2163,6 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                             }
                             if (dt >= 60) {
                                 await new Promise(r => setTimeout(r, 0));
-                                lastBatchEndMs = performance.now();
                             }
                         }
                         } finally {
@@ -2161,7 +2172,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                                 try { await p.mapPromise; } catch (_) {}
                                 try {
                                     const b = readBufs[p.bufIdx];
-                                    if (b && b.mapState !== 'unmapped') b.unmap();
+                                    if (b && b.mapState === 'mapped') b.unmap();
                                 } catch (_) {}
                             }
                         }
@@ -2170,8 +2181,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                     console.warn('[WebGPU] Run loop error:', err);
                 } finally {
                     try {
-                        if (this.readBuf && this.readBuf.mapState !== 'unmapped') this.readBuf.unmap();
-                        if (this.readBuf2 && this.readBuf2.mapState !== 'unmapped') this.readBuf2.unmap();
+                        if (this.readBuf && this.readBuf.mapState === 'mapped') this.readBuf.unmap();
+                        if (this.readBuf2 && this.readBuf2.mapState === 'mapped') this.readBuf2.unmap();
                     } catch (_) {}
                     if (mySession === this._sessionId) {
                         this.running = false;
@@ -2471,10 +2482,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                         }
                         pendingDp = nextDp;
                         inflightDp = null;
-                        if (dt >= 50) {
-                            await new Promise(r => setTimeout(r, 0));
-                            lastBatchEndMs = performance.now();
-                        }
+                        if (dt >= 50) await new Promise(r => setTimeout(r, 0));
                     }
                     } finally {
                         if (inflightDp) {
@@ -2483,7 +2491,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                             try { await p.mapPromise; } catch (_) {}
                             try {
                                 const b = dpReadBufs[p.bufIdx];
-                                if (b && b.mapState !== 'unmapped') b.unmap();
+                                if (b && b.mapState === 'mapped') b.unmap();
                             } catch (_) {}
                         }
                     }
@@ -2491,8 +2499,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                     console.warn('[WebGPU Kangaroo] Run loop error:', err);
                 } finally {
                     try {
-                        if (this.dpReadBuf && this.dpReadBuf.mapState !== 'unmapped') this.dpReadBuf.unmap();
-                        if (this.dpReadBuf2 && this.dpReadBuf2.mapState !== 'unmapped') this.dpReadBuf2.unmap();
+                        if (this.dpReadBuf && this.dpReadBuf.mapState === 'mapped') this.dpReadBuf.unmap();
+                        if (this.dpReadBuf2 && this.dpReadBuf2.mapState === 'mapped') this.dpReadBuf2.unmap();
                     } catch (_) {}
                     if (mySession === this._sessionId) {
                         this.running = false;
@@ -2505,7 +2513,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
             await runTask;
         }
 
-        _cleanupResources() {
+        destroy() {
+            this.stop();
             const bufs = [
                 'pBuf', 'ptXBuf', 'ptYBuf', 'jXBuf', 'jYBuf', 'outBuf', 'readBuf', 'readBuf2', 'bloomBuf',
                 'kangPBuf', 'kangXBuf', 'kangYBuf', 'kangDistBuf', 'kangHerdBuf',
@@ -2530,16 +2539,6 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
             this.bg = null;
             this.kangBg = null;
             this.device = null;
-        }
-
-        async destroy() {
-            this.stop();
-            this.unavailable = false;
-            if (this._runPromise) {
-                try { await this._runPromise; } catch (_) {}
-                this._runPromise = null;
-            }
-            this._cleanupResources();
         }
     }
 
