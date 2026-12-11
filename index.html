@@ -1324,6 +1324,114 @@
             text-transform: uppercase;
         }
 
+        /* 📱 MOBİL EKRAN DÜZENİ: Tek satırda taşmasız ve dengeli yerleşim */
+        @media (max-width: 560px) {
+            .row-hw-prefix {
+                flex-wrap: nowrap !important;
+                gap: 2px !important;
+            }
+            .row-hw-prefix > div:first-child {
+                flex: 0 1 72px !important;
+                max-width: 72px !important;
+            }
+            #kangarooSwarmBadgesGroup {
+                gap: 2px !important;
+                margin: 0 !important;
+            }
+            #kangarooSwarmBadgesGroup > span {
+                font-size: 8px !important;
+                padding: 1px 3px !important;
+            }
+            #gpuIntensitySelect {
+                font-size: 8px !important;
+                max-width: 44px !important;
+                padding: 0 1px !important;
+                height: 20px !important;
+            }
+            .row-hw-prefix > .hw-prefix-right {
+                flex: 1 1 auto !important;
+                max-width: 112px !important;
+                min-width: 0 !important;
+            }
+            .row-hw-prefix #blockPrefix {
+                max-width: 100% !important;
+                width: 100% !important;
+                height: 24px !important;
+                padding: 1px 2px !important;
+                gap: 1px !important;
+            }
+            .row-hw-prefix #blockPrefix button {
+                padding: 0 3px !important;
+                height: 20px !important;
+                font-size: 8.5px !important;
+            }
+            #badgePrefixState {
+                font-size: 8.5px !important;
+            }
+            .row-hw-prefix #blockPrefix input {
+                min-width: 16px !important;
+                width: 22px !important;
+                height: 20px !important;
+                font-size: 9px !important;
+                padding: 0 2px !important;
+            }
+            .auto-slider-buttons-wrapper {
+                flex-wrap: nowrap !important;
+                gap: 3px !important;
+                justify-content: space-between !important;
+                width: 100% !important;
+            }
+            #groupAutoSliderSpeed {
+                padding: 1px 3px !important;
+                gap: 2px !important;
+            }
+            #autoSliderTimeVal {
+                width: 32px !important;
+                font-size: 10px !important;
+                padding: 0 2px !important;
+            }
+            #autoSliderTimeUnit {
+                width: 36px !important;
+                font-size: 10px !important;
+            }
+            #groupSliderRegime {
+                gap: 4px !important;
+                padding: 2px 4px !important;
+                flex: 1 1 auto !important;
+                justify-content: space-evenly !important;
+            }
+            #groupSliderRegime .auto-speed-btn {
+                min-width: 28px !important;
+                height: 24px !important;
+                font-size: 13px !important;
+                padding: 0 4px !important;
+                border-radius: 5px !important;
+            }
+            .crop-mini-group {
+                gap: 2px !important;
+                padding: 1px 3px !important;
+                flex-shrink: 0 !important;
+            }
+            .crop-mini-group .mini-crop-btn {
+                min-width: 24px !important;
+                height: 24px !important;
+                font-size: 12px !important;
+                padding: 0 2px !important;
+            }
+            .btn-group {
+                justify-content: space-between !important;
+                gap: 8px !important;
+            }
+            .btn-group #btnToggle {
+                flex: 1 1 auto !important;
+                max-width: none !important;
+            }
+            #btnSupportBtc {
+                position: static !important;
+                transform: none !important;
+                flex-shrink: 0 !important;
+            }
+        }
     </style>
 </head>
 <body>
@@ -1472,7 +1580,7 @@
         <div id="panelPhysics" class="mode-sub-panel" style="display:flex; flex-direction:column; gap:4px; background:#130b20; border:1px solid #a855f7; border-radius:6px; padding:4px 6px; box-shadow:0 0 10px rgba(168,85,247,0.25); box-sizing:border-box; width:100%;">
             
             <!-- 1. SATIR: İŞLEMCİ ÇEKİRDEK (SOL) | SÜRÜ & TUZAK ROZETLERİ (ORTA) | ÖN EK / SON EK BLOĞU (SAĞ) -->
-            <div style="display:flex; align-items:center; justify-content:space-between; gap:4px; width:100%; box-sizing:border-box; flex-wrap:nowrap;">
+            <div class="row-hw-prefix" style="display:flex; align-items:center; justify-content:space-between; gap:4px; width:100%; box-sizing:border-box; flex-wrap:nowrap;">
                 
                 <!-- SOL: DONANIM / İŞLEMCİ ÇEKİRDEK SEÇİCİ -->
                 <div style="display:inline-flex; align-items:center; justify-content:flex-start; flex:1 1 auto; min-width:0; max-width:115px;">
@@ -1499,7 +1607,7 @@
                 </div>
 
                 <!-- SAĞ: ÖN / SON EK BLOĞU -->
-                <div style="display:inline-flex; align-items:center; justify-content:flex-end; flex:1 1 auto; min-width:0; max-width:128px;">
+                <div class="hw-prefix-right" style="display:inline-flex; align-items:center; justify-content:flex-end; flex:1 1 auto; min-width:0; max-width:128px;">
                     <div id="blockPrefix" style="display:inline-flex; align-items:center; gap:2px; width:100%; max-width:128px; min-width:0; padding:1px 3px; border-radius:4px; border:1px solid #334155; background:#0f172a; transition:all 0.2s ease; opacity:0.85; box-sizing:border-box; height:24px;">
                         <button type="button" id="btnFixModeToggle" onclick="event.stopPropagation(); toggleFixMode()" style="padding:1px 4px; height:22px; font-size:9.5px; font-weight:bold; border-radius:3px; cursor:pointer; flex-shrink:0; white-space:nowrap; background:#0c4a6e; color:#38bdf8; border:1px solid #0284c7; display:inline-flex; align-items:center; gap:2px;" title="Ön Ek (MSB Alt Aralık) ile Son Ek (LSB Modüler Kafes) Arasında Geçiş Yapın">
                             Ön
@@ -1641,8 +1749,7 @@
                     <div id="groupSliderRegime" class="auto-slider-speed-group">
                         <button type="button" id="btnRegimeAuto" class="auto-speed-btn" onclick="toggleRegimeAuto()" title="🔄 Akıllı Matematiksel Rejim (Dinamik √N / Weyl / Feistel)">🔄</button>
                         <button type="button" id="btnRegimeSqrt" class="auto-speed-btn" onclick="setSliderRegime('SQRT')" title="🦚 Karekök Rezonansı (O(√N) Kuadratik Sıçrama)">🦚</button>
-                        <button type="button" id="btnRegimeWeyl" class="auto-speed-btn" onclick="setSliderRegime('WEYL')" title="🌀 Weyl Altın Oran Fraktal Sıçraması (Ergodik Kafes)">🌀</button>
-                        <button type="button" id="btnRegimeFeistel" class="auto-speed-btn" onclick="setSliderRegime('FEISTEL')" title="🧩 %0 Çakışmalı 2-Adik / Feistel + Bayezyen Blok Dağıtıcısı">🧩</button>
+                        <button type="button" id="btnRegimeFeistel" class="auto-speed-btn" onclick="setSliderRegime('FEISTEL')" title="🧩 %0 Çakışmalı Bayezyen Blok Dağıtıcısı (Altın Asal / Hilbert / Feistel)">🧩</button>
                         <button type="button" id="btnOpenBayesianMap" class="auto-speed-btn" onclick="if(typeof openBayesianTrackerModal==='function') openBayesianTrackerModal()" title="🗺️ Bayezyen Taranmış-Bölge Haritası &amp; Blok Kontrolü">🗺️</button>
                     </div>
                     <div class="crop-mini-group">
@@ -1740,8 +1847,9 @@
         </div>
     </div>
 
-    <div class="btn-group">
+    <div class="btn-group" style="position:relative; display:flex; align-items:center; justify-content:center;">
         <button id="btnToggle" class="action-btn btn-start" onclick="toggleHunter()">▶ Aramayı Başlat</button>
+        <button type="button" id="btnSupportBtc" onclick="navigator.clipboard&&navigator.clipboard.writeText('bc1qxf5cfrxasshlkt79x0q805l9t3feer868en68nhlxmwetlr6sv4qdfda5s').then(()=>{const b=this;b.textContent='✓ Copied!';b.style.color='#34d399';b.style.borderColor='#10b981';setTimeout(()=>{b.textContent='₿ Support';b.style.color='#f59e0b';b.style.borderColor='rgba(245,158,11,0.4)';},1500);}).catch(()=>{})" title="Copy BTC address: bc1qxf5cfrxasshlkt79x0q805l9t3feer868en68nhlxmwetlr6sv4qdfda5s" style="position:absolute; right:0; top:50%; transform:translateY(-50%); background:rgba(15,23,42,0.85); color:#f59e0b; border:1px solid rgba(245,158,11,0.4); border-radius:6px; padding:4px 10px; font-size:11px; font-weight:700; cursor:pointer; letter-spacing:0.3px; transition:all 0.2s; white-space:nowrap;">₿ Support</button>
     </div>
 </div>
 
@@ -2542,13 +2650,11 @@ function setHexSliderBounds(sKey, eKey, labelText) {
 // ============================================================
 let isAutoSliderActive = false;
 let autoSliderSpeed = null; // 'AUTO', 'FAST', 'MEDIUM', 'SLOW', 'MICRO' or null when inactive
-let autoSliderRegime = null; // 'AUTO', 'SQRT', 'WEYL', 'FEISTEL' or null when inactive
+let autoSliderRegime = null; // 'AUTO', 'SQRT', 'FEISTEL' or null when inactive
 let autoRegimeStepCounter = 0;
 let autoSliderInterval = null;
 let autoSliderDirection = 1; // 1: İleri (0 -> 100), -1: Geri (100 -> 0)
 let lastAutoSliderBroadcastTime = 0;
-let weylAccum = 0n;
-const WEYL_GOLDEN_STEP = 618033988749n; // (sqrt(5)-1)/2 * 10^12 (Steinhaus Low-Discrepancy)
 let lastExecutedSliderRegime = null;
 
 const AUTO_SLIDER_SPEEDS = {
@@ -2678,9 +2784,9 @@ function getEffectiveSliderRegime() {
     if (autoSliderRegime && autoSliderRegime !== 'AUTO') return autoSliderRegime;
 
     if (autoSliderRegime === 'AUTO') {
-        // 🔄 AKILLI OTO DÖNGÜ (3 Rejimli Dinamik Matematiksel Rotasyon — her rejimde 8 tutarlı adım):
-        // 8 adımda bir sırayla: Karekök (🦚) ➔ Weyl Altın Oran (🌀) ➔ 2-Adik Feistel (🧩)
-        const AUTO_REGIMES = ['SQRT', 'WEYL', 'FEISTEL'];
+        // 🔄 AKILLI OTO DÖNGÜ (2 Rejimli Dinamik Matematiksel Rotasyon — her rejimde 8 tutarlı adım):
+        // 8 adımda bir sırayla: Karekök (🦚) ➔ Bayezyen / Feistel (🧩)
+        const AUTO_REGIMES = ['SQRT', 'FEISTEL'];
         const cycleIdx = Math.floor(Math.abs(Number(autoRegimeStepCounter || 0)) / 8) % AUTO_REGIMES.length;
         return AUTO_REGIMES[cycleIdx];
     }
@@ -2696,9 +2802,7 @@ function getEffectiveSliderRegime() {
         ? getAlgorithmKinematicFamily(curAlgo)
         : 'SWEEPER_TILING';
 
-    if (family === 'BIJECTION_COPRIME_HOP') {
-        return 'WEYL';
-    } else if (family === 'SWEEPER_TILING') {
+    if (family === 'BIJECTION_COPRIME_HOP' || family === 'SWEEPER_TILING') {
         return 'FEISTEL';
     } else {
         return 'SQRT';
@@ -2706,7 +2810,7 @@ function getEffectiveSliderRegime() {
 }
 
 function setSliderRegime(regime, isRemoteSync = false, forceState = null) {
-    if (!['AUTO', 'SQRT', 'WEYL', 'FEISTEL'].includes(regime)) return;
+    if (!['AUTO', 'SQRT', 'FEISTEL'].includes(regime)) return;
     const shouldDeactivate = (forceState === false) || (forceState === null && autoSliderRegime === regime);
     if (shouldDeactivate) {
         autoSliderRegime = null;
@@ -2743,10 +2847,14 @@ function setSliderRegime(regime, isRemoteSync = false, forceState = null) {
             const maxEl = document.getElementById('rangeSliderMax');
             if (part && part.total > 0n && minEl && maxEl) {
                 const TOTAL_STEPS = 1000000000000n;
-                const isCosetActive = (typeof isPrefixFilterActive !== 'undefined' && isPrefixFilterActive && typeof isPrefixAutoJump !== 'undefined' && isPrefixAutoJump);
-                const minFeistelSpan = isCosetActive ? 1000000n : 1n;
-                let anchorStep = BigInt(minEl.value || 0);
-                let anchorMax = part.partMaxStep;
+                const pSpan = part.partMaxStep > part.partMinStep ? (part.partMaxStep - part.partMinStep) : TOTAL_STEPS;
+                let curW = BigInt(Math.round(Number(maxEl.value || 1000000000000))) - BigInt(Math.round(Number(minEl.value || 0)));
+                if (curW <= 0n || curW >= (pSpan * 90n / 100n)) {
+                    curW = pSpan / 16n;
+                    if (curW < 1000n) curW = 1000n;
+                }
+                const availW = pSpan > curW ? (pSpan - curW) : 1n;
+                let nMin = part.partMinStep;
                 if (typeof window !== 'undefined' && window.SiriusFeistelBayesian) {
                     const target = (typeof getActiveTarget === 'function') ? getActiveTarget() : null;
                     const puzzleId = target ? target.id : 71;
@@ -2754,41 +2862,20 @@ function setSliderRegime(regime, isRemoteSync = false, forceState = null) {
                         tabIndex: part.tabIndex || 0,
                         totalTabs: part.totalTabs || 1,
                         partMinStep: part.partMinStep,
-                        partMaxStep: part.partMaxStep,
+                        partMaxStep: part.partMinStep + availW,
                         markPreviousScanned: false
                     });
-                    anchorStep = claim.minStep;
-                    anchorMax = claim.maxStep;
+                    nMin = claim.minStep;
                 }
-                const isSqrtMode = (typeof selectedAlgorithm === 'string') && (selectedAlgorithm.startsWith('KANGAROO') || selectedAlgorithm === 'BSGS_BLOOM' || selectedAlgorithm === 'MULTI_TARGET_RHO' || selectedAlgorithm === 'GLV_LATTICE_2D');
-                const targetKeySpan = isSqrtMode ? (1n << 46n) : (1n << 30n);
-                const blkHexMin = part.tStart + (part.total * anchorStep) / TOTAL_STEPS;
-                let blkHexMax = part.tStart + (part.total * anchorMax) / TOTAL_STEPS;
-                if (blkHexMax > part.tEnd) blkHexMax = part.tEnd;
-                const blkKeySpan = blkHexMax > blkHexMin ? (blkHexMax - blkHexMin) : 0n;
-                let fHexMin = blkHexMin;
-                let fHexMax = blkHexMax;
-                if (!isCosetActive && blkKeySpan > targetKeySpan) {
-                    const keyRoom = blkKeySpan - targetKeySpan;
-                    let r160 = 0n;
-                    if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
-                        const u32 = new Uint32Array(5);
-                        crypto.getRandomValues(u32);
-                        for (let ri = 0; ri < 5; ri++) r160 = (r160 << 32n) | BigInt(u32[ri]);
-                    } else {
-                        for (let ri = 0; ri < 5; ri++) r160 = (r160 << 32n) | BigInt(Math.floor(Math.random() * 0x100000000));
-                    }
-                    fHexMin = blkHexMin + ((r160 * (keyRoom + 1n)) >> 160n);
-                    fHexMax = fHexMin + targetKeySpan;
-                    if (fHexMax > part.tEnd) fHexMax = part.tEnd;
-                }
-                let nMin = ((fHexMin - part.tStart) * TOTAL_STEPS) / part.total;
-                let nMax = nMin + minFeistelSpan;
+                let nMax = nMin + curW;
                 if (nMax > part.partMaxStep) {
                     nMax = part.partMaxStep;
-                    nMin = part.partMaxStep > minFeistelSpan ? (part.partMaxStep - minFeistelSpan) : part.partMinStep;
+                    nMin = part.partMaxStep > curW ? (part.partMaxStep - curW) : part.partMinStep;
                 }
                 if (nMin < part.partMinStep) nMin = part.partMinStep;
+                const fHexMin = part.tStart + (part.total * nMin) / TOTAL_STEPS;
+                let fHexMax = part.tStart + (part.total * nMax) / TOTAL_STEPS;
+                if (fHexMax > part.tEnd) fHexMax = part.tEnd;
                 isSliderSyncBusy = true;
                 try {
                     minEl.value = Number(nMin);
@@ -2812,8 +2899,7 @@ function setSliderRegime(regime, isRemoteSync = false, forceState = null) {
         const labels = {
             'AUTO': '🔄 Akıllı Rejim (Dinamik Döngü)',
             'SQRT': '🦚 Karekök Rezonansı (O(√N) Kuadratik Sıçrama)',
-            'WEYL': '🌀 Weyl Altın Oran Fraktal Sıçraması (Ergodik Kafes)',
-            'FEISTEL': '🧩 2-Adik / Feistel + Bayezyen (%0 Çakışmalı Blok Dağıtıcısı)'
+            'FEISTEL': '🧩 %0 Çakışmalı Bayezyen Blok Dağıtıcısı'
         };
         const timing = (typeof getAutoSliderIntervalAndStep === 'function') ? getAutoSliderIntervalAndStep() : null;
         const dwellInfo = timing ? ` [⏱️ ${(timing.intervalMs / 1000).toFixed(1)} sn/adım]` : '';
@@ -2909,12 +2995,11 @@ function updateRegimeButtonStyles() {
 
     const colors = {
         'SQRT':      { solidBg: '#0284c7', border: '#38bdf8', text: '#ffffff', shadow: 'rgba(2,132,199,0.85)' },
-        'WEYL':      { solidBg: '#06b6d4', border: '#22d3ee', text: '#ffffff', shadow: 'rgba(6,182,212,0.85)' },
         'FEISTEL':   { solidBg: '#7c3aed', border: '#a78bfa', text: '#ffffff', shadow: 'rgba(124,58,237,0.85)' }
     };
 
-    ['SQRT', 'WEYL', 'FEISTEL'].forEach(r => {
-        const idMap = { 'SQRT': 'Sqrt', 'WEYL': 'Weyl', 'FEISTEL': 'Feistel' };
+    ['SQRT', 'FEISTEL'].forEach(r => {
+        const idMap = { 'SQRT': 'Sqrt', 'FEISTEL': 'Feistel' };
         const b = document.getElementById('btnRegime' + idMap[r]);
         if (!b) return;
 
@@ -3019,7 +3104,7 @@ function toggleSpeedMode(speed, isRemoteSync = false, forceState = null) {
         if (!isRemoteSync && typeof showToast === 'function') {
             const scopeText = (part && part.isPartitioned) ? ` (Sekme #${part.tabIndex + 1} Kendi Aralığında)` : '';
             const effReg = getEffectiveSliderRegime();
-            const regLabel = effReg === 'FEISTEL' ? '🧩 Feistel' : (effReg === 'WEYL' ? '🌀 Weyl' : '🦚 √N Karekök');
+            const regLabel = effReg === 'FEISTEL' ? '🧩 Feistel' : '🦚 √N Karekök';
             const timing = (typeof getAutoSliderIntervalAndStep === 'function') ? getAutoSliderIntervalAndStep() : null;
             const multiNote = (timing && timing.puzzleCount > 1) ? `<br><span style="font-size:10.5px; color:#38bdf8;">Çoklu Seçim: ${timing.puzzleCount} bulmaca için ${(timing.intervalMs / 1000).toFixed(2)} sn/adım (×${timing.multiFactor.toFixed(2)})</span>` : '';
             if (typeof isRunning !== 'undefined' && isRunning) {
@@ -3163,7 +3248,7 @@ function stepAutoSlider() {
     // Yalnızca kullanıcı tam uzaydayken (%95+) otomatik tarayıcı penceresi oluşturulur.
     // Kullanıcının mikroskobik olarak daralttığı pencere boyutu (span, örn: +1 adım) KESİNLİKLE KORUNUR!
     if (span >= (partSpan * 95n / 100n)) {
-        if (effRegime === 'SQRT' || effRegime === 'WEYL') {
+        if (effRegime === 'SQRT') {
             span = partSpan / 16n;
         } else {
             span = (autoSliderSpeed === 'MICRO' ? (partSpan / 40n) : (partSpan / 16n));
@@ -3200,68 +3285,32 @@ function stepAutoSlider() {
     let feistelExactHexMin = null, feistelExactHexMax = null;
 
     if (effRegime === 'FEISTEL' && typeof window !== 'undefined' && window.SiriusFeistelBayesian) {
-        // 🧩 %0 CAKISMALI 2-ADIK / FEISTEL + BAYEZYEN BLOK DAGITICISI (BigInt Bitirilebilir Pencere: 2^30 Standart / 2^46 Kanguru)
+        // 🧩 %0 CAKISMALI 2-ADIK / FEISTEL + BAYEZYEN BLOK DAGITICISI (Weyl gibi kullanıcının ayarladığı pencere genişliğini koruyarak sıçrar!)
         const target = (typeof getActiveTarget === 'function') ? getActiveTarget() : null;
         const puzzleId = target ? target.id : 71;
+        if (span >= (partSpan * 90n / 100n)) {
+            span = partSpan / 16n;
+            if (span < 1000n) span = 1000n;
+        }
+        const availableSpan = partSpan > span ? (partSpan - span) : 1n;
         const claim = window.SiriusFeistelBayesian.claimNextBlock(puzzleId, {
             tabIndex: part.tabIndex || 0,
             totalTabs: part.totalTabs || 1,
             partMinStep,
-            partMaxStep,
+            partMaxStep: partMinStep + availableSpan,
             markPreviousScanned: true
         });
-        const isCosetActive = (typeof isPrefixFilterActive !== 'undefined' && isPrefixFilterActive && typeof isPrefixAutoJump !== 'undefined' && isPrefixAutoJump);
-        const minFeistelSpan = isCosetActive ? 1000000n : 1n;
-        const isSqrtMode = (typeof selectedAlgorithm === 'string') && (selectedAlgorithm.startsWith('KANGAROO') || selectedAlgorithm === 'BSGS_BLOOM' || selectedAlgorithm === 'MULTI_TARGET_RHO' || selectedAlgorithm === 'GLV_LATTICE_2D');
-        const targetKeySpan = isSqrtMode ? (1n << 46n) : (1n << 30n);
-        const blkHexMin = tStart + (total * claim.minStep) / TOTAL_STEPS;
-        let blkHexMax = tStart + (total * claim.maxStep) / TOTAL_STEPS;
-        if (blkHexMax > tEnd) blkHexMax = tEnd;
-        const blkKeySpan = blkHexMax > blkHexMin ? (blkHexMax - blkHexMin) : 0n;
-        if (!isCosetActive && blkKeySpan > targetKeySpan) {
-            const keyRoom = blkKeySpan - targetKeySpan;
-            let r160 = 0n;
-            if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
-                const u32 = new Uint32Array(5);
-                crypto.getRandomValues(u32);
-                for (let ri = 0; ri < 5; ri++) r160 = (r160 << 32n) | BigInt(u32[ri]);
-            } else {
-                for (let ri = 0; ri < 5; ri++) r160 = (r160 << 32n) | BigInt(Math.floor(Math.random() * 0x100000000));
-            }
-            feistelExactHexMin = blkHexMin + ((r160 * (keyRoom + 1n)) >> 160n);
-            feistelExactHexMax = feistelExactHexMin + targetKeySpan;
-            if (feistelExactHexMax > tEnd) feistelExactHexMax = tEnd;
-            nextMin = ((feistelExactHexMin - tStart) * TOTAL_STEPS) / total;
-            nextMax = nextMin + minFeistelSpan;
-        } else {
-            nextMin = claim.minStep;
-            nextMax = nextMin + minFeistelSpan;
-        }
+        nextMin = claim.minStep;
+        nextMax = nextMin + span;
         if (nextMax > partMaxStep) {
             nextMax = partMaxStep;
-            nextMin = partMaxStep > minFeistelSpan ? (partMaxStep - minFeistelSpan) : partMinStep;
+            nextMin = partMaxStep > span ? (partMaxStep - span) : partMinStep;
         }
         if (claim.wrappedEpoch && typeof showToast === 'function') {
             showToast(`🧩 Bulmaca #${puzzleId}: Tüm açık bloklar %0 çakışmayla tarandı! Tur #${claim.stats.epoch} başladı.`);
         }
         if (typeof window.refreshBayesianTrackerModal === 'function') {
             window.refreshBayesianTrackerModal();
-        }
-    } else if (effRegime === 'WEYL') {
-        // 🌀 AİLE 3 — WEYL ALTIN ORAN FRAKTAL SIÇRAMASI (Steinhaus Düşük Ayrışımlı Altın Dizi):
-        // Kaydıraç arama uzayını Altın Oran adımıyla (×0.6180339887...) ergodik olarak sıçrar.
-        if (span >= (partSpan * 90n / 100n)) {
-            span = partSpan / 16n;
-            if (span < 1000n) span = 1000n;
-        }
-        const availableSpan = partSpan > span ? (partSpan - span) : 1n;
-        weylAccum = (weylAccum + WEYL_GOLDEN_STEP) % TOTAL_STEPS;
-        const offset = (weylAccum * availableSpan) / TOTAL_STEPS;
-        nextMin = partMinStep + offset;
-        nextMax = nextMin + span;
-        if (nextMax > partMaxStep) {
-            nextMax = partMaxStep;
-            nextMin = partMaxStep > span ? partMaxStep - span : partMinStep;
         }
     } else {
         // 🦚 AİLE 4 — ÇOK-ÖLÇEKLİ SOLUKLANMA (Multi-Scale Breathing) & KAREKÖK REZONANSI (O(√N)):
@@ -5692,7 +5741,7 @@ function handleRemoteSwarmSync(data) {
                 }
             }
         } else if (data.settingType === 'SLIDER_REGIME') {
-            if (data.regime && ['AUTO', 'SQRT', 'WEYL', 'FEISTEL'].includes(data.regime)) {
+            if (data.regime && ['AUTO', 'SQRT', 'FEISTEL'].includes(data.regime)) {
                 setSliderRegime(data.regime, true, true);
                 if (data.regime === 'AUTO') {
                     toggleSpeedMode('AUTO', true, true);
@@ -5701,7 +5750,6 @@ function handleRemoteSwarmSync(data) {
                     const regimeLabels = {
                         'AUTO': '🔄 Akıllı',
                         'SQRT': '🦚 Karekök O(√N)',
-                        'WEYL': '🌀 Weyl Altın',
                         'FEISTEL': '🧩 Feistel'
                     };
                     showStatusToast(`⚡ Sürü Eşitlemesi: Kaydıraç Rejimi "${regimeLabels[data.regime] || data.regime}" senkronize edildi.`);
@@ -5976,7 +6024,7 @@ function initKangarooSwarmChannel() {
                                 if (typeof onThreadCountSelectChange === 'function') onThreadCountSelectChange(true);
                             }
                         }
-                        if (data.sliderRegime && ['AUTO', 'SQRT', 'WEYL', 'FEISTEL'].includes(data.sliderRegime)) {
+                        if (data.sliderRegime && ['AUTO', 'SQRT', 'FEISTEL'].includes(data.sliderRegime)) {
                             setSliderRegime(data.sliderRegime, true, true);
                         } else if (!data.sliderRegime && autoSliderRegime !== null) {
                             autoSliderRegime = null;
@@ -6369,7 +6417,7 @@ function recalculateKangarooRoles() {
             } else if (!leader.isAutoSliderActive && isAutoSliderActive) {
                 toggleSpeedMode(autoSliderSpeed || 'AUTO', true, false);
             }
-            if (leader.sliderRegime && ['AUTO', 'SQRT', 'WEYL', 'FEISTEL'].includes(leader.sliderRegime)) {
+            if (leader.sliderRegime && ['AUTO', 'SQRT', 'FEISTEL'].includes(leader.sliderRegime)) {
                 if (autoSliderRegime !== leader.sliderRegime) {
                     setSliderRegime(leader.sliderRegime, true, true);
                 }
@@ -14077,7 +14125,7 @@ function getCurrentWorkerConfig() {
         isOrthogonalWorker: (function() {
             const isKangaroo = typeof selectedAlgorithm === 'string' && selectedAlgorithm.startsWith('KANGAROO');
             const effRegime = (typeof getEffectiveSliderRegime === 'function') ? getEffectiveSliderRegime() : 'AUTO';
-            return isAutoSliderActive && (effRegime === 'WEYL' || (effRegime === 'AUTO' && !isKangaroo));
+            return isAutoSliderActive && (effRegime === 'AUTO' && !isKangaroo);
         })(),
         sliderRegime: (typeof autoSliderRegime !== 'undefined') ? autoSliderRegime : null,
         sliderSpeedMode: (typeof autoSliderSpeed !== 'undefined') ? autoSliderSpeed : null,
