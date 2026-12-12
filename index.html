@@ -1752,9 +1752,9 @@
             <div class="sweep-sub-row">
                 <div class="auto-slider-buttons-wrapper">
                     <div id="groupAutoSliderSpeed" class="auto-slider-speed-group" style="flex:0 0 auto; padding:2px 4px; gap:4px;">
-                        <span style="color:#94a3b8; font-size:11px; user-select:none; flex-shrink:0;" title="Kaydıraç Adım Süresi">⏱️</span>
-                        <input type="number" id="autoSliderTimeVal" min="1" max="9999" value="10" onchange="onAutoSliderTimeChange(false)" oninput="onAutoSliderTimeChange(true)" title="Kaydıraç Adım Süresi" style="width:46px; height:20px; background:#0f172a; color:#38bdf8; border:1px solid #334155; border-radius:4px; font-size:11px; font-family:monospace; font-weight:bold; text-align:center; padding:0 4px; outline:none; box-sizing:border-box;">
-                        <select id="autoSliderTimeUnit" onchange="onAutoSliderTimeChange(false)" title="Zaman Birimi (sn / dk / sa)" style="width:46px; height:20px; background:#0f172a; color:#e2e8f0; border:1px solid #334155; border-radius:4px; font-size:11px; font-family:monospace; padding:0 2px; outline:none; cursor:pointer; box-sizing:border-box;">
+                        <input type="number" id="autoSliderTimeVal" min="0.2" max="9999" step="any" value="10" onchange="onAutoSliderTimeChange(false)" oninput="onAutoSliderTimeChange(true)" title="Kaydıraç Adım Süresi (en düşük 0.2 sn / 200 ms)" style="width:46px; height:20px; background:#0f172a; color:#38bdf8; border:1px solid #334155; border-radius:4px; font-size:11px; font-family:monospace; font-weight:bold; text-align:center; padding:0 4px; outline:none; box-sizing:border-box;">
+                        <select id="autoSliderTimeUnit" onchange="onAutoSliderTimeChange(false)" title="Zaman Birimi (ms / sn / dk / sa)" style="width:46px; height:20px; background:#0f172a; color:#e2e8f0; border:1px solid #334155; border-radius:4px; font-size:11px; font-family:monospace; padding:0 2px; outline:none; cursor:pointer; box-sizing:border-box;">
+                            <option value="1">ms</option>
                             <option value="1000" selected>sn</option>
                             <option value="60000">dk</option>
                             <option value="3600000">sa</option>
@@ -2682,21 +2682,27 @@ const AUTO_SLIDER_SPEEDS = {
 function getCustomAutoSliderMs() {
     const valEl = document.getElementById('autoSliderTimeVal');
     const unitEl = document.getElementById('autoSliderTimeUnit');
-    const rawVal = valEl ? parseInt(valEl.value, 10) : parseInt(localStorage.getItem('sirius_slider_time_val') || '10', 10);
-    const val = (isNaN(rawVal) || rawVal < 1) ? 1 : Math.min(9999, rawVal);
     const rawUnit = unitEl ? parseInt(unitEl.value, 10) : parseInt(localStorage.getItem('sirius_slider_time_unit') || '1000', 10);
-    const unit = (rawUnit === 60000 || rawUnit === 3600000) ? rawUnit : 1000;
-    const unitTxt = (unit === 3600000) ? 'sa' : ((unit === 60000) ? 'dk' : 'sn');
-    const ms = Math.max(1000, val * unit);
+    const unit = (rawUnit === 1 || rawUnit === 60000 || rawUnit === 3600000) ? rawUnit : 1000;
+    const unitTxt = (unit === 3600000) ? 'sa' : ((unit === 60000) ? 'dk' : ((unit === 1) ? 'ms' : 'sn'));
+    const rawStr = valEl ? String(valEl.value || '') : String(localStorage.getItem('sirius_slider_time_val') || '10');
+    const rawVal = parseFloat(rawStr.replace(',', '.'));
+    const minVal = (unit === 1) ? 200 : ((unit === 1000) ? 0.2 : 0.05);
+    const val = (isNaN(rawVal) || rawVal < minVal) ? minVal : Math.min(9999, rawVal);
+    const ms = Math.max(200, Math.round(val * unit));
     AUTO_SLIDER_SPEEDS.CUSTOM.intervalMs = ms;
-    AUTO_SLIDER_SPEEDS.CUSTOM.label = `⏱️ ${val} ${unitTxt}`;
+    AUTO_SLIDER_SPEEDS.CUSTOM.label = `${val} ${unitTxt}`;
     AUTO_SLIDER_SPEEDS.AUTO.intervalMs = ms;
-    AUTO_SLIDER_SPEEDS.AUTO.label = `⏱️ ${val} ${unitTxt}`;
+    AUTO_SLIDER_SPEEDS.AUTO.label = `${val} ${unitTxt}`;
     return { ms, val, unit, unitTxt };
 }
 
 function onAutoSliderTimeChange(isTyping = false) {
     const info = getCustomAutoSliderMs();
+    if (!isTyping) {
+        const valEl = document.getElementById('autoSliderTimeVal');
+        if (valEl) valEl.value = String(info.val);
+    }
     try {
         localStorage.setItem('sirius_slider_time_val', String(info.val));
         localStorage.setItem('sirius_slider_time_unit', String(info.unit));
@@ -2722,8 +2728,10 @@ function onAutoSliderTimeChange(isTyping = false) {
         const savedUnit = localStorage.getItem('sirius_slider_time_unit');
         const valEl = document.getElementById('autoSliderTimeVal');
         const unitEl = document.getElementById('autoSliderTimeUnit');
-        if (valEl && savedVal && !isNaN(parseInt(savedVal, 10))) valEl.value = String(Math.max(1, Math.min(9999, parseInt(savedVal, 10))));
-        if (unitEl && (savedUnit === '1000' || savedUnit === '60000' || savedUnit === '3600000')) unitEl.value = savedUnit;
+        if (unitEl && (savedUnit === '1' || savedUnit === '1000' || savedUnit === '60000' || savedUnit === '3600000')) unitEl.value = savedUnit;
+        const restoredMin = (unitEl && unitEl.value === '1') ? 200 : ((unitEl && unitEl.value === '1000') ? 0.2 : 0.05);
+        const parsedSavedVal = savedVal ? parseFloat(String(savedVal).replace(',', '.')) : NaN;
+        if (valEl && !isNaN(parsedSavedVal)) valEl.value = String(Math.max(restoredMin, Math.min(9999, parsedSavedVal)));
         getCustomAutoSliderMs();
     } catch (_) {}
 })();
@@ -3019,12 +3027,12 @@ function toggleRegimeAuto(isRemoteSync = false, forceState = null) {
 
 function updateRegimeButtonStyles() {
     let activeRegime = null;
-    const isAutoMode = (autoSliderRegime === 'AUTO');
+    const isAutoMode = Boolean(isAutoSliderActive && autoSliderRegime === 'AUTO');
 
-    if (autoSliderRegime && autoSliderRegime !== 'AUTO') {
+    if (isAutoSliderActive && autoSliderRegime && autoSliderRegime !== 'AUTO') {
         // Kullanıcı 🦚, 🌀 veya 🧩 butonlarından birini manuel kilitledi:
         activeRegime = autoSliderRegime;
-    } else if (isAutoMode || isAutoSliderActive) {
+    } else if (isAutoSliderActive) {
         // Akıllı Rejim veya Kaydıraç Taraması devrede:
         // Yalnızca kaydıracın fiilen icra ettiği son rejim yanar (asla keyfi değişmez):
         activeRegime = lastExecutedSliderRegime || (typeof getEffectiveSliderRegime === 'function' ? getEffectiveSliderRegime() : 'SQRT');
@@ -3090,10 +3098,9 @@ function toggleSpeedMode(speed, isRemoteSync = false, forceState = null) {
         isAutoSliderActive = false;
         autoSliderSpeed = null;
         stopAutoSliderTimer();
-        // Hız Oto kapatıldığında rejim de AUTO ise birlikte kapat ki sekmelerde açık kalmasın
-        if (autoSliderRegime === 'AUTO') {
-            autoSliderRegime = null;
-        }
+        // Kaydıraç kapatıldığında aktif rejim butonunun hayalet-aktif kalmasını önle
+        autoSliderRegime = null;
+        lastExecutedSliderRegime = null;
         if (typeof currentSwarmTotal !== 'undefined' && currentSwarmTotal > 1) {
             applySwarmPartitioning(currentSwarmIndex, currentSwarmTotal);
         }
@@ -3470,7 +3477,7 @@ function stepAutoSlider() {
         // zamanlayıcı jitter'ı nedeniyle adımlar sessizce atlanmaz.
         if (typeof isRunning !== 'undefined' && isRunning) {
             lastAutoSliderBroadcastTime = Date.now();
-            broadcastWorkerConfig();
+            broadcastWorkerConfig(true);
         }
     } finally {
         isSliderSyncBusy = false;
@@ -7792,6 +7799,11 @@ function selectSinglePuzzle(p, isRemoteSync = false) {
         if (chkSlider) chkSlider.checked = true;
         if (typeof stopAutoSliderTimer === 'function') stopAutoSliderTimer();
         isAutoSliderActive = false;
+        autoSliderRegime = null;
+        lastExecutedSliderRegime = null;
+        autoSliderSpeed = null;
+        if (typeof updateRegimeButtonStyles === 'function') updateRegimeButtonStyles();
+        if (typeof updateSpeedButtonStyles === 'function') updateSpeedButtonStyles();
 
         if (typeof showToast === 'function') {
             const qStr = solvedInfo.pct < 25 ? 'Çeyrek 1 (%0-%25)' : (solvedInfo.pct < 50 ? 'Çeyrek 2 (%25-%50)' : (solvedInfo.pct < 75 ? 'Çeyrek 3 (%50-%75)' : 'Çeyrek 4 (%75-%100)'));
@@ -7805,6 +7817,9 @@ function selectSinglePuzzle(p, isRemoteSync = false) {
         sliderMinHex = pStart;
         const pTotal = pEnd > pStart ? pEnd - pStart : 1n;
         sliderMaxHex = pStart + (pTotal * 50000000000n / 1000000000000n);
+        if (autoSliderRegime === 'FEISTEL' && typeof stepAutoSlider === 'function') {
+            try { stepAutoSlider(); } catch (_) {}
+        }
         startAutoSliderTimer();
     } else {
         sliderMinHex = pStart;
@@ -11286,6 +11301,17 @@ const FastH = (function () {
         } while (x >= B);
         return x;
     }
+    const _hydratedQfMap = new Map();
+    const _hydratedUPermMap = new Map();
+    const _hydratedSeqBlkMap = new Map();
+    const _hydratedShMap = new Map();
+    const _hydratedAlignedMap = new Map();
+    let _workerLastCpSentMs = 0;
+    function _parseBigIntHexSafe(hexStr) {
+        if (typeof hexStr !== 'string' || !hexStr) return null;
+        try { return BigInt('0x' + hexStr); } catch (_) { return null; }
+    }
+
     // 🎯 EVRENSEL 511-HİZALI SIFIR-TEKRARLI SÜPER-BLOK FEISTEL BİİJEKSİYONU
     // Her süper-blok 257 × 511 = 131.327 anahtarlık ardışık _seqRefill penceresini tarar;
     // süper-bloklar arası 4-tur Cycle-Walking Feistel ile %0 tekrar + %100 tam kapsama sağlar!
@@ -11313,9 +11339,17 @@ const FastH = (function () {
             const BURST = 257n;
             const superBlocks = (totalCells + BURST - 1n) / BURST;
             const seed64 = (workerSessionSeed64() ^ algoSalt64 ^ (wId * 0x9E3779B97F4A7C15n)) & 0xFFFFFFFFFFFFFFFFn;
-            const curSuper = (superBlocks >= 2n) ? _workerFeistelPermute(0n, superBlocks, seed64) : 0n;
+            const alignTag = (stateMap === _robertsBioMap ? 'R|' : 'H|') + sig;
+            const hydAlign = _hydratedAlignedMap.get(alignTag);
+            let stepIdx = 0n, inSuper = 0n;
+            if (hydAlign) {
+                stepIdx = superBlocks > 0n ? (hydAlign.s % superBlocks) : 0n;
+                inSuper = (hydAlign.i >= 0n && hydAlign.i < 257n) ? hydAlign.i : 0n;
+                _hydratedAlignedMap.delete(alignTag);
+            }
+            const curSuper = (superBlocks >= 2n) ? _workerFeistelPermute(stepIdx, superBlocks, seed64) : 0n;
             if (stateMap.size >= 2048) { const _ok = stateMap.keys().next().value; if (_ok !== undefined) stateMap.delete(_ok); }
-            st = { sMin, sMax, totalCells, superBlocks, seed64, stepIdx: 0n, curSuper, inSuper: 0n };
+            st = { sMin, sMax, totalCells, superBlocks, seed64, stepIdx, curSuper, inSuper };
             stateMap.set(sig, st);
         }
         const cellIdx = st.curSuper * 257n + st.inSuper;
@@ -11357,8 +11391,15 @@ const FastH = (function () {
                     ? (seedKeyBig - bMin)
                     : 0n;
                 const seed64 = (workerSessionSeed64() ^ (rawSeed & 0xFFFFFFFFFFFFFFFFn) ^ ((rawSeed >> 64n) & 0xFFFFFFFFFFFFFFFFn) ^ (BigInt(wId >= 0 ? wId : 0) * 0x9E3779B97F4A7C15n)) & 0xFFFFFFFFFFFFFFFFn;
-                const curBlockIdx = (totalBlocks >= 2n) ? _workerFeistelPermute(0n, totalBlocks, seed64) : 0n;
-                saved = { sMin, sMax, totalBlocks, seed64, stepIdx: 0n, curBlockIdx, anchorInBlock: 0 };
+                const hydUP = _hydratedUPermMap.get(sig);
+                let stepIdx = 0n, anchorInBlock = 0;
+                if (hydUP) {
+                    stepIdx = totalBlocks > 0n ? (hydUP.s % totalBlocks) : 0n;
+                    anchorInBlock = (hydUP.a >= 0 && hydUP.a < 257) ? hydUP.a : 0;
+                    _hydratedUPermMap.delete(sig);
+                }
+                const curBlockIdx = (totalBlocks >= 2n) ? _workerFeistelPermute(stepIdx, totalBlocks, seed64) : 0n;
+                saved = { sMin, sMax, totalBlocks, seed64, stepIdx, curBlockIdx, anchorInBlock };
             }
             _uPermBlkState = saved;
         }
@@ -11425,7 +11466,14 @@ const FastH = (function () {
                         if (coprimeStep >= totalBlocks) coprimeStep = 1n;
                     }
                 }
-                saved = { sMin, sMax, totalBlocks, coprimeStep, blockIdx: startBlock, anchorInBlock: 0, hfFlag };
+                let initBlockIdx = startBlock, initAnchor = 0;
+                const hydSB = _hydratedSeqBlkMap.get(_seqBlkActiveSig);
+                if (hydSB) {
+                    initBlockIdx = totalBlocks > 0n ? (hydSB.b % totalBlocks) : 0n;
+                    initAnchor = (hydSB.a >= 0 && hydSB.a < 257) ? hydSB.a : 0;
+                    _hydratedSeqBlkMap.delete(_seqBlkActiveSig);
+                }
+                saved = { sMin, sMax, totalBlocks, coprimeStep, blockIdx: initBlockIdx, anchorInBlock: initAnchor, hfFlag };
             }
             _seqBlkState = saved;
         }
@@ -11507,7 +11555,14 @@ const FastH = (function () {
                     }
                 }
                 const seedMask = Number((workerSessionSeed64() ^ (BigInt(wId >= 0 ? wId : 0) * 10133n)) & 0x3FFFn);
-                saved = { sMin, sMax, totalBlocks, fullTiles, coprimeStep, seedMask, stepIdx: 0n, anchorInBlock: 0 };
+                const hydSh = _hydratedShMap.get(sig);
+                let stepIdx = 0n, anchorInBlock = 0;
+                if (hydSh) {
+                    stepIdx = totalBlocks > 0n ? (hydSh.s % totalBlocks) : 0n;
+                    anchorInBlock = (hydSh.a >= 0 && hydSh.a < 257) ? hydSh.a : 0;
+                    _hydratedShMap.delete(sig);
+                }
+                saved = { sMin, sMax, totalBlocks, fullTiles, coprimeStep, seedMask, stepIdx, anchorInBlock };
             }
             _shState = saved;
         }
@@ -12127,6 +12182,152 @@ const FastH = (function () {
     const workerGlv6xCursorMap = new Map();
     const workerQuantumFusionMap = new Map();
 
+    function hydrateWorkerCheckpoints(cp) {
+        if (!cp || typeof cp !== 'object') return;
+        if (cp.glv && typeof cp.glv === 'object') {
+            for (const [sig, hx] of Object.entries(cp.glv)) {
+                const v = _parseBigIntHexSafe(hx);
+                if (v !== null) workerGlv6xCursorMap.set(sig, v);
+            }
+        }
+        if (cp.qf && typeof cp.qf === 'object') {
+            for (const [sig, obj] of Object.entries(cp.qf)) {
+                if (!obj) continue;
+                const sVal = _parseBigIntHexSafe(obj.s);
+                const bVal = Number(obj.b || 0);
+                if (sVal !== null) _hydratedQfMap.set(sig, { s: sVal, b: Number.isFinite(bVal) ? bVal : 0 });
+            }
+        }
+        if (cp.seq && typeof cp.seq === 'object') {
+            for (const [sig, hx] of Object.entries(cp.seq)) {
+                const v = _parseBigIntHexSafe(hx);
+                if (v !== null) _seqCursorMap.set(sig, { seqKey: v, pt: null, ptKey: null });
+            }
+        }
+        if (cp.uperm && typeof cp.uperm === 'object') {
+            for (const [sig, obj] of Object.entries(cp.uperm)) {
+                if (!obj) continue;
+                const sVal = _parseBigIntHexSafe(obj.s);
+                const aVal = Number(obj.a || 0);
+                if (sVal !== null) _hydratedUPermMap.set(sig, { s: sVal, a: Number.isFinite(aVal) ? aVal : 0 });
+            }
+        }
+        if (cp.seqblk && typeof cp.seqblk === 'object') {
+            for (const [sig, obj] of Object.entries(cp.seqblk)) {
+                if (!obj) continue;
+                const bVal = _parseBigIntHexSafe(obj.b);
+                const aVal = Number(obj.a || 0);
+                if (bVal !== null) _hydratedSeqBlkMap.set(sig, { b: bVal, a: Number.isFinite(aVal) ? aVal : 0 });
+            }
+        }
+        if (cp.sh && typeof cp.sh === 'object') {
+            for (const [sig, obj] of Object.entries(cp.sh)) {
+                if (!obj) continue;
+                const sVal = _parseBigIntHexSafe(obj.s);
+                const aVal = Number(obj.a || 0);
+                if (sVal !== null) _hydratedShMap.set(sig, { s: sVal, a: Number.isFinite(aVal) ? aVal : 0 });
+            }
+        }
+        if (cp.rob && typeof cp.rob === 'object') {
+            for (const [sig, obj] of Object.entries(cp.rob)) {
+                if (!obj) continue;
+                const sVal = _parseBigIntHexSafe(obj.s);
+                const iVal = _parseBigIntHexSafe(obj.i);
+                if (sVal !== null) _hydratedAlignedMap.set('R|' + sig, { s: sVal, i: iVal !== null ? iVal : 0n });
+            }
+        }
+        if (cp.hd && typeof cp.hd === 'object') {
+            for (const [sig, obj] of Object.entries(cp.hd)) {
+                if (!obj) continue;
+                const sVal = _parseBigIntHexSafe(obj.s);
+                const iVal = _parseBigIntHexSafe(obj.i);
+                if (sVal !== null) _hydratedAlignedMap.set('H|' + sig, { s: sVal, i: iVal !== null ? iVal : 0n });
+            }
+        }
+        if (cp.ctr && typeof cp.ctr === 'object') {
+            const c = cp.ctr;
+            if (Number.isFinite(Number(c.hi))) hilbertStep = Number(c.hi);
+            if (Number.isFinite(Number(c.sb))) workerSobolStep = Number(c.sb);
+            if (Number.isFinite(Number(c.ssb))) workerScrambledSobolStep = Number(c.ssb);
+            const ha = _parseBigIntHexSafe(c.ha); if (ha !== null) workerHaltonStep = ha;
+            const we = _parseBigIntHexSafe(c.we); if (we !== null) workerWeylStep = we;
+            const co = _parseBigIntHexSafe(c.co); if (co !== null) workerCoprimeStep = co;
+            const kr = _parseBigIntHexSafe(c.kr); if (kr !== null) workerKroneckerStep = kr;
+            const rr = _parseBigIntHexSafe(c.rr); if (rr !== null) workerRobertsRStep = rr;
+            const hf = _parseBigIntHexSafe(c.hf); if (hf !== null) workerHexFreqStep = hf;
+        }
+    }
+
+    function _sliceTailEntries(mapObj, limit) {
+        const entries = Array.from(mapObj.entries());
+        return entries.length > limit ? entries.slice(entries.length - limit) : entries;
+    }
+
+    function buildWorkerCheckpoint(force = false) {
+        const nowMs = Date.now();
+        if (!force && (nowMs - _workerLastCpSentMs) < 1000) return null;
+        _workerLastCpSentMs = nowMs;
+        const glv = {};
+        for (const [sig, val] of _sliceTailEntries(workerGlv6xCursorMap, 24)) {
+            if (typeof val === 'bigint') glv[sig] = val.toString(16);
+        }
+        if (workerGlv6xSig && typeof workerGlv6xCursor === 'bigint') {
+            glv[workerGlv6xSig] = workerGlv6xCursor.toString(16);
+        }
+        const qf = {};
+        for (const [sig, st] of _sliceTailEntries(workerQuantumFusionMap, 24)) {
+            if (st && typeof st.stepIdx === 'bigint') qf[sig] = { s: st.stepIdx.toString(16), b: Number(st.blocksLeft || 0) };
+        }
+        const seq = {};
+        for (const [sig, st] of _sliceTailEntries(_seqCursorMap, 24)) {
+            if (st && typeof st.seqKey === 'bigint') seq[sig] = st.seqKey.toString(16);
+        }
+        if (_seqActiveSig && typeof _seqKey === 'bigint') {
+            seq[_seqActiveSig] = _seqKey.toString(16);
+        }
+        const uperm = {};
+        for (const [sig, st] of _sliceTailEntries(_uPermBlkMap, 24)) {
+            if (st && typeof st.stepIdx === 'bigint') uperm[sig] = { s: st.stepIdx.toString(16), a: Number(st.anchorInBlock || 0) };
+        }
+        if (_uPermBlkSig && _uPermBlkState && typeof _uPermBlkState.stepIdx === 'bigint') {
+            uperm[_uPermBlkSig] = { s: _uPermBlkState.stepIdx.toString(16), a: Number(_uPermBlkState.anchorInBlock || 0) };
+        }
+        const seqblk = {};
+        for (const [sig, st] of _sliceTailEntries(_seqBlkCursorMap, 24)) {
+            if (st && typeof st.blockIdx === 'bigint') seqblk[sig] = { b: st.blockIdx.toString(16), a: Number(st.anchorInBlock || 0) };
+        }
+        if (_seqBlkActiveSig && _seqBlkState && typeof _seqBlkState.blockIdx === 'bigint') {
+            seqblk[_seqBlkActiveSig] = { b: _seqBlkState.blockIdx.toString(16), a: Number(_seqBlkState.anchorInBlock || 0) };
+        }
+        const sh = {};
+        for (const [sig, st] of _sliceTailEntries(_shCursorMap, 24)) {
+            if (st && typeof st.stepIdx === 'bigint') sh[sig] = { s: st.stepIdx.toString(16), a: Number(st.anchorInBlock || 0) };
+        }
+        if (_shActiveSig && _shState && typeof _shState.stepIdx === 'bigint') {
+            sh[_shActiveSig] = { s: _shState.stepIdx.toString(16), a: Number(_shState.anchorInBlock || 0) };
+        }
+        const rob = {};
+        for (const [sig, st] of _sliceTailEntries(_robertsBioMap, 24)) {
+            if (st && typeof st.stepIdx === 'bigint') rob[sig] = { s: st.stepIdx.toString(16), i: (typeof st.inSuper === 'bigint' ? st.inSuper : 0n).toString(16) };
+        }
+        const hd = {};
+        for (const [sig, st] of _sliceTailEntries(_workerHdStateMap, 24)) {
+            if (st && typeof st.stepIdx === 'bigint') hd[sig] = { s: st.stepIdx.toString(16), i: (typeof st.inSuper === 'bigint' ? st.inSuper : 0n).toString(16) };
+        }
+        const ctr = {
+            hi: hilbertStep,
+            sb: workerSobolStep,
+            ssb: workerScrambledSobolStep,
+            ha: workerHaltonStep.toString(16),
+            we: workerWeylStep.toString(16),
+            co: workerCoprimeStep.toString(16),
+            kr: workerKroneckerStep.toString(16),
+            rr: workerRobertsRStep.toString(16),
+            hf: workerHexFreqStep.toString(16)
+        };
+        return { glv, qf, seq, uperm, seqblk, sh, rob, hd, ctr };
+    }
+
     function workerResolveAltBounds(actT, isEffectivePrefix) {
         let s = toBigIntSafe(actT.start || actT.origStart || '1');
         let e = toBigIntSafe(actT.end || actT.origEnd || '2');
@@ -12321,7 +12522,7 @@ const FastH = (function () {
         const glvStdStrat = (cfg && cfg.stdBaseStrategy) ? String(cfg.stdBaseStrategy) : 'START_0';
         const glvStdRatio = (cfg && typeof cfg.stdAlgorithmStartOffsetRatio === 'number') ? cfg.stdAlgorithmStartOffsetRatio : 0.0;
         const useFeistelBlocks = Boolean(isQuantumFusion || glvStdStrat === 'SEQ_BLOCK_PERM' || glvStdRatio === -8.0);
-        const sig = `${isQuantumFusion ? 'QF|' : (forceNoGlv ? 'SEQPM|' : '')}${actT.id}|${s.toString(16)}|${e.toString(16)}|${workerId}|${glvStdStrat}|${glvStdRatio}`;
+        const sig = `${isQuantumFusion ? 'QF|' : (forceNoGlv ? 'SEQPM|' : '')}${actT.id}|${s.toString(16)}|${e.toString(16)}|${workerId}|${(cfg && cfg.totalWorkers) ? cfg.totalWorkers : 1}|${glvStdStrat}|${glvStdRatio}`;
         if (!workerGlv6xScanner) workerGlv6xScanner = new self.SiriusGlv6xScanner({ enableGlv6x: true });
 
         const hasTargetW0 = (typeof workerTargetWords0 !== 'undefined' && workerTargetWords0 && workerTargetWords0.size > 0);
@@ -12418,7 +12619,14 @@ const FastH = (function () {
                     : 0xD6E8FEB86659FD93n;
                 const seed64 = (workerSessionSeed64() ^ orbSeed ^ (wid * 0xBF58476D1CE4E5B9n) ^ (baseOff & 0xFFFFFFFFFFFFFFFFn)) & 0xFFFFFFFFFFFFFFFFn;
                 if (workerQuantumFusionMap.size >= 2048) { const _ok = workerQuantumFusionMap.keys().next().value; if (_ok !== undefined) workerQuantumFusionMap.delete(_ok); }
-                qfState = { sMin, sMax, totalCells, superBlocks, cellShift, seed64, stepIdx: 0n, blocksLeft: 0 };
+                const hydQf = _hydratedQfMap.get(sig);
+                let qfStepIdx = 0n, qfBlocksLeft = 0;
+                if (hydQf) {
+                    qfStepIdx = superBlocks > 0n ? (hydQf.s % superBlocks) : 0n;
+                    qfBlocksLeft = (hydQf.b >= 0 && hydQf.b <= 257) ? hydQf.b : 0;
+                    _hydratedQfMap.delete(sig);
+                }
+                qfState = { sMin, sMax, totalCells, superBlocks, cellShift, seed64, stepIdx: qfStepIdx, blocksLeft: qfBlocksLeft };
                 workerQuantumFusionMap.set(sig, qfState);
             }
         }
@@ -12671,7 +12879,8 @@ const FastH = (function () {
             rangeText: (cfg && cfg.isCircularMode) ? `#${actT.id} | [0x${sHex3}..-0x${eHex3}..]` : `[0x${sHex3}..-0x${eHex3}..]`,
             algoLabel: enableGlv6x
                 ? (useWasmSimd ? '⚡🎯 GLV 6x + P±iG WASM SIMD (6 Anahtar/EC)' : '⚡🎯 GLV 6x + P±iG (6 Anahtar/EC)')
-                : (useWasmSimd ? '⚡🎯 P±iG Çift Yönlü WASM SIMD' : '⚡🎯 P±iG Çift Yönlü Afin Batch')
+                : (useWasmSimd ? '⚡🎯 P±iG Çift Yönlü WASM SIMD' : '⚡🎯 P±iG Çift Yönlü Afin Batch'),
+            cp: buildWorkerCheckpoint(false)
         });
         if (isWorking) scheduleNextWorkerBatch(true);
         return true;
@@ -13748,7 +13957,8 @@ const FastH = (function () {
                 rangeText: currentRangeText,
                 currentPrefix: (isEffectivePrefix && activeWorkerPrefix) ? activeWorkerPrefix : null,
                 currentSuffix: (mode === 'PREFIX' || f === 'PREFIX' || f === 'OMNI_CHAOS') ? activeWorkerSuffix : null,
-                currentGridCell: (mode === 'GRID' || f === 'GRID' || f === 'OMNI_CHAOS') ? activeWorkerGridCell : null
+                currentGridCell: (mode === 'GRID' || f === 'GRID' || f === 'OMNI_CHAOS') ? activeWorkerGridCell : null,
+                cp: buildWorkerCheckpoint(false)
             });
             workerGeneralAccumulatedCount = 0;
         }
@@ -13818,10 +14028,29 @@ const FastH = (function () {
             _seqCursorMap.clear();
             _seqBlkCursorMap.clear();
             _alignedWState.clear();
+            _robertsBioMap.clear();
+            _uPermBlkMap.clear();
+            _shCursorMap.clear();
+            _hydratedQfMap.clear();
+            _hydratedUPermMap.clear();
+            _hydratedSeqBlkMap.clear();
+            _hydratedShMap.clear();
+            _hydratedAlignedMap.clear();
             workerGlv6xCursorMap.clear();
             workerQuantumFusionMap.clear();
             workerGlv6xCursor = null;
             workerGlv6xSig = '';
+            _seqActiveSig = '';
+            _seqKey = null;
+            _seqLastBMin = null;
+            _uPermBlkSig = '';
+            _uPermBlkState = null;
+            _seqBlkActiveSig = '';
+            _seqBlkState = null;
+            _seqBlkLastBMin = null;
+            _shActiveSig = '';
+            _shState = null;
+            _workerLastCpSentMs = 0;
             _hdKey = null;
             _hdSubStep = 0;
             _robertsKey = null;
@@ -13865,6 +14094,7 @@ const FastH = (function () {
             activeWorkerGridCell = (cfg.userGridCell !== undefined && cfg.userGridCell !== null) ? cfg.userGridCell : 0;
             workerPausedOnExhausted = false;
             isWorking = true;
+            if (d.checkpoints) hydrateWorkerCheckpoints(d.checkpoints);
             workBatch();
         } else if (d.cmd === 'updateConfig') {
             cfg = Object.assign(cfg, d.config || {});
@@ -14138,6 +14368,15 @@ function initThreadCountUI() {
 let activeSessionSeedHex = '';
 function getOrRefreshSessionSeedHex(forceNew = false) {
     if (!forceNew && activeSessionSeedHex) return activeSessionSeedHex;
+    if (!forceNew) {
+        try {
+            const savedSeed = localStorage.getItem('SIRIUS_PERSISTENT_SEED_V1');
+            if (savedSeed && /^[0-9a-f]{8,16}$/i.test(savedSeed)) {
+                activeSessionSeedHex = savedSeed.toLowerCase();
+                return activeSessionSeedHex;
+            }
+        } catch (_) {}
+    }
     try {
         const sArr = new Uint32Array(2);
         if (typeof crypto !== 'undefined' && crypto.getRandomValues) crypto.getRandomValues(sArr);
@@ -14146,8 +14385,110 @@ function getOrRefreshSessionSeedHex(forceNew = false) {
     } catch (_) {
         activeSessionSeedHex = Math.floor(Math.random() * 0xFFFFFFFF).toString(16).padStart(8, '0');
     }
+    try { localStorage.setItem('SIRIUS_PERSISTENT_SEED_V1', activeSessionSeedHex); } catch (_) {}
     return activeSessionSeedHex;
 }
+
+const SIRIUS_SCAN_CP_KEY = 'SIRIUS_SCAN_CHECKPOINTS_V1';
+const SIRIUS_SCAN_CP_MAX_SIGS = 32;
+let siriusScanCheckpoints = { v: 1, w: {} };
+let siriusScanCpLoaded = false;
+let siriusScanCpDirty = false;
+let siriusScanCpLastSaveMs = 0;
+
+function trimCpBucket(bucket, maxEntries) {
+    if (!bucket || typeof bucket !== 'object') return {};
+    const keys = Object.keys(bucket);
+    if (keys.length <= maxEntries) return bucket;
+    const out = {};
+    for (let i = keys.length - maxEntries; i < keys.length; i++) {
+        out[keys[i]] = bucket[keys[i]];
+    }
+    return out;
+}
+
+function loadScanCheckpointsFromStorage() {
+    if (siriusScanCpLoaded) return siriusScanCheckpoints;
+    siriusScanCpLoaded = true;
+    try {
+        const raw = localStorage.getItem(SIRIUS_SCAN_CP_KEY);
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && parsed.v === 1 && parsed.w && typeof parsed.w === 'object') {
+                siriusScanCheckpoints = parsed;
+            }
+        }
+    } catch (_) {}
+    if (!siriusScanCheckpoints || typeof siriusScanCheckpoints.w !== 'object') {
+        siriusScanCheckpoints = { v: 1, w: {} };
+    }
+    return siriusScanCheckpoints;
+}
+
+function mergeWorkerCpIntoDoc(doc, wid, cp) {
+    if (!doc.w) doc.w = {};
+    const wk = String(wid);
+    const dst = doc.w[wk] || (doc.w[wk] = {});
+    const mapNames = ['glv', 'qf', 'seq', 'uperm', 'seqblk', 'sh', 'rob', 'hd'];
+    for (let i = 0; i < mapNames.length; i++) {
+        const k = mapNames[i];
+        if (cp[k] && typeof cp[k] === 'object') {
+            dst[k] = trimCpBucket(Object.assign(dst[k] || {}, cp[k]), SIRIUS_SCAN_CP_MAX_SIGS);
+        }
+    }
+    if (cp.ctr && typeof cp.ctr === 'object') {
+        dst.ctr = Object.assign(dst.ctr || {}, cp.ctr);
+    }
+}
+
+function saveScanCheckpointsToStorage(force = false) {
+    const now = Date.now();
+    if (!siriusScanCpDirty || (!force && (now - siriusScanCpLastSaveMs) < 3000)) return;
+    siriusScanCpLastSaveMs = now;
+    siriusScanCpDirty = false;
+    try {
+        let base = { v: 1, w: {} };
+        const raw = localStorage.getItem(SIRIUS_SCAN_CP_KEY);
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && parsed.v === 1 && parsed.w && typeof parsed.w === 'object') {
+                base = parsed;
+            }
+        }
+        const curW = (siriusScanCheckpoints && siriusScanCheckpoints.w) ? siriusScanCheckpoints.w : {};
+        for (const wid of Object.keys(curW)) {
+            if (curW[wid]) mergeWorkerCpIntoDoc(base, wid, curW[wid]);
+        }
+        siriusScanCheckpoints = base;
+        localStorage.setItem(SIRIUS_SCAN_CP_KEY, JSON.stringify(base));
+    } catch (_) {}
+}
+
+function mergeWorkerCheckpoint(wid, cp) {
+    if (!cp || typeof cp !== 'object') return;
+    loadScanCheckpointsFromStorage();
+    mergeWorkerCpIntoDoc(siriusScanCheckpoints, wid, cp);
+    siriusScanCpDirty = true;
+    saveScanCheckpointsToStorage(false);
+}
+
+function getWorkerCheckpointSnapshot(wid) {
+    loadScanCheckpointsFromStorage();
+    const wObj = siriusScanCheckpoints && siriusScanCheckpoints.w ? siriusScanCheckpoints.w[String(wid)] : null;
+    if (!wObj || typeof wObj !== 'object' || Object.keys(wObj).length === 0) return null;
+    try { return JSON.parse(JSON.stringify(wObj)); } catch (_) { return wObj; }
+}
+
+window.resetScanCheckpoints = function() {
+    siriusScanCheckpoints = { v: 1, w: {} };
+    siriusScanCpLoaded = true;
+    siriusScanCpDirty = false;
+    try { localStorage.removeItem(SIRIUS_SCAN_CP_KEY); } catch (_) {}
+    getOrRefreshSessionSeedHex(true);
+};
+
+window.addEventListener('beforeunload', () => saveScanCheckpointsToStorage(true));
+window.addEventListener('pagehide', () => saveScanCheckpointsToStorage(true));
 
 function getCurrentWorkerConfig() {
     const actT = currentTarget || getActiveTarget();
@@ -14524,7 +14865,8 @@ function startWorkerPool(threadCount) {
     stopWorkerPool();
     workerHasReceivedProgress = false;
     const url = getWorkerBlobUrl();
-    getOrRefreshSessionSeedHex(true);
+    getOrRefreshSessionSeedHex(false);
+    loadScanCheckpointsFromStorage();
     const cfg = getCurrentWorkerConfig();
     if (isWebGpuEnabled) {
         startWebGpuForCurrentConfig();
@@ -14535,6 +14877,7 @@ function startWorkerPool(threadCount) {
 
     let anySpawned = false;
     let workerErrors = 0;
+    let anyResumedCp = false;
     for (let i = 0; i < threadCount; i++) {
         try {
             const w = new Worker(url);
@@ -14548,16 +14891,22 @@ function startWorkerPool(threadCount) {
                     huntBatch();
                 }
             };
+            const wCp = getWorkerCheckpointSnapshot(i);
+            if (wCp) anyResumedCp = true;
             w.postMessage({
                 cmd: 'start',
                 workerId: i,
-                config: cfg
+                config: cfg,
+                checkpoints: wCp
             });
             workerPool.push(w);
             anySpawned = true;
         } catch(err) {
             console.warn('[WORKER #' + i + ' BAŞLATMA UYARISI]:', err);
         }
+    }
+    if (anyResumedCp && typeof addLogMsg === 'function') {
+        addLogMsg('💾 Kalıcı İmleç: Önceki oturumda kalınan anahtarlardan %0 tekrarla devam ediliyor.', '#34d399');
     }
 
     // Eğer tarayıcı yerel dosya (file://) veya güvenlik nedeniyle Worker'a izin vermezse ana motor devralır
@@ -14577,6 +14926,7 @@ function startWorkerPool(threadCount) {
 }
 
 function stopWorkerPool() {
+    saveScanCheckpointsToStorage(true);
     if (window.siriusWebGpu) {
         window.siriusWebGpu.stop();
         updateWebGpuBadge();
@@ -15118,6 +15468,9 @@ function handleWorkerMessage(e) {
 
         if (data.type === 'progress') {
             workerHasReceivedProgress = true;
+            if (data.cp && data.workerId !== undefined && typeof mergeWorkerCheckpoint === 'function') {
+                mergeWorkerCheckpoint(data.workerId, data.cp);
+            }
             if (data.totalScanned !== undefined && data.totalScanned > 0) {
                 attempts = data.totalScanned;
             } else if (data.count) {
