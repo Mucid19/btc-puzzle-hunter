@@ -39,7 +39,7 @@
     <!-- Pollard's Kangaroo Engine — gerçek eliptik eğri nokta çarpışma motoru O(√N) -->
     <script src="kangaroo_engine.js?v=v43"></script>
     <script src="webgpu_engine.js?v=v12"></script>
-    <script src="alt_engines.js?v=v6"></script>
+    <script src="alt_engines.js?v=v7"></script>
     <script src="feistel_bayesian_engine.js?v=v5"></script>
     <style>
         :root {
@@ -9653,15 +9653,7 @@ const FastH = (function () {
     }
     return { check, hash160, sha256, ripemd160, hex };
 })();
-    if (typeof elliptic === 'undefined' || typeof CryptoJS === 'undefined') {
-        try {
-            importScripts(
-                'https://cdnjs.cloudflare.com/ajax/libs/elliptic/6.5.4/elliptic.min.js',
-                'https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js',
-                'https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/ripemd160.min.js'
-            );
-        } catch (e) {}
-    }
+    // (Harici CDN yedeği kaldırıldı: elliptic/CryptoJS 'core-libs' ile worker'a zaten gömülü geliyor)
 
     let ec = null;
 

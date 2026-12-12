@@ -505,7 +505,30 @@
             } else {
                 this.giantIdx = this.giantStartIdx;
             }
+            // Rastgele başlangıç kullanıldıysa dilimin başı (başlangıçtan önceki kısım) 2. aşamada taranır: hiçbir anahtar atlanmaz.
+            this._sliceStartIdx = this.giantStartIdx;
+            this._sliceEndIdx = this.giantEndIdx;
+            this._randStartIdx = (this.giantIdx > this.giantStartIdx) ? this.giantIdx : null;
+            this._wrapEnd = this._randStartIdx;
+            this._initLanes();
+        }
+
+        _progressPct() {
+            const s = this._sliceStartIdx, e = this._sliceEndIdx;
+            if (e <= s) return 100;
+            const total = e - s;
+            let done;
+            if (this._randStartIdx === null) done = this.giantIdx - s;
+            else if (this._wrapEnd !== null) done = this.giantIdx - this._randStartIdx;
+            else done = (e - this._randStartIdx) + (this.giantIdx - s);
+            if (done < 0n) done = 0n;
+            if (done > total) done = total;
+            return Number(done * 10000n / total) / 100;
+        }
+
+        _initLanes() {
             this.batchSize = 64;
+            this._jsCheckedCur = false;
 
             if (this._wasm) {
                 const { m64 } = this._wasm;
@@ -592,6 +615,13 @@
         step(giantStepsBudget = 1024) {
             if (!this.isInitialized || this.isSolved) {
                 return { status: this.isSolved ? 'WIN' : 'ERROR', solvedKey: this.solvedKey, steps: this.totalSteps, stepsDelta: 0 };
+            }
+            if (this.giantIdx >= this.giantEndIdx && this._wrapEnd !== null && this._wrapEnd > this._sliceStartIdx) {
+                // 2. aşama: rastgele başlangıç noktasından önceki kalan dilim
+                this.giantIdx = this._sliceStartIdx;
+                this.giantEndIdx = this._wrapEnd;
+                this._wrapEnd = null;
+                this._initLanes();
             }
             if (this.giantIdx >= this.giantEndIdx) {
                 this.exhausted = true;
@@ -687,9 +717,7 @@
                     stepsDelta: done,
                     effectiveKeysDelta: done * Number(this.S),
                     lastKeyHex: this.curScalar.toString(16).padStart(64, '0'),
-                    progressPct: this.giantEndIdx > this.giantStartIdx
-                        ? Number((this.giantIdx - this.giantStartIdx) * 10000n / (this.giantEndIdx - this.giantStartIdx)) / 100
-                        : 100
+                    progressPct: this._progressPct()
                 };
             }
 
@@ -756,9 +784,7 @@
                 stepsDelta: done,
                 effectiveKeysDelta: done * Number(this.S),
                 lastKeyHex: this.curScalar.toString(16).padStart(64, '0'),
-                progressPct: this.giantEndIdx > this.giantStartIdx
-                    ? Number((this.giantIdx - this.giantStartIdx) * 10000n / (this.giantEndIdx - this.giantStartIdx)) / 100
-                    : 100
+                progressPct: this._progressPct()
             };
         }
     }
@@ -1216,7 +1242,13 @@
             const getMod = (typeof getSiriuSWasmModule === 'function')
                 ? getSiriuSWasmModule
                 : (global && typeof global.getSiriuSWasmModule === 'function' ? global.getSiriuSWasmModule : null);
-            if (!getMod) return null;
+            if (!getMod) {
+                if (!createWasmSimdScannerCore._warned) {
+                    createWasmSimdScannerCore._warned = true;
+                    try { console.warn('[SiriusGlv6x] SIMD çekirdeği yok: kangaroo_engine.js (getSiriuSWasmModule), alt_engines.js\'ten ÖNCE yüklenmeli. Yavaş JS yoluna düşülüyor.'); } catch (_) {}
+                }
+                return null;
+            }
             const mod = getMod(true);
             if (!mod) return null;
             const inst = new WebAssembly.Instance(mod);
@@ -1605,7 +1637,11 @@
             }
 
             if (typeof checkFn !== 'function') {
-                return { hit: false, keysChecked: 0 };
+                if (!SiriusGlv6xScanner._warnedNoCheckFn) {
+                    SiriusGlv6xScanner._warnedNoCheckFn = true;
+                    try { console.error('[SiriusGlv6x] SIMD çekirdeği yok ve checkFn verilmedi: hiçbir anahtar kontrol edilmedi.'); } catch (_) {}
+                }
+                return { hit: false, keysChecked: 0, error: 'NO_SIMD_NO_CHECKFN' };
             }
 
             let bx, by;
