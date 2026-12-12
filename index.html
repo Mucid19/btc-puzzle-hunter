@@ -764,7 +764,7 @@
         }
 
         .stat-card .value {
-            font-size: 15px;
+            font-size: 13.5px;
             font-weight: 700;
             color: var(--text-main);
             margin-top: 2px;
@@ -773,6 +773,14 @@
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
+        }
+
+        #statSliderStatus {
+            font-size: 10.5px;
+        }
+
+        #statElapsed {
+            font-size: 12px;
         }
 
         /* CANLI LOG ALANI */
@@ -1022,7 +1030,13 @@
                 padding: 4px 6px;
             }
             .stat-card .value {
-                font-size: 13.5px;
+                font-size: 12px;
+            }
+            #statSliderStatus {
+                font-size: 9.5px;
+            }
+            #statElapsed {
+                font-size: 11px;
             }
             .live-log {
                 padding: 8px 10px;
@@ -1597,7 +1611,7 @@
                 <div id="kangarooSwarmBadgesGroup" style="display:inline-flex; align-items:center; justify-content:center; gap:3px; flex-shrink:0; margin:0 auto;">
                     <span id="kangarooSwarmTrapCount" onclick="showSwarmMeshModal()" style="background:#0f172a; border:1px solid #06b6d4; color:#38bdf8; font-size:9px; padding:2px 5px; border-radius:4px; font-family:monospace; font-weight:bold; white-space:nowrap; cursor:pointer;" title="Sürü Tarafından Kaydedilen Distinguished Point (Tuzak) Sayısı — Ağ Durumunu Görmek İçin Tıklayın">📍 0</span>
                     <span id="kangarooSwarmTabCountBadge" onclick="showSwarmMeshModal()" style="background:#0f172a; border:1px solid #10b981; color:#34d399; font-size:9px; padding:2px 5px; border-radius:4px; font-family:monospace; font-weight:bold; white-space:nowrap; cursor:pointer;" title="Aynı Ağda/Cihazda Aktif Çalışan Sekme Sayısı — Ağ Durumunu Görmek İçin Tıklayın">🟢 1</span>
-                    <span id="webgpuBadge" onclick="toggleWebGpuMode()" style="background:#0f172a; border:1px solid #22c55e; color:#4ade80; font-size:9px; padding:2px 4px; border-radius:4px; font-family:monospace; font-weight:bold; white-space:nowrap; cursor:pointer;" title="WebGPU GPU Hızlandırma — Açmak/Kapatmak İçin Tıklayın">GPU</span>
+                    <span id="webgpuBadge" onclick="toggleWebGpuMode()" style="background:#0f172a; border:1px solid #64748b; color:#94a3b8; font-size:9px; padding:2px 4px; border-radius:4px; font-family:monospace; font-weight:bold; white-space:nowrap; cursor:pointer;" title="WebGPU GPU Hızlandırma — Açmak/Kapatmak İçin Tıklayın">GPU</span>
                     <select id="gpuIntensitySelect" onchange="onGpuIntensityChange()" style="background:#0f172a; border:1px solid #334155; color:#94a3b8; font-size:9px; padding:1px 2px; border-radius:4px; font-family:monospace; cursor:pointer;" title="WebGPU İş Parçacığı Yoğunluğu (Arayüz Akıcılığı / Hız Dengesi)">
                         <option value="LOW">Düşük</option>
                         <option value="MEDIUM" selected>Orta</option>
@@ -1820,7 +1834,7 @@
         </div>
         <div class="stat-card" title="Arama Aralığı">
             <div class="label">Aralık</div>
-            <div class="value" id="statSliderStatus" style="color: #38bdf8; font-size: 11.5px; font-weight: 700; font-family: monospace; white-space: nowrap;">%0.0000000 - %100.0000000</div>
+            <div class="value" id="statSliderStatus" style="color: #38bdf8; font-weight: 700; font-family: monospace; white-space: nowrap;">%0.0000000 - %100.0000000</div>
         </div>
         <div class="stat-card">
             <div class="label">Süre</div>
@@ -3490,10 +3504,8 @@ function updateAutoSliderUI() {
         
         const rangeDiff = (typeof sliderMinHex !== 'undefined' && typeof sliderMaxHex !== 'undefined' && sliderMinHex !== null && sliderMaxHex !== null) ? (sliderMaxHex - sliderMinHex) : 0n;
 
-        const dirIcon = isAutoSliderActive ? (autoSliderDirection >= 1 ? '▶' : '◀') : '';
         const part = (typeof getTabPartitionBounds === 'function') ? getTabPartitionBounds() : null;
         const tabInfo = (part && part.isPartitioned) ? ` [S${part.tabIndex + 1}]` : '';
-        let bayesInfo = '';
         let bayesTooltip = '';
         if (autoSliderRegime === 'FEISTEL' && typeof window !== 'undefined' && window.SiriusFeistelBayesian) {
             try {
@@ -3501,12 +3513,10 @@ function updateAutoSliderUI() {
                 const st = window.SiriusFeistelBayesian.getStats(t ? t.id : 71);
                 const blkTxt = st.activeBlockId !== null ? `#${st.activeBlockId}` : '';
                 const multTxt = st.densityMultiplier >= 1e6 ? '∞' : `${st.densityMultiplier.toFixed(2)}×`;
-                bayesInfo = blkTxt ? ` 🧩${blkTxt}` : '';
-                bayesTooltip = `🧩 B${blkTxt || '#0'} • %${st.coveragePct.toFixed(1)} • ${multTxt}`;
+                bayesTooltip = ` • 🧩 B${blkTxt || '#0'} • %${st.coveragePct.toFixed(1)} • ${multTxt}`;
             } catch (_) {}
         }
-        const sliderText = `${dirIcon ? dirIcon + ' ' : ''}%${pMin} - %${pMax}${tabInfo}${isSpaceCropped ? ' ✂️' : ''}${bayesInfo}`;
-        if (statSlider && bayesTooltip) statSlider.title = bayesTooltip;
+        const sliderText = `%${pMin} - %${pMax}${tabInfo}${isSpaceCropped ? ' ✂️' : ''}`;
         
         if (badge) badge.innerText = sliderText;
         if (typeof uiRenderState !== 'undefined') {
@@ -3519,7 +3529,7 @@ function updateAutoSliderUI() {
             const fullPMax = (vMax / 10000000000).toFixed(10);
             const timing = (typeof getAutoSliderIntervalAndStep === 'function') ? getAutoSliderIntervalAndStep() : null;
             const multiInfo = (timing && timing.puzzleCount > 1) ? ` [${timing.puzzleCount} Bulmaca Kalibrasyonu: ${(timing.intervalMs / 1000).toFixed(2)}s/adım (${timing.baseIntervalMs}ms × ${timing.puzzleCount})]` : '';
-            statSlider.title = `Arama Aralığı: %${fullPMin} - %${fullPMax} (Fark: ${Number(rangeDiff).toLocaleString('tr-TR')} anahtar / ${vDiff} adım)${multiInfo}`;
+            statSlider.title = `Arama Aralığı: %${fullPMin} - %${fullPMax} (Fark: ${Number(rangeDiff).toLocaleString('tr-TR')} anahtar / ${vDiff} adım)${multiInfo}${bayesTooltip}`;
         }
     }
 }
@@ -14338,7 +14348,7 @@ function onThreadCountSelectChange(isRemoteSync = false) {
 let workerWatchdogTimer = null;
 let workerHasReceivedProgress = false;
 
-let isWebGpuEnabled = (typeof SiriusWebGpuScanner !== 'undefined' && SiriusWebGpuScanner.isSupported());
+let isWebGpuEnabled = false;
 
 function updateWebGpuBadge() {
     const b = document.getElementById('webgpuBadge');
@@ -14352,7 +14362,7 @@ function updateWebGpuBadge() {
     if (!isWebGpuEnabled) {
         b.style.borderColor = '#64748b';
         b.style.color = '#94a3b8';
-        b.innerText = 'GPU: Kapalı';
+        b.innerText = 'GPU';
     } else if (window.siriusWebGpu && window.siriusWebGpu.running) {
         b.style.borderColor = '#22c55e';
         b.style.color = '#4ade80';
@@ -14388,6 +14398,7 @@ function onGpuIntensityChange() {
             }
         }
     } catch (_) {}
+    updateWebGpuBadge();
 })();
 
 function toggleWebGpuMode() {
