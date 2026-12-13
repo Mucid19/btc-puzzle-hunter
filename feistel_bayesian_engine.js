@@ -1269,7 +1269,7 @@
             btn.textContent = '⏳ Ölçülüyor...';
             statusEl.style.display = 'block';
 
-            const levels = ['LOW', 'MEDIUM', 'HIGH', 'ULTRA'];
+            const levels = ['LOW', 'MEDIUM', 'HIGH', 'ULTRA', 'MAX'];
             const results = [];
             try {
                 for (let i = 0; i < levels.length; i++) {

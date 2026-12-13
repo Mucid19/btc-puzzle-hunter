@@ -8,21 +8,21 @@
     const GX = 0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798n;
     const GY = 0x483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8n;
 
-    const HALF_STEPS = 64; // Çift yönlü simetrik P ± iG: 64 + 64 + 1 merkez = 129 anahtar/thread (yarı register spill, optimal occupancy)
-    const STEPS_PER_THREAD = HALF_STEPS * 2 + 1; // 129
-    const JUMP_SLOTS = HALF_STEPS + 1; // 0..63 = 1G..64G, slot 64 = keysPerDisp * G
+    const HALF_STEPS = 8; // Çift yönlü simetrik P ± iG: 8 + 8 + 1 merkez = 17 anahtar/thread (64 thread x 17 = 1088 anahtar için TEK fe_inv!)
+    const STEPS_PER_THREAD = HALF_STEPS * 2 + 1; // 17
+    const JUMP_SLOTS = HALF_STEPS + 1; // 0..7 = 1G..8G, slot 8 = keysPerDisp * G
     const MAX_BLOOM_HITS = 256; // Çoklu Bloom hit tamponu (tek-slot false-positive anahtar kaybını önler)
     const OUT_HIT_WORDS = 5 + MAX_BLOOM_HITS * 3; // 773 u32
     const OUT_HIT_BYTES = ((OUT_HIT_WORDS * 4 + 15) & ~15); // 3104 byte (16-byte hizalı)
-    const MAX_THREADS = 16384;
-    const INTENSITY_MAP = { LOW: 2048, MEDIUM: 4096, HIGH: 8192, ULTRA: 16384 };
-    const DEFAULT_THREADS = 4096;
-    const MAX_BATCH_DISPATCHES = 16; // Adaptive up to 16 dispatches per readback targeting ~30-60ms per batch
+    const MAX_THREADS = 65536;
+    const INTENSITY_MAP = { LOW: 4096, MEDIUM: 8192, HIGH: 16384, ULTRA: 32768, MAX: 65536 };
+    const DEFAULT_THREADS = 8192;
+    const MAX_BATCH_DISPATCHES = 32; // Adaptive up to 32 dispatches per readback
     const BLOOM_WORDS = 524288; // 524288 * 32 = 2^24 bits (2 MB)
     const BLOOM_MASK = 0xFFFFFF;
     const KANG_PER_THREAD = 8;
-    const KANG_STEPS_PER_DISPATCH = 64; // 4x daha az GPU->CPU okuma duraksaması
-    const MAX_DP_OUT = 16384; // 8-way batching (2x steps/dispatch) için DP taşmasını önler (~1.1 MB)
+    const KANG_STEPS_PER_DISPATCH = 128; // 64-thread ortak fe_inv ile daha uzun GPU dispatch
+    const MAX_DP_OUT = 32768; // 64K kanguru & 128 adım/dispatch için genişletilmiş DP tamponu (~2.2 MB)
 
     function buildWgslSha256_33() {
         const K = [
@@ -96,7 +96,7 @@
         return lines.join('\n');
     }
 
-    function buildWgslRipemd160AndCheck() {
+    function buildWgslRipemd160(fastSingle = false) {
         const RL = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,7,4,13,1,10,6,15,3,12,0,9,5,2,14,11,8,3,10,14,4,9,15,8,1,2,7,0,6,13,11,5,12,1,9,11,10,0,8,12,4,13,3,7,15,14,5,6,2,4,0,5,9,7,12,2,10,14,1,3,8,11,6,15,13];
         const RR = [5,14,7,0,9,2,11,4,13,6,15,8,1,10,3,12,6,11,3,7,0,13,5,10,14,15,8,12,4,9,1,2,15,5,1,3,7,14,6,9,11,8,12,2,10,0,4,13,8,6,4,1,3,11,15,0,5,12,2,13,9,7,10,14,12,15,10,4,1,5,8,7,6,2,13,14,0,3,9,11];
         const SL = [11,14,15,12,5,8,7,9,11,13,14,15,6,7,9,8,7,6,8,13,11,9,7,15,7,12,15,9,11,7,13,12,11,13,6,7,14,9,13,15,14,8,13,6,5,12,7,5,11,12,14,15,14,15,9,8,9,14,5,6,8,6,5,12,9,15,5,11,6,8,13,12,5,12,13,14,11,8,5,6];
@@ -127,8 +127,11 @@
             const [A, B, C, D, E] = R;
             return `  ${A} = rotl(${A} + ${fExpr(4 - phase, B, C, D)}${xTerm(RR[j], KR[phase])}, ${SR[j]}u) + ${E}; ${C} = rotl(${C}, 10u);`;
         };
+        const sig = fastSingle
+            ? 'fn ripemd160_fast(sha: array<u32, 8>, tid: u32, stepVal: u32) {'
+            : 'fn ripemd160_check(sha: array<u32, 8>, tid: u32, stepVal: u32, subKind: u32) {';
         const lines = [
-            'fn ripemd160_check(sha: array<u32, 8>, tid: u32, stepVal: u32, subKind: u32) {',
+            sig,
             '  let x0 = bswap32(sha[0]); let x1 = bswap32(sha[1]); let x2 = bswap32(sha[2]); let x3 = bswap32(sha[3]);',
             '  let x4 = bswap32(sha[4]); let x5 = bswap32(sha[5]); let x6 = bswap32(sha[6]); let x7 = bswap32(sha[7]);',
             '  var al: u32 = 0x67452301u; var bl: u32 = 0xEFCDAB89u; var cl: u32 = 0x98BADCFEu; var dl: u32 = 0x10325476u; var el: u32 = 0xC3D2E1F0u;',
@@ -145,26 +148,45 @@
         // Left round 78: sets cl_final = L[1] after rotation; R[1] is br_77 -> dr_final = rotl(R[1], 10u)
         lines.push(emitLeft(78, L));
         L = [L[4], L[0], L[1], L[2], L[3]];
-        // Single-target Early-Abort: skips final 3 half-rounds, 4 output additions, and 5 bswap32 for >99.9999999% of keys
-        lines.push(`  if (params.bloomMask == 0u && ((${L[1]} + rotl(${R[1]}, 10u)) != params.target0Adj)) { return; }`);
+        if (fastSingle) {
+            lines.push(`  if ((${L[1]} + rotl(${R[1]}, 10u)) != params.target0Adj) { return; }`);
+        } else {
+            // Single-target Early-Abort: skips final 3 half-rounds, 4 output additions, and 5 bswap32 for >99.9999999% of keys
+            lines.push(`  if (params.bloomMask == 0u && ((${L[1]} + rotl(${R[1]}, 10u)) != params.target0Adj)) { return; }`);
+        }
         lines.push(emitLeft(79, L));
         L = [L[4], L[0], L[1], L[2], L[3]];
         lines.push(emitRight(78, R));
         R = [R[4], R[0], R[1], R[2], R[3]];
         lines.push(emitRight(79, R));
         R = [R[4], R[0], R[1], R[2], R[3]];
-        lines.push('  var out: array<u32, 5>;');
-        lines.push(`  out[0] = bswap32(0xEFCDAB89u + ${L[2]} + ${R[3]});`);
-        lines.push(`  out[1] = bswap32(0x98BADCFEu + ${L[3]} + ${R[4]});`);
-        lines.push(`  out[2] = bswap32(0x10325476u + ${L[4]} + ${R[0]});`);
-        lines.push(`  out[3] = bswap32(0xC3D2E1F0u + ${L[0]} + ${R[1]});`);
-        lines.push(`  out[4] = bswap32(0x67452301u + ${L[1]} + ${R[2]});`);
-        lines.push('  check_h160(out, tid, stepVal, subKind);');
+        if (fastSingle) {
+            lines.push(`  let out0 = bswap32(0xEFCDAB89u + ${L[2]} + ${R[3]});`);
+            lines.push(`  let out1 = bswap32(0x98BADCFEu + ${L[3]} + ${R[4]});`);
+            lines.push(`  let out2 = bswap32(0x10325476u + ${L[4]} + ${R[0]});`);
+            lines.push(`  let out3 = bswap32(0xC3D2E1F0u + ${L[0]} + ${R[1]});`);
+            lines.push(`  let out4 = bswap32(0x67452301u + ${L[1]} + ${R[2]});`);
+            lines.push('  if (out0 == params.target0 && out1 == params.target1 && out2 == params.target2 && out3 == params.target3 && out4 == params.target4) {');
+            lines.push('    if (atomicExchange(&outHit[0], 1u) == 0u) {');
+            lines.push('      atomicStore(&outHit[1], tid);');
+            lines.push('      atomicStore(&outHit[2], stepVal);');
+            lines.push('      atomicStore(&outHit[3], params.dispatchIdx);');
+            lines.push('    }');
+            lines.push('  }');
+        } else {
+            lines.push('  var out: array<u32, 5>;');
+            lines.push(`  out[0] = bswap32(0xEFCDAB89u + ${L[2]} + ${R[3]});`);
+            lines.push(`  out[1] = bswap32(0x98BADCFEu + ${L[3]} + ${R[4]});`);
+            lines.push(`  out[2] = bswap32(0x10325476u + ${L[4]} + ${R[0]});`);
+            lines.push(`  out[3] = bswap32(0xC3D2E1F0u + ${L[0]} + ${R[1]});`);
+            lines.push(`  out[4] = bswap32(0x67452301u + ${L[1]} + ${R[2]});`);
+            lines.push('  check_h160(out, tid, stepVal, subKind);');
+        }
         lines.push('}');
         return lines.join('\n');
     }
 
-    const WGSL_KERNEL = `
+    const WGSL_COMMON_PARAMS_AND_BINDINGS = `
 struct Params {
   target0: u32,
   target1: u32,
@@ -186,7 +208,9 @@ struct Params {
 @group(0) @binding(3) var<storage, read> jumpX: array<u32>;
 @group(0) @binding(4) var<storage, read> jumpY: array<u32>;
 @group(0) @binding(5) var<storage, read_write> outHit: array<atomic<u32>>;
-@group(0) @binding(6) var<storage, read> bloom: array<u32>;
+`;
+
+    const WGSL_KERNEL = WGSL_COMMON_PARAMS_AND_BINDINGS + `@group(0) @binding(6) var<storage, read> bloom: array<u32>;
 
 fn getP(i: u32) -> u32 {
   if (i == 0u) { return 0xFFFFFC2Fu; }
@@ -478,7 +502,7 @@ fn bswap32(v: u32) -> u32 {
   return ((v & 0xFFu) << 24u) | ((v & 0xFF00u) << 8u) | ((v >> 8u) & 0xFF00u) | (v >> 24u);
 }
 
-` + buildWgslSha256_33() + '\n\n' + buildWgslRipemd160AndCheck() + `
+` + buildWgslSha256_33() + '\n\n' + buildWgslRipemd160(false) + `
 
 fn getBeta() -> array<u32, 8> {
   var b: array<u32, 8>;
@@ -539,79 +563,135 @@ fn check_point(pfx: u32, px: array<u32, 8>, tid: u32, stepVal: u32) {
   }
 }
 
-var<workgroup> wgOuter: array<array<u32, 8>, 256>; // 32 thread x 8 chunk x 32B = 8 KB paylaşımlı SRAM (sıfır register spill!)
+fn fe_one() -> array<u32, 8> {
+  var r: array<u32, 8>;
+  r[0] = 1u; r[1] = 0u; r[2] = 0u; r[3] = 0u;
+  r[4] = 0u; r[5] = 0u; r[6] = 0u; r[7] = 0u;
+  return r;
+}
 
-@compute @workgroup_size(32)
+var<workgroup> wgJumpX: array<array<u32, 8>, 9>;
+var<workgroup> wgJumpY: array<array<u32, 8>, 9>;
+var<workgroup> wgProd: array<array<u32, 8>, 64>;
+var<workgroup> wgOrig: array<array<u32, 8>, 64>;
+var<workgroup> wgChunk: array<array<u32, 8>, 4>; // Toplam 4.800 byte paylaşımlı SRAM: 64 thread (1.088 anahtar) için TEK fe_inv!
+
+@compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation_id) lidVec: vec3<u32>) {
   let tid = gid.x;
   let lid = lidVec.x;
   let nThreads = params.numThreads;
-  if (tid >= nThreads) { return; }
+  let isActive = tid < nThreads;
+  let H = params.stepsPerThread; // HALF_STEPS = 8
 
-  // SoA (Structure-of-Arrays) düzeni: komşu thread'ler ardışık bellek adreslerini okur (%100 coalesced)
+  // 1. AŞAMA: 9 atlama noktasını (1G..8G + dispAdv) bir kez paylaşımlı SRAM'e yükle
+  if (lid < 9u) {
+    let jb = lid * 8u;
+    for (var i: u32 = 0u; i < 8u; i = i + 1u) {
+      wgJumpX[lid][i] = jumpX[jb + i];
+      wgJumpY[lid][i] = jumpY[jb + i];
+    }
+  }
+  workgroupBarrier();
+
   var cx: array<u32, 8>;
   var cy: array<u32, 8>;
-  for (var i: u32 = 0u; i < 8u; i = i + 1u) {
-    let idxSoA = i * nThreads + tid;
-    cx[i] = ptX[idxSoA];
-    cy[i] = ptY[idxSoA];
-  }
+  var cArr: array<array<u32, 8>, 8>;
+  var dxH: array<u32, 8>;
+  var dxHZero: bool = false;
+  var totalProd = fe_one();
 
-  let H = params.stepsPerThread; // HALF_STEPS = 64 (8 chunk x 8 adım)
-  let wgBase = lid * 8u;
+  if (isActive) {
+    // SoA (Structure-of-Arrays) düzeni: komşu thread'ler ardışık bellek adreslerini okur (%100 coalesced)
+    for (var i: u32 = 0u; i < 8u; i = i + 1u) {
+      let idxSoA = i * nThreads + tid;
+      cx[i] = ptX[idxSoA];
+      cy[i] = ptY[idxSoA];
+    }
 
-  // Merkez nokta P = (anchorBase + tid*129 + 64)*G -> stepVal = H (64)
-  check_point(select(2u, 3u, (cy[0] & 1u) == 1u), cx, tid, H);
+    // Merkez nokta P = (anchorBase + tid*17 + 8)*G -> stepVal = H (8)
+    check_point(select(2u, 3u, (cy[0] & 1u) == 1u), cx, tid, H);
 
-  // 1. AŞAMA (2-Seviyeli Montgomery): 8 dış blok çarpımını paylaşımlı SRAM'de (wgOuter) biriktir
-  for (var ch: u32 = 0u; ch < 8u; ch = ch + 1u) {
-    var chP: array<u32, 8>;
-    for (var j: u32 = 0u; j < 8u; j = j + 1u) {
-      let s = ch * 8u + j;
-      let jb = s * 8u;
-      var jx: array<u32, 8>;
-      for (var i: u32 = 0u; i < 8u; i = i + 1u) { jx[i] = jumpX[jb + i]; }
-      var dx = fe_sub(jx, cx);
+    // Tek geçişli ileri Montgomery çarpımı (2-seviyeli yeniden hesaplama kaldırıldı)
+    for (var s: u32 = 0u; s < 8u; s = s + 1u) {
+      var dx = fe_sub(wgJumpX[s], cx);
       let dxZero = (dx[0] | dx[1] | dx[2] | dx[3] | dx[4] | dx[5] | dx[6] | dx[7]) == 0u;
       if (dxZero) { dx[0] = 1u; }
-      if (j == 0u) {
-        chP = dx;
+      if (s == 0u) {
+        cArr[0] = dx;
       } else {
-        chP = fe_mul(chP, dx);
+        cArr[s] = fe_mul(cArr[s - 1u], dx);
       }
     }
-    if (ch == 0u) {
-      wgOuter[wgBase] = chP;
-    } else {
-      wgOuter[wgBase + ch] = fe_mul(wgOuter[wgBase + ch - 1u], chP);
+
+    dxH = fe_sub(wgJumpX[8], cx);
+    dxHZero = (dxH[0] | dxH[1] | dxH[2] | dxH[3] | dxH[4] | dxH[5] | dxH[6] | dxH[7]) == 0u;
+    totalProd = cArr[7];
+    if (!dxHZero) {
+      totalProd = fe_mul(totalProd, dxH);
     }
   }
 
-  // Slot H (64): sonraki dispatch çapa ilerletmesi (P + keysPerDisp*G)
-  let jbH = H * 8u;
-  var jxH: array<u32, 8>;
-  var jyH: array<u32, 8>;
-  for (var i: u32 = 0u; i < 8u; i = i + 1u) {
-    jxH[i] = jumpX[jbH + i];
-    jyH[i] = jumpY[jbH + i];
-  }
-  let dxH = fe_sub(jxH, cx);
-  let dxHZero = (dxH[0] | dxH[1] | dxH[2] | dxH[3] | dxH[4] | dxH[5] | dxH[6] | dxH[7]) == 0u;
-  var totalProd = wgOuter[wgBase + 7u];
-  if (!dxHZero) {
-    totalProd = fe_mul(totalProd, dxH);
-  }
+  // 2. AŞAMA: 64-Thread İşbirlikçi Batch Inversion (4 parça x 16 thread -> 1.088 anahtar için TEK fe_inv!)
+  wgOrig[lid] = totalProd;
+  wgProd[lid] = totalProd;
+  workgroupBarrier();
 
-  // Tüm 129 anahtar + sonraki çapa için TEK fe_inv!
-  var invAll = fe_inv(totalProd);
+  if ((lid & 15u) == 0u) {
+    let base = lid;
+    var acc = wgProd[base];
+    for (var k: u32 = 1u; k < 16u; k = k + 1u) {
+      acc = fe_mul(acc, wgOrig[base + k]);
+      wgProd[base + k] = acc;
+    }
+    wgChunk[lid >> 4u] = acc;
+  }
+  workgroupBarrier();
+
+  if (lid == 0u) {
+    let p01 = fe_mul(wgChunk[0], wgChunk[1]);
+    let p012 = fe_mul(p01, wgChunk[2]);
+    let pAll = fe_mul(p012, wgChunk[3]);
+    var inv = fe_inv(pAll);
+    let inv3 = fe_mul(inv, p012);
+    inv = fe_mul(inv, wgChunk[3]);
+    let inv2 = fe_mul(inv, p01);
+    inv = fe_mul(inv, wgChunk[2]);
+    let inv1 = fe_mul(inv, wgChunk[0]);
+    let inv0 = fe_mul(inv, wgChunk[1]);
+    wgChunk[0] = inv0;
+    wgChunk[1] = inv1;
+    wgChunk[2] = inv2;
+    wgChunk[3] = inv3;
+  }
+  workgroupBarrier();
+
+  if ((lid & 15u) == 0u) {
+    let base = lid;
+    var inv = wgChunk[lid >> 4u];
+    for (var kk: i32 = 15; kk >= 1; kk = kk - 1) {
+      let k = u32(kk);
+      let origK = wgOrig[base + k];
+      wgProd[base + k] = fe_mul(inv, wgProd[base + k - 1u]);
+      inv = fe_mul(inv, origK);
+    }
+    wgProd[base] = inv;
+  }
+  workgroupBarrier();
+
+  if (!isActive) { return; }
+
+  var invAll = wgProd[lid];
   var nextX: array<u32, 8>;
   var nextY: array<u32, 8>;
-  var pMod: array<u32, 8>;
-  for (var i: u32 = 0u; i < 8u; i = i + 1u) { pMod[i] = getP(i); }
+  let jxH = wgJumpX[8];
+  let jyH = wgJumpY[8];
 
   if (dxHZero) {
     let sameY = (cy[0] == jyH[0] && cy[1] == jyH[1] && cy[2] == jyH[2] && cy[3] == jyH[3] && cy[4] == jyH[4] && cy[5] == jyH[5] && cy[6] == jyH[6] && cy[7] == jyH[7]);
     if (sameY) {
+      var pMod: array<u32, 8>;
+      for (var i: u32 = 0u; i < 8u; i = i + 1u) { pMod[i] = getP(i); }
       let twoY = fe_sub(cy, fe_sub(pMod, cy));
       let x2 = fe_sqr(cx);
       let twoX2 = fe_sub(x2, fe_sub(pMod, x2));
@@ -623,7 +703,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
       nextX = cx; nextY = cy;
     }
   } else {
-    let invDxH = fe_mul(invAll, wgOuter[wgBase + 7u]);
+    let invDxH = fe_mul(invAll, cArr[7]);
     invAll = fe_mul(invAll, dxH);
     let dyH = fe_sub(jyH, cy);
     let lamH = fe_mul(dyH, invDxH);
@@ -631,89 +711,206 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
     nextY = fe_sub(fe_mul(lamH, fe_sub(cx, nextX)), cy);
   }
 
-  // 2. AŞAMA (Geriye Doğru 8 Blok): Yalnızca 256 byte iç tampon (innerC[8]) -> sıfır VRAM spill!
-  var innerC: array<array<u32, 8>, 8>;
-  for (var chIdx: i32 = 7; chIdx >= 0; chIdx = chIdx - 1) {
-    let ch = u32(chIdx);
-    for (var j: u32 = 0u; j < 8u; j = j + 1u) {
-      let s = ch * 8u + j;
-      let jb = s * 8u;
-      var jx: array<u32, 8>;
-      for (var i: u32 = 0u; i < 8u; i = i + 1u) { jx[i] = jumpX[jb + i]; }
-      var dx = fe_sub(jx, cx);
-      let dxZero = (dx[0] | dx[1] | dx[2] | dx[3] | dx[4] | dx[5] | dx[6] | dx[7]) == 0u;
-      if (dxZero) { dx[0] = 1u; }
-      if (j == 0u) {
-        innerC[0] = dx;
-      } else {
-        innerC[j] = fe_mul(innerC[j - 1u], dx);
-      }
-    }
-
-    var invChunk: array<u32, 8>;
-    if (ch == 0u) {
-      invChunk = invAll;
+  // 3. AŞAMA: Tek geriye doğru döngü (s = 7..0) — sıfır yeniden hesaplama, simetrik P ± (s+1)G
+  for (var sIdx: i32 = 7; sIdx >= 0; sIdx = sIdx - 1) {
+    let s = u32(sIdx);
+    let jx = wgJumpX[s];
+    let jy = wgJumpY[s];
+    let dx = fe_sub(jx, cx);
+    let dxZero = (dx[0] | dx[1] | dx[2] | dx[3] | dx[4] | dx[5] | dx[6] | dx[7]) == 0u;
+    var invDx: array<u32, 8>;
+    if (s == 0u) {
+      invDx = invAll;
     } else {
-      invChunk = fe_mul(invAll, wgOuter[wgBase + ch - 1u]);
-      invAll = fe_mul(invAll, innerC[7]);
+      invDx = fe_mul(invAll, cArr[s - 1u]);
+      if (!dxZero) {
+        invAll = fe_mul(invAll, dx);
+      }
+    }
+    if (dxZero) {
+      continue;
     }
 
-    for (var jIdx: i32 = 7; jIdx >= 0; jIdx = jIdx - 1) {
-      let j = u32(jIdx);
-      let s = ch * 8u + j;
-      let jb = s * 8u;
-      var jx: array<u32, 8>;
-      var jy: array<u32, 8>;
-      for (var i: u32 = 0u; i < 8u; i = i + 1u) {
-        jx[i] = jumpX[jb + i];
-        jy[i] = jumpY[jb + i];
-      }
-      let dx = fe_sub(jx, cx);
-      let dxZero = (dx[0] | dx[1] | dx[2] | dx[3] | dx[4] | dx[5] | dx[6] | dx[7]) == 0u;
-      var invDx: array<u32, 8>;
-      if (j == 0u) {
-        invDx = invChunk;
+    let cxPlusJx = fe_add(cx, jx);
+
+    // 1) P + (s+1)G
+    let dyP = fe_sub(jy, cy);
+    let lamP = fe_mul(dyP, invDx);
+    let nxP = fe_sub(fe_sqr(lamP), cxPlusJx);
+    let nyP = fe_sub(fe_mul(lamP, fe_sub(cx, nxP)), cy);
+    check_point(select(2u, 3u, (nyP[0] & 1u) == 1u), nxP, tid, H + s + 1u);
+
+    // 2) Çift yönlü simetrik P - (s+1)G: AYNI invDx, sıfır ekstra fe_inv ve sıfır fe_sub(p, jy)!
+    let dyM = fe_add(jy, cy);
+    let lamM = fe_mul(dyM, invDx);
+    let nxM = fe_sub(fe_sqr(lamM), cxPlusJx);
+    let negNyM = fe_add(fe_mul(lamM, fe_sub(cx, nxM)), cy);
+    check_point(select(3u, 2u, (negNyM[0] & 1u) == 1u), nxM, tid, H - 1u - s);
+  }
+
+  for (var i: u32 = 0u; i < 8u; i = i + 1u) {
+    let idxSoA = i * nThreads + tid;
+    ptX[idxSoA] = nextX[i];
+    ptY[idxSoA] = nextY[i];
+  }
+}
+`;
+
+    // AMD Radeon RX 550 (GCN 4.0) & Tek-Hedef (#71+) Hızlı Yol Çekirdeği:
+    // - Sadece 1 fe_inv (VGPR baskısı minimum -> CU başına daha yüksek wavefront doluluğu)
+    // - Bloom, GLV-6x, getBeta, dxZero ve point-doubling dalları tamamen çıkarıldı
+    const wgslHeadSplit = WGSL_KERNEL.slice(WGSL_COMMON_PARAMS_AND_BINDINGS.length + '@group(0) @binding(6) var<storage, read> bloom: array<u32>;'.length, WGSL_KERNEL.indexOf('fn rotr('));
+    const WGSL_KERNEL_FAST = WGSL_COMMON_PARAMS_AND_BINDINGS + wgslHeadSplit + `
+fn rotr(x: u32, n: u32) -> u32 { return (x >> n) | (x << (32u - n)); }
+fn rotl(x: u32, n: u32) -> u32 { return (x << n) | (x >> (32u - n)); }
+fn bswap32(v: u32) -> u32 {
+  return ((v & 0xFFu) << 24u) | ((v & 0xFF00u) << 8u) | ((v >> 8u) & 0xFF00u) | (v >> 24u);
+}
+
+` + buildWgslSha256_33() + '\n\n' + buildWgslRipemd160(true) + `
+
+fn fe_one() -> array<u32, 8> {
+  var r: array<u32, 8>;
+  r[0] = 1u; r[1] = 0u; r[2] = 0u; r[3] = 0u;
+  r[4] = 0u; r[5] = 0u; r[6] = 0u; r[7] = 0u;
+  return r;
+}
+
+var<workgroup> wgJumpX: array<array<u32, 8>, 9>;
+var<workgroup> wgJumpY: array<array<u32, 8>, 9>;
+var<workgroup> wgProd: array<array<u32, 8>, 64>;
+var<workgroup> wgOrig: array<array<u32, 8>, 64>;
+var<workgroup> wgChunk: array<array<u32, 8>, 4>;
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation_id) lidVec: vec3<u32>) {
+  let tid = gid.x;
+  let lid = lidVec.x;
+  let nThreads = params.numThreads;
+  let isActive = tid < nThreads;
+  let H = params.stepsPerThread;
+
+  if (lid < 9u) {
+    let jb = lid * 8u;
+    for (var i: u32 = 0u; i < 8u; i = i + 1u) {
+      wgJumpX[lid][i] = jumpX[jb + i];
+      wgJumpY[lid][i] = jumpY[jb + i];
+    }
+  }
+  workgroupBarrier();
+
+  var cx: array<u32, 8>;
+  var cy: array<u32, 8>;
+  var cArr: array<array<u32, 8>, 8>;
+  var dxH: array<u32, 8>;
+  var totalProd = fe_one();
+
+  if (isActive) {
+    for (var i: u32 = 0u; i < 8u; i = i + 1u) {
+      let idxSoA = i * nThreads + tid;
+      cx[i] = ptX[idxSoA];
+      cy[i] = ptY[idxSoA];
+    }
+
+    ripemd160_fast(sha256_33(select(2u, 3u, (cy[0] & 1u) == 1u), cx), tid, H);
+
+    for (var s: u32 = 0u; s < 8u; s = s + 1u) {
+      let dx = fe_sub(wgJumpX[s], cx);
+      if (s == 0u) {
+        cArr[0] = dx;
       } else {
-        invDx = fe_mul(invChunk, innerC[j - 1u]);
-        if (!dxZero) {
-          invChunk = fe_mul(invChunk, dx);
-        }
+        cArr[s] = fe_mul(cArr[s - 1u], dx);
       }
-
-      if (dxZero) {
-        let sameY = (cy[0] == jy[0] && cy[1] == jy[1] && cy[2] == jy[2] && cy[3] == jy[3] && cy[4] == jy[4] && cy[5] == jy[5] && cy[6] == jy[6] && cy[7] == jy[7]);
-        let twoY = fe_sub(cy, fe_sub(pMod, cy));
-        let x2 = fe_sqr(cx);
-        let twoX2 = fe_sub(x2, fe_sub(pMod, x2));
-        let threeX2 = fe_sub(twoX2, fe_sub(pMod, x2));
-        let lamD = fe_mul(threeX2, fe_inv(twoY));
-        let nxD = fe_sub(fe_sub(fe_sqr(lamD), cx), cx);
-        let nyD = fe_sub(fe_mul(lamD, fe_sub(cx, nxD)), cy);
-        if (sameY) {
-          check_point(select(2u, 3u, (nyD[0] & 1u) == 1u), nxD, tid, H + s + 1u);
-        } else {
-          check_point(select(2u, 3u, (nyD[0] & 1u) == 1u), nxD, tid, H - 1u - s);
-        }
-        continue;
-      }
-
-      // Ortak cx + jx bir kez hesaplanır; P-(s+1)G için negasyon olmadan doğrudan (jy+cy) ve parite tersleme kullanılır
-      let cxPlusJx = fe_add(cx, jx);
-
-      // 1) P + (s+1)G
-      let dyP = fe_sub(jy, cy);
-      let lamP = fe_mul(dyP, invDx);
-      let nxP = fe_sub(fe_sqr(lamP), cxPlusJx);
-      let nyP = fe_sub(fe_mul(lamP, fe_sub(cx, nxP)), cy);
-      check_point(select(2u, 3u, (nyP[0] & 1u) == 1u), nxP, tid, H + s + 1u);
-
-      // 2) Çift yönlü simetrik P - (s+1)G: AYNI invDx, sıfır ekstra fe_inv ve sıfır fe_sub(p, jy)!
-      let dyM = fe_add(jy, cy);
-      let lamM = fe_mul(dyM, invDx);
-      let nxM = fe_sub(fe_sqr(lamM), cxPlusJx);
-      let negNyM = fe_add(fe_mul(lamM, fe_sub(cx, nxM)), cy);
-      check_point(select(3u, 2u, (negNyM[0] & 1u) == 1u), nxM, tid, H - 1u - s);
     }
+
+    dxH = fe_sub(wgJumpX[8], cx);
+    totalProd = fe_mul(cArr[7], dxH);
+  }
+
+  wgOrig[lid] = totalProd;
+  wgProd[lid] = totalProd;
+  workgroupBarrier();
+
+  if ((lid & 15u) == 0u) {
+    let base = lid;
+    var acc = wgProd[base];
+    for (var k: u32 = 1u; k < 16u; k = k + 1u) {
+      acc = fe_mul(acc, wgOrig[base + k]);
+      wgProd[base + k] = acc;
+    }
+    wgChunk[lid >> 4u] = acc;
+  }
+  workgroupBarrier();
+
+  if (lid == 0u) {
+    let p01 = fe_mul(wgChunk[0], wgChunk[1]);
+    let p012 = fe_mul(p01, wgChunk[2]);
+    let pAll = fe_mul(p012, wgChunk[3]);
+    var inv = fe_inv(pAll);
+    let inv3 = fe_mul(inv, p012);
+    inv = fe_mul(inv, wgChunk[3]);
+    let inv2 = fe_mul(inv, p01);
+    inv = fe_mul(inv, wgChunk[2]);
+    let inv1 = fe_mul(inv, wgChunk[0]);
+    let inv0 = fe_mul(inv, wgChunk[1]);
+    wgChunk[0] = inv0;
+    wgChunk[1] = inv1;
+    wgChunk[2] = inv2;
+    wgChunk[3] = inv3;
+  }
+  workgroupBarrier();
+
+  if ((lid & 15u) == 0u) {
+    let base = lid;
+    var inv = wgChunk[lid >> 4u];
+    for (var kk: i32 = 15; kk >= 1; kk = kk - 1) {
+      let k = u32(kk);
+      let origK = wgOrig[base + k];
+      wgProd[base + k] = fe_mul(inv, wgProd[base + k - 1u]);
+      inv = fe_mul(inv, origK);
+    }
+    wgProd[base] = inv;
+  }
+  workgroupBarrier();
+
+  if (!isActive) { return; }
+
+  var invAll = wgProd[lid];
+  let jxH = wgJumpX[8];
+  let jyH = wgJumpY[8];
+  let invDxH = fe_mul(invAll, cArr[7]);
+  invAll = fe_mul(invAll, dxH);
+  let dyH = fe_sub(jyH, cy);
+  let lamH = fe_mul(dyH, invDxH);
+  let nextX = fe_sub(fe_sub(fe_sqr(lamH), cx), jxH);
+  let nextY = fe_sub(fe_mul(lamH, fe_sub(cx, nextX)), cy);
+
+  for (var sIdx: i32 = 7; sIdx >= 0; sIdx = sIdx - 1) {
+    let s = u32(sIdx);
+    let jx = wgJumpX[s];
+    let jy = wgJumpY[s];
+    let dx = fe_sub(jx, cx);
+    var invDx: array<u32, 8>;
+    if (s == 0u) {
+      invDx = invAll;
+    } else {
+      invDx = fe_mul(invAll, cArr[s - 1u]);
+      invAll = fe_mul(invAll, dx);
+    }
+
+    let cxPlusJx = fe_add(cx, jx);
+
+    let dyP = fe_sub(jy, cy);
+    let lamP = fe_mul(dyP, invDx);
+    let nxP = fe_sub(fe_sqr(lamP), cxPlusJx);
+    let nyP = fe_sub(fe_mul(lamP, fe_sub(cx, nxP)), cy);
+    ripemd160_fast(sha256_33(select(2u, 3u, (nyP[0] & 1u) == 1u), nxP), tid, H + s + 1u);
+
+    let dyM = fe_add(jy, cy);
+    let lamM = fe_mul(dyM, invDx);
+    let nxM = fe_sub(fe_sqr(lamM), cxPlusJx);
+    let negNyM = fe_add(fe_mul(lamM, fe_sub(cx, nxM)), cy);
+    ripemd160_fast(sha256_33(select(3u, 2u, (negNyM[0] & 1u) == 1u), nxM), tid, H - 1u - s);
   }
 
   for (var i: u32 = 0u; i < 8u; i = i + 1u) {
@@ -941,12 +1138,35 @@ fn fe_inv(x: array<u32, 8>) -> array<u32, 8> {
   return t;
 }
 
+fn fe_one() -> array<u32, 8> {
+  var r: array<u32, 8>;
+  r[0] = 1u; r[1] = 0u; r[2] = 0u; r[3] = 0u;
+  r[4] = 0u; r[5] = 0u; r[6] = 0u; r[7] = 0u;
+  return r;
+}
+
+var<workgroup> wgJumpX: array<array<u32, 8>, 64>;
+var<workgroup> wgJumpY: array<array<u32, 8>, 64>;
+var<workgroup> wgProd: array<array<u32, 8>, 64>;
+var<workgroup> wgOrig: array<array<u32, 8>, 64>;
+var<workgroup> wgChunk: array<array<u32, 8>, 4>; // Toplam 8.320 byte paylaşımlı SRAM: 512 kanguru için TEK fe_inv!
+
 @compute @workgroup_size(64)
-fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation_id) lidVec: vec3<u32>) {
   let tid = gid.x;
+  let lid = lidVec.x;
   let nThreads = params.numThreads;
-  if (tid >= nThreads) { return; }
+  let isActive = tid < nThreads;
   let totalKangs = nThreads * ${KANG_PER_THREAD}u;
+
+  // 64 zıplama noktasını workgroup başına 1 kez paylaşımlı SRAM'e yükle
+  let jbInit = lid * 8u;
+  for (var i: u32 = 0u; i < 8u; i = i + 1u) {
+    wgJumpX[lid][i] = kJumpX[jbInit + i];
+    wgJumpY[lid][i] = kJumpY[jbInit + i];
+  }
+  workgroupBarrier();
+
   var kx: array<array<u32, 8>, ${KANG_PER_THREAD}>;
   var ky: array<array<u32, 8>, ${KANG_PER_THREAD}>;
   var kd: array<array<u32, 8>, ${KANG_PER_THREAD}>;
@@ -955,15 +1175,17 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   var h1: array<u32, ${KANG_PER_THREAD}>;
   var h2: array<u32, ${KANG_PER_THREAD}>;
   var h3: array<u32, ${KANG_PER_THREAD}>;
-  for (var k: u32 = 0u; k < ${KANG_PER_THREAD}u; k = k + 1u) {
-    let kid = k * nThreads + tid;
-    kh[k] = kangHerd[kid];
-    h0[k] = 0u; h1[k] = 0u; h2[k] = 0u; h3[k] = 0u;
-    for (var i: u32 = 0u; i < 8u; i = i + 1u) {
-      let idxSoA = i * totalKangs + kid;
-      kx[k][i] = kangX[idxSoA];
-      ky[k][i] = kangY[idxSoA];
-      kd[k][i] = kangDist[idxSoA];
+  if (isActive) {
+    for (var k: u32 = 0u; k < ${KANG_PER_THREAD}u; k = k + 1u) {
+      let kid = k * nThreads + tid;
+      kh[k] = kangHerd[kid];
+      h0[k] = 0u; h1[k] = 0u; h2[k] = 0u; h3[k] = 0u;
+      for (var i: u32 = 0u; i < 8u; i = i + 1u) {
+        let idxSoA = i * totalKangs + kid;
+        kx[k][i] = kangX[idxSoA];
+        ky[k][i] = kangY[idxSoA];
+        kd[k][i] = kangDist[idxSoA];
+      }
     }
   }
   for (var step: u32 = 0u; step < params.stepsPerDispatch; step = step + 1u) {
@@ -971,173 +1193,225 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     var jNeg: array<u32, ${KANG_PER_THREAD}>;
     var cArr: array<array<u32, 8>, ${KANG_PER_THREAD}>;
     var isZeroDx: array<bool, ${KANG_PER_THREAD}>;
-    for (var k: u32 = 0u; k < ${KANG_PER_THREAD}u; k = k + 1u) {
-      var ji: u32 = kx[k][0] & 63u;
-      if (params.useKronecker != 0u) {
-        let kp = mul32_64(kx[k][0], 0xF3BCC908u);
-        let khi = kp.y + kx[k][0] * 0x6A09E667u + kx[k][1] * 0xF3BCC908u;
-        ji = (khi >> 26u) & 63u;
-      }
-      jIdx[k] = ji;
-      jNeg[k] = select(0u, ky[k][0] & 1u, params.useSotaNeg != 0u);
-      let jb = ji * 8u;
-      var jx: array<u32, 8>;
-      for (var i: u32 = 0u; i < 8u; i = i + 1u) { jx[i] = kJumpX[jb + i]; }
-      var dx = fe_sub(jx, kx[k]);
-      let z = (dx[0] | dx[1] | dx[2] | dx[3] | dx[4] | dx[5] | dx[6] | dx[7]) == 0u;
-      isZeroDx[k] = z;
-      if (z) { dx[0] = 1u; }
-      if (k == 0u) { cArr[0] = dx; } else { cArr[k] = fe_mul(cArr[k - 1u], dx); }
-    }
-    var invAll = fe_inv(cArr[${KANG_PER_THREAD - 1}]);
-    for (var kk: i32 = ${KANG_PER_THREAD - 1}; kk >= 0; kk = kk - 1) {
-      let k = u32(kk);
-      let jb = jIdx[k] * 8u;
-      var jx: array<u32, 8>;
-      for (var i: u32 = 0u; i < 8u; i = i + 1u) { jx[i] = kJumpX[jb + i]; }
-      var invDx: array<u32, 8>;
-      if (k == 0u) {
-        invDx = invAll;
-      } else {
-        invDx = fe_mul(invAll, cArr[k - 1u]);
-        if (!isZeroDx[k]) {
-          let dxk = fe_sub(jx, kx[k]);
-          invAll = fe_mul(invAll, dxk);
+    var prodThread = fe_one();
+    if (isActive) {
+      for (var k: u32 = 0u; k < ${KANG_PER_THREAD}u; k = k + 1u) {
+        var ji: u32 = kx[k][0] & 63u;
+        if (params.useKronecker != 0u) {
+          let kp = mul32_64(kx[k][0], 0xF3BCC908u);
+          let khi = kp.y + kx[k][0] * 0x6A09E667u + kx[k][1] * 0xF3BCC908u;
+          ji = (khi >> 26u) & 63u;
         }
+        jIdx[k] = ji;
+        jNeg[k] = select(0u, ky[k][0] & 1u, params.useSotaNeg != 0u);
+        var dx = fe_sub(wgJumpX[ji], kx[k]);
+        let z = (dx[0] | dx[1] | dx[2] | dx[3] | dx[4] | dx[5] | dx[6] | dx[7]) == 0u;
+        isZeroDx[k] = z;
+        if (z) { dx[0] = 1u; }
+        if (k == 0u) { cArr[0] = dx; } else { cArr[k] = fe_mul(cArr[k - 1u], dx); }
       }
-      var nx: array<u32, 8>;
-      var ny: array<u32, 8>;
-      if (isZeroDx[k]) {
-        let altJi = (jIdx[k] + 1u) & 63u;
-        let altJb = altJi * 8u;
-        var ajx: array<u32, 8>; var ajy: array<u32, 8>;
-        for (var i: u32 = 0u; i < 8u; i = i + 1u) { ajx[i] = kJumpX[altJb + i]; ajy[i] = kJumpY[altJb + i]; }
+      prodThread = cArr[${KANG_PER_THREAD - 1}];
+    }
+
+    // 64-Thread İşbirlikçi Batch Inversion: 512 kanguru için TEK fe_inv!
+    wgOrig[lid] = prodThread;
+    wgProd[lid] = prodThread;
+    workgroupBarrier();
+
+    if ((lid & 15u) == 0u) {
+      let base = lid;
+      var acc = wgProd[base];
+      for (var m: u32 = 1u; m < 16u; m = m + 1u) {
+        acc = fe_mul(acc, wgOrig[base + m]);
+        wgProd[base + m] = acc;
+      }
+      wgChunk[lid >> 4u] = acc;
+    }
+    workgroupBarrier();
+
+    if (lid == 0u) {
+      let p01 = fe_mul(wgChunk[0], wgChunk[1]);
+      let p012 = fe_mul(p01, wgChunk[2]);
+      let pAll = fe_mul(p012, wgChunk[3]);
+      var inv = fe_inv(pAll);
+      let inv3 = fe_mul(inv, p012);
+      inv = fe_mul(inv, wgChunk[3]);
+      let inv2 = fe_mul(inv, p01);
+      inv = fe_mul(inv, wgChunk[2]);
+      let inv1 = fe_mul(inv, wgChunk[0]);
+      let inv0 = fe_mul(inv, wgChunk[1]);
+      wgChunk[0] = inv0;
+      wgChunk[1] = inv1;
+      wgChunk[2] = inv2;
+      wgChunk[3] = inv3;
+    }
+    workgroupBarrier();
+
+    if ((lid & 15u) == 0u) {
+      let base = lid;
+      var inv = wgChunk[lid >> 4u];
+      for (var mm: i32 = 15; mm >= 1; mm = mm - 1) {
+        let m = u32(mm);
+        let origM = wgOrig[base + m];
+        wgProd[base + m] = fe_mul(inv, wgProd[base + m - 1u]);
+        inv = fe_mul(inv, origM);
+      }
+      wgProd[base] = inv;
+    }
+    workgroupBarrier();
+
+    if (isActive) {
+      var invAll = wgProd[lid];
+      for (var kk: i32 = ${KANG_PER_THREAD - 1}; kk >= 0; kk = kk - 1) {
+        let k = u32(kk);
+        let ji = jIdx[k];
+        let jb = ji * 8u;
+        let jx = wgJumpX[ji];
+        var invDx: array<u32, 8>;
+        if (k == 0u) {
+          invDx = invAll;
+        } else {
+          invDx = fe_mul(invAll, cArr[k - 1u]);
+          if (!isZeroDx[k]) {
+            let dxk = fe_sub(jx, kx[k]);
+            invAll = fe_mul(invAll, dxk);
+          }
+        }
+        var nx: array<u32, 8>;
+        var ny: array<u32, 8>;
+        if (isZeroDx[k]) {
+          let altJi = (ji + 1u) & 63u;
+          let altJb = altJi * 8u;
+          let ajx = wgJumpX[altJi];
+          var ajy = wgJumpY[altJi];
+          if (jNeg[k] != 0u) {
+            var zp: array<u32, 8>;
+            for (var i: u32 = 0u; i < 8u; i = i + 1u) { zp[i] = getP(i); }
+            ajy = fe_sub(zp, ajy);
+          }
+          let adx = fe_sub(ajx, kx[k]);
+          let ady = fe_sub(ajy, ky[k]);
+          let alam = fe_mul(ady, fe_inv(adx));
+          nx = fe_sub(fe_sub(fe_sqr(alam), kx[k]), ajx);
+          ny = fe_sub(fe_mul(alam, fe_sub(kx[k], nx)), ky[k]);
+          h3[k] = h2[k]; h2[k] = h1[k]; h1[k] = h0[k]; h0[k] = kx[k][0];
+          kx[k] = nx; ky[k] = ny;
+          if (jNeg[k] != 0u) {
+            var bw: u32 = 0u;
+            for (var i: u32 = 0u; i < 8u; i = i + 1u) {
+              let jdi = kJumpDist[altJb + i];
+              let s1 = kd[k][i] - jdi; let b1 = select(0u, 1u, kd[k][i] < jdi);
+              let s2 = s1 - bw; let b2 = select(0u, 1u, s1 < bw);
+              kd[k][i] = s2; bw = b1 + b2;
+            }
+          } else {
+            var acy: u32 = 0u;
+            for (var i: u32 = 0u; i < 8u; i = i + 1u) {
+              let jdi = kJumpDist[altJb + i];
+              let s1 = kd[k][i] + jdi; let c1 = select(0u, 1u, s1 < kd[k][i]);
+              let s2 = s1 + acy; let c2 = select(0u, 1u, s2 < s1);
+              kd[k][i] = s2; acy = c1 + c2;
+            }
+          }
+        } else {
+        var jy = wgJumpY[ji];
         if (jNeg[k] != 0u) {
           var zp: array<u32, 8>;
           for (var i: u32 = 0u; i < 8u; i = i + 1u) { zp[i] = getP(i); }
-          ajy = fe_sub(zp, ajy);
+          jy = fe_sub(zp, jy);
         }
-        let adx = fe_sub(ajx, kx[k]);
-        let ady = fe_sub(ajy, ky[k]);
-        let alam = fe_mul(ady, fe_inv(adx));
-        nx = fe_sub(fe_sub(fe_sqr(alam), kx[k]), ajx);
-        ny = fe_sub(fe_mul(alam, fe_sub(kx[k], nx)), ky[k]);
+        let dy = fe_sub(jy, ky[k]);
+        let lam = fe_mul(dy, invDx);
+        nx = fe_sub(fe_sub(fe_sqr(lam), kx[k]), jx);
+        ny = fe_sub(fe_mul(lam, fe_sub(kx[k], nx)), ky[k]);
+        var didEsc: bool = false;
+        var escJb: u32 = jb;
+        if (params.useSotaNeg != 0u && ((step > 0u && nx[0] == h0[k]) || (step > 1u && nx[0] == h1[k]) || (step > 2u && nx[0] == h2[k]) || (step > 3u && nx[0] == h3[k]))) {
+          // SOTA-Negasyon 4-döngü kaçışı: CPU WASM ile aynı kural — (nx, ny) üzerine ±J_{(ji+1)&63} ekle
+          let escJi = (ji + 1u) & 63u;
+          escJb = escJi * 8u;
+          let ejx = wgJumpX[escJi];
+          var ejy = wgJumpY[escJi];
+          if (jNeg[k] != 0u) {
+            var zp: array<u32, 8>;
+            for (var i: u32 = 0u; i < 8u; i = i + 1u) { zp[i] = getP(i); }
+            ejy = fe_sub(zp, ejy);
+          }
+          let edx = fe_sub(ejx, nx);
+          let edxZero = (edx[0] | edx[1] | edx[2] | edx[3] | edx[4] | edx[5] | edx[6] | edx[7]) == 0u;
+          if (!edxZero) {
+            let edy = fe_sub(ejy, ny);
+            let elam = fe_mul(edy, fe_inv(edx));
+            let enx = fe_sub(fe_sub(fe_sqr(elam), nx), ejx);
+            let eny = fe_sub(fe_mul(elam, fe_sub(nx, enx)), ny);
+            nx = enx;
+            ny = eny;
+            didEsc = true;
+          }
+        }
         h3[k] = h2[k]; h2[k] = h1[k]; h1[k] = h0[k]; h0[k] = kx[k][0];
         kx[k] = nx; ky[k] = ny;
         if (jNeg[k] != 0u) {
           var bw: u32 = 0u;
           for (var i: u32 = 0u; i < 8u; i = i + 1u) {
-            let jdi = kJumpDist[altJb + i];
+            let jdi = kJumpDist[jb + i];
             let s1 = kd[k][i] - jdi; let b1 = select(0u, 1u, kd[k][i] < jdi);
             let s2 = s1 - bw; let b2 = select(0u, 1u, s1 < bw);
             kd[k][i] = s2; bw = b1 + b2;
           }
+          if (didEsc) {
+            var bw2: u32 = 0u;
+            for (var i: u32 = 0u; i < 8u; i = i + 1u) {
+              let jdi2 = kJumpDist[escJb + i];
+              let s1 = kd[k][i] - jdi2; let b1 = select(0u, 1u, kd[k][i] < jdi2);
+              let s2 = s1 - bw2; let b2 = select(0u, 1u, s1 < bw2);
+              kd[k][i] = s2; bw2 = b1 + b2;
+            }
+          }
         } else {
-          var acy: u32 = 0u;
+          var cy: u32 = 0u;
           for (var i: u32 = 0u; i < 8u; i = i + 1u) {
-            let jdi = kJumpDist[altJb + i];
+            let jdi = kJumpDist[jb + i];
             let s1 = kd[k][i] + jdi; let c1 = select(0u, 1u, s1 < kd[k][i]);
-            let s2 = s1 + acy; let c2 = select(0u, 1u, s2 < s1);
-            kd[k][i] = s2; acy = c1 + c2;
+            let s2 = s1 + cy; let c2 = select(0u, 1u, s2 < s1);
+            kd[k][i] = s2; cy = c1 + c2;
+          }
+          if (didEsc) {
+            var cy2: u32 = 0u;
+            for (var i: u32 = 0u; i < 8u; i = i + 1u) {
+              let jdi2 = kJumpDist[escJb + i];
+              let s1 = kd[k][i] + jdi2; let c1 = select(0u, 1u, s1 < kd[k][i]);
+              let s2 = s1 + cy2; let c2 = select(0u, 1u, s2 < s1);
+              kd[k][i] = s2; cy2 = c1 + c2;
+            }
           }
         }
-      } else {
-      var jy: array<u32, 8>;
-      for (var i: u32 = 0u; i < 8u; i = i + 1u) { jy[i] = kJumpY[jb + i]; }
-      if (jNeg[k] != 0u) {
-        var zp: array<u32, 8>;
-        for (var i: u32 = 0u; i < 8u; i = i + 1u) { zp[i] = getP(i); }
-        jy = fe_sub(zp, jy);
-      }
-      let dy = fe_sub(jy, ky[k]);
-      let lam = fe_mul(dy, invDx);
-      nx = fe_sub(fe_sub(fe_sqr(lam), kx[k]), jx);
-      ny = fe_sub(fe_mul(lam, fe_sub(kx[k], nx)), ky[k]);
-      var didEsc: bool = false;
-      var escJb: u32 = jb;
-      if (params.useSotaNeg != 0u && ((step > 0u && nx[0] == h0[k]) || (step > 1u && nx[0] == h1[k]) || (step > 2u && nx[0] == h2[k]) || (step > 3u && nx[0] == h3[k]))) {
-        // SOTA-Negasyon 4-döngü kaçışı: CPU WASM ile aynı kural — (nx, ny) üzerine ±J_{(ji+1)&63} ekle
-        let escJi = (jIdx[k] + 1u) & 63u;
-        escJb = escJi * 8u;
-        var ejx: array<u32, 8>; var ejy: array<u32, 8>;
-        for (var i: u32 = 0u; i < 8u; i = i + 1u) { ejx[i] = kJumpX[escJb + i]; ejy[i] = kJumpY[escJb + i]; }
-        if (jNeg[k] != 0u) {
-          var zp: array<u32, 8>;
-          for (var i: u32 = 0u; i < 8u; i = i + 1u) { zp[i] = getP(i); }
-          ejy = fe_sub(zp, ejy);
         }
-        let edx = fe_sub(ejx, nx);
-        let edxZero = (edx[0] | edx[1] | edx[2] | edx[3] | edx[4] | edx[5] | edx[6] | edx[7]) == 0u;
-        if (!edxZero) {
-          let edy = fe_sub(ejy, ny);
-          let elam = fe_mul(edy, fe_inv(edx));
-          let enx = fe_sub(fe_sub(fe_sqr(elam), nx), ejx);
-          let eny = fe_sub(fe_mul(elam, fe_sub(nx, enx)), ny);
-          nx = enx;
-          ny = eny;
-          didEsc = true;
-        }
-      }
-      h3[k] = h2[k]; h2[k] = h1[k]; h1[k] = h0[k]; h0[k] = kx[k][0];
-      kx[k] = nx; ky[k] = ny;
-      if (jNeg[k] != 0u) {
-        var bw: u32 = 0u;
-        for (var i: u32 = 0u; i < 8u; i = i + 1u) {
-          let jdi = kJumpDist[jb + i];
-          let s1 = kd[k][i] - jdi; let b1 = select(0u, 1u, kd[k][i] < jdi);
-          let s2 = s1 - bw; let b2 = select(0u, 1u, s1 < bw);
-          kd[k][i] = s2; bw = b1 + b2;
-        }
-        if (didEsc) {
-          var bw2: u32 = 0u;
-          for (var i: u32 = 0u; i < 8u; i = i + 1u) {
-            let jdi2 = kJumpDist[escJb + i];
-            let s1 = kd[k][i] - jdi2; let b1 = select(0u, 1u, kd[k][i] < jdi2);
-            let s2 = s1 - bw2; let b2 = select(0u, 1u, s1 < bw2);
-            kd[k][i] = s2; bw2 = b1 + b2;
-          }
-        }
-      } else {
-        var cy: u32 = 0u;
-        for (var i: u32 = 0u; i < 8u; i = i + 1u) {
-          let jdi = kJumpDist[jb + i];
-          let s1 = kd[k][i] + jdi; let c1 = select(0u, 1u, s1 < kd[k][i]);
-          let s2 = s1 + cy; let c2 = select(0u, 1u, s2 < s1);
-          kd[k][i] = s2; cy = c1 + c2;
-        }
-        if (didEsc) {
-          var cy2: u32 = 0u;
-          for (var i: u32 = 0u; i < 8u; i = i + 1u) {
-            let jdi2 = kJumpDist[escJb + i];
-            let s1 = kd[k][i] + jdi2; let c1 = select(0u, 1u, s1 < kd[k][i]);
-            let s2 = s1 + cy2; let c2 = select(0u, 1u, s2 < s1);
-            kd[k][i] = s2; cy2 = c1 + c2;
-          }
-        }
-      }
-      }
-      let dpLo = (nx[0] >> 6u) | (nx[1] << 26u);
-      let dpHi = (nx[1] >> 6u) | (nx[2] << 26u);
-      if ((dpLo & params.dpMaskLo) == 0u && (dpHi & params.dpMaskHi) == 0u) {
-        let slot = atomicAdd(&dpOut[0], 1u);
-        if (slot < ${MAX_DP_OUT}u) {
-          let ob = 1u + slot * 17u;
-          atomicStore(&dpOut[ob], kh[k]);
-          for (var i: u32 = 0u; i < 8u; i = i + 1u) {
-            atomicStore(&dpOut[ob + 1u + i], nx[i]);
-            atomicStore(&dpOut[ob + 9u + i], kd[k][i]);
+        let dpLo = (nx[0] >> 6u) | (nx[1] << 26u);
+        let dpHi = (nx[1] >> 6u) | (nx[2] << 26u);
+        if ((dpLo & params.dpMaskLo) == 0u && (dpHi & params.dpMaskHi) == 0u) {
+          let slot = atomicAdd(&dpOut[0], 1u);
+          if (slot < ${MAX_DP_OUT}u) {
+            let ob = 1u + slot * 17u;
+            atomicStore(&dpOut[ob], kh[k]);
+            for (var i: u32 = 0u; i < 8u; i = i + 1u) {
+              atomicStore(&dpOut[ob + 1u + i], nx[i]);
+              atomicStore(&dpOut[ob + 9u + i], kd[k][i]);
+            }
           }
         }
       }
     }
   }
-  for (var k: u32 = 0u; k < ${KANG_PER_THREAD}u; k = k + 1u) {
-    let kid = k * nThreads + tid;
-    for (var i: u32 = 0u; i < 8u; i = i + 1u) {
-      let idxSoA = i * totalKangs + kid;
-      kangX[idxSoA] = kx[k][i];
-      kangY[idxSoA] = ky[k][i];
-      kangDist[idxSoA] = kd[k][i];
+  if (isActive) {
+    for (var k: u32 = 0u; k < ${KANG_PER_THREAD}u; k = k + 1u) {
+      let kid = k * nThreads + tid;
+      for (var i: u32 = 0u; i < 8u; i = i + 1u) {
+        let idxSoA = i * totalKangs + kid;
+        kangX[idxSoA] = kx[k][i];
+        kangY[idxSoA] = ky[k][i];
+        kangDist[idxSoA] = kd[k][i];
+      }
     }
   }
 }
@@ -1172,6 +1446,66 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         const x3 = (lam * lam - x1 - x2 + 2n * SECP_P) % SECP_P;
         const y3 = (lam * (x1 - x3 + SECP_P) - y1 + SECP_P) % SECP_P;
         return [x3, y3];
+    }
+
+    function batchAdvancePoints(startPt, stepPt, count) {
+        const out = new Array(count);
+        if (count <= 0) return out;
+        out[0] = [startPt[0], startPt[1]];
+        if (count === 1) return out;
+
+        const CHUNK = 128;
+        const stepTable = new Array(CHUNK);
+        let cur = [stepPt[0], stepPt[1]];
+        for (let j = 0; j < CHUNK; j++) {
+            stepTable[j] = cur;
+            if (j < CHUNK - 1) cur = pointAddAffine(cur[0], cur[1], stepPt[0], stepPt[1]);
+        }
+        const step128 = stepTable[CHUNK - 1];
+        const dx = new Array(CHUNK - 1);
+        const c = new Array(CHUNK - 1);
+
+        let base = [startPt[0], startPt[1]];
+        let idx = 0;
+        while (idx < count) {
+            out[idx] = [base[0], base[1]];
+            const rem = Math.min(CHUNK - 1, count - idx - 1);
+            if (rem <= 0) break;
+
+            let fallback = (base[0] === 0n && base[1] === 0n);
+            if (!fallback) {
+                for (let j = 0; j < rem; j++) {
+                    const diff = (stepTable[j][0] - base[0] + SECP_P) % SECP_P;
+                    if (diff === 0n) { fallback = true; break; }
+                    dx[j] = diff;
+                    c[j] = (j === 0) ? diff : (c[j - 1] * diff) % SECP_P;
+                }
+            }
+            if (fallback) {
+                let sCur = base;
+                for (let j = 0; j < rem; j++) {
+                    sCur = pointAddAffine(sCur[0], sCur[1], stepPt[0], stepPt[1]);
+                    out[idx + 1 + j] = sCur;
+                }
+            } else {
+                let invAll = modInv(c[rem - 1], SECP_P);
+                const bx = base[0], by = base[1];
+                for (let j = rem - 1; j >= 0; j--) {
+                    const invDx = (j === 0) ? invAll : (invAll * c[j - 1]) % SECP_P;
+                    if (j > 0) invAll = (invAll * dx[j]) % SECP_P;
+                    const sx = stepTable[j][0], sy = stepTable[j][1];
+                    const lam = ((sy - by + SECP_P) * invDx) % SECP_P;
+                    const nx = (lam * lam - bx - sx + 2n * SECP_P) % SECP_P;
+                    const ny = (lam * (bx - nx + SECP_P) - by + SECP_P) % SECP_P;
+                    out[idx + 1 + j] = [nx, ny];
+                }
+            }
+            idx += CHUNK;
+            if (idx < count) {
+                base = pointAddAffine(base[0], base[1], step128[0], step128[1]);
+            }
+        }
+        return out;
     }
 
     function scalarMul(gx, gy, k) {
@@ -1490,6 +1824,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         constructor() {
             this.device = null;
             this.pipe = null;
+            this.pipeFast = null;
+            this.adapterLabel = '';
             this.bg = null;
             this.pBuf = null;
             this.ptXBuf = null;
@@ -1524,7 +1860,15 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
             this._sessionId = 0;
             this._adaptiveBatch = 2;
             this.statusText = 'Hazır';
+            this.lastError = '';
             this.gpuSpeed = 0;
+        }
+
+        resetUnavailable() {
+            this.unavailable = false;
+            this._initPromise = null;
+            this.lastError = '';
+            this.statusText = 'Hazır';
         }
 
         setIntensity(level) {
@@ -1563,13 +1907,20 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                     if (!SiriusWebGpuScanner.isSupported()) {
                         this.unavailable = true;
                         this.statusText = 'Desteklenmiyor';
+                        this.lastError = (typeof window !== 'undefined' && !window.isSecureContext)
+                            ? 'Güvenli bağlam (http://localhost:8000 veya HTTPS) gerekli — file:// üzerinden WebGPU çalışmaz.'
+                            : 'Tarayıcıda navigator.gpu (WebGPU) kapalı veya desteklenmiyor (Chrome/Edge önerilir).';
                         return false;
                     }
                     this.statusText = 'Başlatılıyor...';
-                    const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+                    let adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+                    if (!adapter) {
+                        adapter = await navigator.gpu.requestAdapter();
+                    }
                     if (!adapter) {
                         this.unavailable = true;
                         this.statusText = 'GPU Adaptörü Yok';
+                        this.lastError = 'WebGPU adaptörü alınamadı (Tarayıcıda Donanım Hızlandırma kapalı veya GPU sürücüsü desteklemiyor).';
                         return false;
                     }
                     const device = await adapter.requestDevice();
@@ -1585,6 +1936,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                         this._lastBloomSig = null;
                         this.device = null;
                         this.pipe = null;
+                        this.pipeFast = null;
                         this.kangPipe = null;
                         this.bg = null;
                         this.kangBg = null;
@@ -1596,7 +1948,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                         this._deviceLostCount = (this._deviceLostCount || 0) + 1;
                         if (this._deviceLostCount <= 3) {
                             // Geçici TDR / sürücü sıfırlaması: yoğunluğu bir kademe düşürerek sayfa yenilemeden kurtarmaya izin ver
-                            const levels = ['LOW', 'MEDIUM', 'HIGH', 'ULTRA'];
+                            const levels = ['LOW', 'MEDIUM', 'HIGH', 'ULTRA', 'MAX'];
                             const curIdx = levels.indexOf(this.intensity || 'MEDIUM');
                             if (curIdx > 0) this.setIntensity(levels[curIdx - 1]);
                             this.unavailable = false;
@@ -1612,9 +1964,11 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                     const info = await mod.getCompilationInfo();
                     const errs = info.messages.filter(m => m.type === 'error');
                     if (errs.length > 0) {
-                        console.error('[WebGPU] WGSL Compilation Error:', errs.map(m => `${m.lineNum}:${m.linePos} ${m.message}`).join(' | '));
+                        const errMsg = errs.map(m => `${m.lineNum}:${m.linePos} ${m.message}`).join(' | ');
+                        console.error('[WebGPU] WGSL Compilation Error:', errMsg);
                         this.unavailable = true;
                         this.statusText = 'Shader Hatası';
+                        this.lastError = 'WGSL Derleme Hatası: ' + errMsg;
                         return false;
                     }
 
@@ -1635,7 +1989,31 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                         compute: { module: mod, entryPoint: 'main' }
                     });
 
-                    // Precompute 1G .. 64G (HALF_STEPS), and slot 64 = (NUM_THREADS * STEPS_PER_THREAD) * G to advance to next dispatch
+                    try {
+                        const ai = adapter.info || (typeof adapter.requestAdapterInfo === 'function' ? await adapter.requestAdapterInfo() : null);
+                        if (ai) {
+                            this.adapterLabel = [ai.vendor, ai.architecture, ai.device, ai.description].filter(Boolean).join(' ').trim();
+                        }
+                    } catch (_) {}
+
+                    try {
+                        const fastMod = device.createShaderModule({ code: WGSL_KERNEL_FAST });
+                        const fastInfo = await fastMod.getCompilationInfo();
+                        const fastErrs = fastInfo.messages.filter(m => m.type === 'error');
+                        if (fastErrs.length === 0) {
+                            this.pipeFast = await device.createComputePipelineAsync({
+                                layout: pipeLayout,
+                                compute: { module: fastMod, entryPoint: 'main' }
+                            });
+                        } else {
+                            console.warn('[WebGPU Fast-Path] WGSL warning/error, falling back to standard shader:', fastErrs.map(m => `${m.lineNum}:${m.linePos} ${m.message}`).join(' | '));
+                        }
+                    } catch (fe) {
+                        console.warn('[WebGPU Fast-Path] Pipeline skipped:', fe);
+                        this.pipeFast = null;
+                    }
+
+                    // Precompute 1G .. 8G (HALF_STEPS), and slot 8 = (NUM_THREADS * STEPS_PER_THREAD) * G to advance to next dispatch
                     const jumpXArr = new Uint32Array(JUMP_SLOTS * 8);
                     const jumpYArr = new Uint32Array(JUMP_SLOTS * 8);
                     let cur = [GX, GY];
@@ -1649,7 +2027,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                     bigIntToU32x8(dispAdv[1], jumpYArr, HALF_STEPS * 8);
                     this._lastKeysPerDisp = this.activeThreads * STEPS_PER_THREAD;
 
-                    // Precompute strideTable[0..127] = (j+1) * (64 * G) for fast Montgomery batch anchor init
+                    // Precompute strideTable[0..127] = (j+1) * (STEPS_PER_THREAD * G) for fast Montgomery batch anchor init
                     const stride1 = scalarMul(GX, GY, BigInt(STEPS_PER_THREAD));
                     this.strideTable = new Array(128);
                     let sCur = stride1;
@@ -1679,7 +2057,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                             layout: 'auto',
                             compute: { module: kMod, entryPoint: 'main' }
                         });
-                        const maxKangs = MAX_THREADS * 2; // 4096 threads * 8 = 32768 max kangaroos
+                        const maxKangs = 65536; // 8192 threads * 8 = 65536 max kangaroos
                         this.kangPBuf = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
                         this.kangXBuf = device.createBuffer({ size: maxKangs * 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
                         this.kangYBuf = device.createBuffer({ size: maxKangs * 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
@@ -1725,12 +2103,14 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                     });
 
                     this.ready = true;
+                    this.lastError = '';
                     this.statusText = 'Hazır';
                     return true;
                 } catch (e) {
                     console.warn('[WebGPU] Init failed, falling back to CPU:', e);
                     this.unavailable = true;
                     this.statusText = 'Hata';
+                    this.lastError = 'WebGPU Başlatma Hatası: ' + (e && e.message ? e.message : String(e));
                     return false;
                 }
             })();
@@ -1895,7 +2275,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                     const targetCursorMap = new Map();
                     const paramBatchArr = new Uint32Array(MAX_BATCH_DISPATCHES * 64); // 256-byte hizalı dinamik uniform slotları
                     const zeroHit = new Uint32Array(5); // outHit[0..3] (tam eşleşme) + outHit[4] (Bloom hit sayacı)
-                    const wgCount = Math.ceil(numThreads / 32); // @workgroup_size(32) 2-seviyeli paylaşımlı SRAM Montgomery
+                    const wgCount = Math.ceil(numThreads / 64); // @workgroup_size(64) 64-thread işbirlikçi Montgomery (1088 anahtar için TEK fe_inv!)
 
                     this.statusText = 'Aktif';
 
@@ -1976,12 +2356,13 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
 
                         this._fillAnchors(anchorBase, numThreads);
                         let dispatchesSinceReanchor = 0;
-                        const MAX_DISPATCHES_PER_ANCHOR = isSmallRange ? (Math.ceil(Number(rangeLen) / keysPerDisp) + 2) : 1600;
+                        const MAX_DISPATCHES_PER_ANCHOR = isSmallRange ? (Math.ceil(Number(rangeLen) / keysPerDisp) + 2) : 4096;
                         const readBufs = [this.readBuf, this.readBuf2 || this.readBuf];
                         const useDoubleBuf = Boolean(this.readBuf2);
 
                         const bswap32 = (v) => (((v & 0xFF) << 24) | ((v & 0xFF00) << 8) | ((v >>> 8) & 0xFF00) | (v >>> 24)) >>> 0;
                         const target0Adj = (bswap32(hWords[0]) - 0xEFCDAB89) >>> 0;
+                        const activePipe = (!hasBloom && !useGlvSymVal && minK >= 16777216n && maxK < (SECP_N - 16777216n) && this.pipeFast) ? this.pipeFast : this.pipe;
 
                         const submitGpuBatch = (bufIdx, bAnchor, bDispatches) => {
                             const t0 = performance.now();
@@ -2006,7 +2387,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                             const enc = this.device.createCommandEncoder();
                             for (let d = 0; d < bDispatches; d++) {
                                 const pass = enc.beginComputePass();
-                                pass.setPipeline(this.pipe);
+                                pass.setPipeline(activePipe);
                                 pass.setBindGroup(0, this.bg, [d * 256]);
                                 pass.dispatchWorkgroups(wgCount);
                                 pass.end();
@@ -2072,9 +2453,9 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                             if (dt > 0) {
                                 this.gpuSpeed = Math.round(effCheckedKeys / (dt / 1000));
                                 if (!isSmallRange) {
-                                    if (dt < 28 && this._adaptiveBatch < MAX_BATCH_DISPATCHES) {
+                                    if (dt < 22 && this._adaptiveBatch < MAX_BATCH_DISPATCHES) {
                                         this._adaptiveBatch = Math.min(MAX_BATCH_DISPATCHES, this._adaptiveBatch + 1);
-                                    } else if (dt > 85 && this._adaptiveBatch > 1) {
+                                    } else if (dt > 55 && this._adaptiveBatch > 1) {
                                         this._adaptiveBatch = Math.max(1, this._adaptiveBatch >> 1);
                                     }
                                 }
@@ -2213,8 +2594,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                     const ok = await this.init();
                     if (!ok || !this.kangPipe || !this.running || mySession !== this._sessionId) return;
 
-                    const maxKangs = MAX_THREADS * 2;
-                    const kThreads = Math.min(Math.floor(maxKangs / KANG_PER_THREAD), Math.max(256, (this.activeThreads || DEFAULT_THREADS) >> 2));
+                    const maxKangs = 65536;
+                    const kThreads = Math.min(Math.floor(maxKangs / KANG_PER_THREAD), Math.max(512, (this.activeThreads || DEFAULT_THREADS) >> 2));
                     const totalKangs = kThreads * KANG_PER_THREAD;
 
                     // Upload 64 jump points & distances from RealPollardKangaroo
@@ -2262,50 +2643,48 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                         if (w1Pt[0] === 0n && w1Pt[1] === 0n) { w1D = (w1D + wStep) % SECP_N || 1n; w1Pt = wStepPt; }
                         let w2D = wStep, w2Pt = pointAddAffine(qBase2[0], qBase2[1], wStepPt[0], wStepPt[1]);
                         if (w2Pt[0] === 0n && w2Pt[1] === 0n) { w2D = (w2D + wStep) % SECP_N || 1n; w2Pt = wStepPt; }
-                        let tRem = tameCount, w1Rem = w1Count, w2Rem = w2Count;
+
+                        const tamePts = batchAdvancePoints(tamePt, tStepPt, tameCount);
+                        const w1Pts = batchAdvancePoints(w1Pt, wStepPt, w1Count);
+                        const w2Pts = batchAdvancePoints(w2Pt, wStepPt, w2Count);
+                        let tIdx = 0, w1Idx = 0, w2Idx = 0;
 
                         for (let k = 0; k < totalKangs; k++) {
                             let pick = k % 3;
-                            if ((pick === 0 && tRem === 0) || (pick === 1 && w1Rem === 0) || (pick === 2 && w2Rem === 0)) {
-                                if (w1Rem > 0) pick = 1;
-                                else if (w2Rem > 0) pick = 2;
+                            if ((pick === 0 && tIdx >= tameCount) || (pick === 1 && w1Idx >= w1Count) || (pick === 2 && w2Idx >= w2Count)) {
+                                if (w1Idx < w1Count) pick = 1;
+                                else if (w2Idx < w2Count) pick = 2;
                                 else pick = 0;
                             }
                             if (pick === 0) {
-                                khArr[k] = 0; tRem--;
-                                bigIntToU32x8SoA(tamePt[0], kxArr, k, totalKangs);
-                                bigIntToU32x8SoA(tamePt[1], kyArr, k, totalKangs);
+                                khArr[k] = 0;
+                                const pt = tamePts[tIdx++];
+                                bigIntToU32x8SoA(pt[0], kxArr, k, totalKangs);
+                                bigIntToU32x8SoA(pt[1], kyArr, k, totalKangs);
                                 bigIntToU32x8SoA(tameD, kdArr, k, totalKangs);
-                                tameD = (tameD + tStep) % SECP_N;
-                                if (tameD === 0n) { tameD = 1n; tamePt = [GX, GY]; }
-                                else { tamePt = pointAddAffine(tamePt[0], tamePt[1], tStepPt[0], tStepPt[1]); }
+                                tameD = (tameD + tStep) % SECP_N || 1n;
                             } else if (pick === 1) {
-                                khArr[k] = 1; w1Rem--;
-                                bigIntToU32x8SoA(w1Pt[0], kxArr, k, totalKangs);
-                                bigIntToU32x8SoA(w1Pt[1], kyArr, k, totalKangs);
+                                khArr[k] = 1;
+                                const pt = w1Pts[w1Idx++];
+                                bigIntToU32x8SoA(pt[0], kxArr, k, totalKangs);
+                                bigIntToU32x8SoA(pt[1], kyArr, k, totalKangs);
                                 bigIntToU32x8SoA(w1D, kdArr, k, totalKangs);
-                                w1D = (w1D + wStep) % SECP_N;
-                                w1Pt = pointAddAffine(w1Pt[0], w1Pt[1], wStepPt[0], wStepPt[1]);
-                                if (w1D === 0n || (w1Pt[0] === 0n && w1Pt[1] === 0n)) {
-                                    w1D = (w1D + wStep) % SECP_N;
-                                    w1Pt = pointAddAffine(w1Pt[0], w1Pt[1], wStepPt[0], wStepPt[1]);
-                                }
+                                w1D = (w1D + wStep) % SECP_N || 1n;
                             } else {
-                                khArr[k] = 1; w2Rem--;
-                                bigIntToU32x8SoA(w2Pt[0], kxArr, k, totalKangs);
-                                bigIntToU32x8SoA(w2Pt[1], kyArr, k, totalKangs);
+                                khArr[k] = 1;
+                                const pt = w2Pts[w2Idx++];
+                                bigIntToU32x8SoA(pt[0], kxArr, k, totalKangs);
+                                bigIntToU32x8SoA(pt[1], kyArr, k, totalKangs);
                                 bigIntToU32x8SoA(w2D, kdArr, k, totalKangs);
-                                w2D = (w2D + wStep) % SECP_N;
-                                w2Pt = pointAddAffine(w2Pt[0], w2Pt[1], wStepPt[0], wStepPt[1]);
-                                if (w2D === 0n || (w2Pt[0] === 0n && w2Pt[1] === 0n)) {
-                                    w2D = (w2D + wStep) % SECP_N;
-                                    w2Pt = pointAddAffine(w2Pt[0], w2Pt[1], wStepPt[0], wStepPt[1]);
-                                }
+                                w2D = (w2D + wStep) % SECP_N || 1n;
                             }
                         }
                     } else {
                         const halfKangs = totalKangs >> 1;
                         const quarterKangs = halfKangs >> 1;
+                        const tameCount = totalKangs - halfKangs;
+                        const w1Count = quarterKangs;
+                        const w2Count = halfKangs - quarterKangs;
                         const tSpread = (span / 20n) > BigInt(halfKangs) ? (span / 20n) : span;
                         const tStep = (tSpread / BigInt(Math.max(1, halfKangs))) || 1n;
                         const tameSpanTotal = tStep * BigInt(Math.max(1, halfKangs));
@@ -2344,41 +2723,33 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                             const w2OffPt = scalarMul(GX, GY, w2D);
                             w2Pt = pointAddAffine(qBase1[0], qBase1[1], w2OffPt[0], w2OffPt[1]);
                         }
-                        let wSeen = 0;
+
+                        const tamePts = batchAdvancePoints(tamePt, tStepPt, tameCount);
+                        const w1Pts = batchAdvancePoints(w1Pt, wStepPt, w1Count);
+                        const w2Pts = batchAdvancePoints(w2Pt, wStepPt, w2Count);
+                        let tIdx = 0, w1Idx = 0, w2Idx = 0;
 
                         for (let k = 0; k < totalKangs; k++) {
                             const isWild = (k & 1) === 1;
                             khArr[k] = isWild ? 1 : 0;
                             if (!isWild) {
-                                bigIntToU32x8SoA(tamePt[0], kxArr, k, totalKangs);
-                                bigIntToU32x8SoA(tamePt[1], kyArr, k, totalKangs);
+                                const pt = tamePts[tIdx++];
+                                bigIntToU32x8SoA(pt[0], kxArr, k, totalKangs);
+                                bigIntToU32x8SoA(pt[1], kyArr, k, totalKangs);
                                 bigIntToU32x8SoA(tameD, kdArr, k, totalKangs);
-                                tameD = (tameD + tStep) % SECP_N;
-                                if (tameD === 0n) { tameD = 1n; tamePt = [GX, GY]; }
-                                else { tamePt = pointAddAffine(tamePt[0], tamePt[1], tStepPt[0], tStepPt[1]); }
+                                tameD = (tameD + tStep) % SECP_N || 1n;
+                            } else if (w1Idx < w1Count) {
+                                const pt = w1Pts[w1Idx++];
+                                bigIntToU32x8SoA(pt[0], kxArr, k, totalKangs);
+                                bigIntToU32x8SoA(pt[1], kyArr, k, totalKangs);
+                                bigIntToU32x8SoA(w1D, kdArr, k, totalKangs);
+                                w1D = (w1D + wStep) % SECP_N || 1n;
                             } else {
-                                if (wSeen < quarterKangs) {
-                                    bigIntToU32x8SoA(w1Pt[0], kxArr, k, totalKangs);
-                                    bigIntToU32x8SoA(w1Pt[1], kyArr, k, totalKangs);
-                                    bigIntToU32x8SoA(w1D, kdArr, k, totalKangs);
-                                    w1D = (w1D + wStep) % SECP_N;
-                                    w1Pt = pointAddAffine(w1Pt[0], w1Pt[1], wStepPt[0], wStepPt[1]);
-                                    if (w1D === 0n || (w1Pt[0] === 0n && w1Pt[1] === 0n)) {
-                                        w1D = (w1D + wStep) % SECP_N;
-                                        w1Pt = pointAddAffine(w1Pt[0], w1Pt[1], wStepPt[0], wStepPt[1]);
-                                    }
-                                } else {
-                                    bigIntToU32x8SoA(w2Pt[0], kxArr, k, totalKangs);
-                                    bigIntToU32x8SoA(w2Pt[1], kyArr, k, totalKangs);
-                                    bigIntToU32x8SoA(w2D, kdArr, k, totalKangs);
-                                    w2D = (w2D + wStep) % SECP_N;
-                                    w2Pt = pointAddAffine(w2Pt[0], w2Pt[1], wStepPt[0], wStepPt[1]);
-                                    if (w2D === 0n || (w2Pt[0] === 0n && w2Pt[1] === 0n)) {
-                                        w2D = (w2D + wStep) % SECP_N;
-                                        w2Pt = pointAddAffine(w2Pt[0], w2Pt[1], wStepPt[0], wStepPt[1]);
-                                    }
-                                }
-                                wSeen++;
+                                const pt = w2Pts[w2Idx++];
+                                bigIntToU32x8SoA(pt[0], kxArr, k, totalKangs);
+                                bigIntToU32x8SoA(pt[1], kyArr, k, totalKangs);
+                                bigIntToU32x8SoA(w2D, kdArr, k, totalKangs);
+                                w2D = (w2D + wStep) % SECP_N || 1n;
                             }
                         }
                     }
@@ -2535,6 +2906,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
             this._lastKeysPerDisp = 0;
             this._lastBloomSig = null;
             this.pipe = null;
+            this.pipeFast = null;
             this.kangPipe = null;
             this.bg = null;
             this.kangBg = null;
@@ -2542,7 +2914,13 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         }
     }
 
-    global.SiriusWebGpuSeedHelper = { computeWebGpuAnchorBase, gpuVanDerCorput32, resolveWebGpuTargetCursor, saveWebGpuTargetCursor };
+    global.SiriusWebGpuSeedHelper = {
+        computeWebGpuAnchorBase, gpuVanDerCorput32, resolveWebGpuTargetCursor, saveWebGpuTargetCursor,
+        batchAdvancePoints, pointAddAffine, scalarMul, modInv,
+        HALF_STEPS, STEPS_PER_THREAD, MAX_THREADS, INTENSITY_MAP,
+        hash160HexToU32x5,
+        getWgslShaders: () => ({ WGSL_KERNEL, WGSL_KERNEL_FAST, WGSL_KANGAROO_KERNEL })
+    };
     global.SiriusWebGpuScanner = SiriusWebGpuScanner;
     global.siriusWebGpu = new SiriusWebGpuScanner();
 })(typeof window !== 'undefined' ? window : globalThis);

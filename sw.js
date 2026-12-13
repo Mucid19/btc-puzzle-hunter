@@ -1,4 +1,4 @@
-const CACHE_NAME = 'btc-puzzle-v133';
+const CACHE_NAME = 'btc-puzzle-v139';
 const ASSETS = [
   './',
   './index.html',
@@ -6,6 +6,7 @@ const ASSETS = [
   './webgpu_engine.js',
   './alt_engines.js',
   './feistel_bayesian_engine.js',
+  './nova_wasm_engine.js',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',

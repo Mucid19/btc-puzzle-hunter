@@ -9,11 +9,16 @@ Zero-dependency, browser-native **Bitcoin Puzzle Transaction** scanner powered b
 ## Key Features
 
 ### 1. High-Throughput WebGPU Engine (`webgpu_engine.js`)
-- **Symmetric `P ± iG` Batching:** 129 keys per thread (`HALF_STEPS = 64`) with **2-level shared-SRAM Montgomery Batch Inversion** (zero register spill, single modular inversion per 129 keys).
+- **Symmetric `P ± iG` Batching:** 17 keys per thread (`HALF_STEPS = 8`) with **64-thread 4-chunk cooperative shared-SRAM Montgomery Batch Inversion** (single `fe_inv` per 64 threads, zero register spill).
 - **Unrolled WGSL `SHA-256` & `RIPEMD-160`:** Compile-time constant folding for SHA-256 rounds 16–22 (`w9..w14 = 0`, `w15 = 264`) and specialized 2-multiply `mul32_977` secp256k1 field reduction.
 - **Bloom Overlap Auto-Prune & RIPEMD-160 Early-Abort:** Automatically skips 2 MB VRAM Bloom lookups when scanning a disjoint single target (e.g. Puzzle `#71`), activating single-target RIPEMD-160 Early-Abort on >99.999999% of keys.
 - **GLV-6x Endomorphism (`±k, ±λk, ±λ²k`):** Automatically engages for custom multi-address / wide-space scans.
-- **Live GPU Auto-Tuner:** Built-in 4-level benchmark (`LOW / MEDIUM / HIGH / ULTRA`) to measure and lock the fastest stable thread intensity on your GPU.
+- **Live GPU Auto-Tuner:** Built-in 5-level benchmark (`LOW / MEDIUM / HIGH / ULTRA / MAX` up to 65,536 threads) to measure and lock the fastest stable thread intensity on your GPU.
+
+### 1b. `NOVA-V2` Custom WebAssembly `v128` SIMD Engine (`nova_wasm_engine.js`)
+- **4-Anchor SoA `10×26` Comba Arithmetic:** Zero `i64x2.mul`, zero-wasted-lane `(B + 1)` Montgomery batch inversion, and WASM-resident anchor stepping.
+- **Zero-Move Register-Rotated SHA-256 & 7-Round Pruned RIPEMD-160:** In-register `W[0..8]` packing + sequential `out2`-pruned RIPEMD-160 keeping ≤ 15 live vector registers.
+- **Bijective Feistel 4-Anchor & Linear Scan (`NOVA_V2_FEISTEL`, `NOVA_V2_SIMD`):** Precomputed `2^i · G` table + Jacobian `scalarMul` + batch-inverted 4-lane `setStartKey` (`< 1 ms` setup overhead even on 160-bit multi-puzzle scans).
 
 ### 2. Zero-Collision Bayesian & Space-Filling Engine (`feistel_bayesian_engine.js`)
 - **Mathematically Verified Bijections (0% Collision across `b = 8, 10, 12, 14`):**
@@ -25,6 +30,7 @@ Zero-dependency, browser-native **Bitcoin Puzzle Transaction** scanner powered b
 
 ### 3. Curated High-Speed Standard Algorithms (`index.html`)
 Only fast, mathematically sound, 511-key Montgomery / zero-collision engines are included (all slow/repetitive/pseudoscientific modes removed):
+- **NOVA-V2 Comba SIMD (`NOVA_V2_SIMD`)** & **NOVA-V2 Feistel SIMD (`NOVA_V2_FEISTEL`)** — Custom Pubkey-Free WASM `v128` SIMD 4-Anchor engine (`nova_wasm_engine.js`) with `< 1 ms` Jacobian multi-puzzle setup
 - **Steinhaus Golden-Prime + 2-Adic Hilbert (`STEINHAUS_PRIME_HILBERT`)** — `2.0+ M/s` per thread, 0% repeat, minimum blind-spot gap.
 - **Sequential Slice (`SEQUENTIAL`)** & **Block-Jump Sequential (`SEQ_BLOCK_JUMP`)**
 - **Sequential Hash160 `P±iG` (`SEQ_HASH160_PM`)** & **GLV-6x Bidirectional (`GLV_6X_BIDIR`)**
@@ -66,6 +72,7 @@ If you ever discover a private key for an active Bitcoin Puzzle, **do not broadc
 | File | Purpose |
 |---|---|
 | `index.html` | Main responsive UI (Desktop & Mobile PWA) + multi-core CPU Worker pool |
+| `nova_wasm_engine.js` | Custom WASM `v128` SIMD Pubkey-Free engine (4-Anchor Comba, SHA-256/RIPEMD-160, Feistel + Jacobian EC math) |
 | `webgpu_engine.js` | WGSL compute shaders (secp256k1 `P±iG`, SHA-256, RIPEMD-160, Kangaroo) |
 | `feistel_bayesian_engine.js` | 0%-collision distributors (`PRIME_WEYL`, `HILBERT_2ADIC`, `FEISTEL`), heatmap & DP planner |
 | `kangaroo_engine.js` | Pollard's Kangaroo `O(√N)` solver engine |
@@ -73,7 +80,7 @@ If you ever discover a private key for an active Bitcoin Puzzle, **do not broadc
 | `safe_sweep.html` | Standalone offline Anti-Bot Safe Sweep tool (RFC 6979 / BIP-66 DER → MARA Slipstream) |
 | `all_160_puzzles.json` | All 160 Bitcoin Puzzle addresses, bit ranges, and 2026 solved status (`#1–#70`, `#75–#135`) |
 | `solved_puzzles_data.json` | Verified private keys & positions for 54 solved puzzles |
-| `sw.js` / `manifest.json` | Offline PWA Service Worker (`btc-puzzle-v132`, `no-store` network-first) |
+| `sw.js` / `manifest.json` | Offline PWA Service Worker (`btc-puzzle-v139`, `no-store` network-first) |
 | `BASLAT.bat` | One-click Windows local server launcher |
 
 ---
