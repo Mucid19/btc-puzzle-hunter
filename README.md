@@ -19,6 +19,7 @@ Zero-dependency, browser-native **Bitcoin Puzzle Transaction** scanner powered b
 - **4-Anchor SoA `10×26` Comba Arithmetic:** Zero `i64x2.mul`, zero-wasted-lane `(B + 1)` Montgomery batch inversion, and WASM-resident anchor stepping.
 - **Zero-Move Register-Rotated SHA-256 & 7-Round Pruned RIPEMD-160:** In-register `W[0..8]` packing + sequential `out2`-pruned RIPEMD-160 keeping ≤ 15 live vector registers.
 - **Bijective Feistel 4-Anchor & Linear Scan (`NOVA_V2_FEISTEL`, `NOVA_V2_SIMD`):** Precomputed `2^i · G` table + Jacobian `scalarMul` + batch-inverted 4-lane `setStartKey` (`< 1 ms` setup overhead even on 160-bit multi-puzzle scans).
+- **NOVA-V2 Kangaroo SIMD (`KANGAROO_NOVA_SIMD`):** Custom `v128` 4-lane Comba `10×26` Kangaroo solver (`M = 256 / 512`) with full-range Feistel Tame tiling, D2 symmetric Wild (`Q` / `Q_refl`), and `0.75 · √span` scale (`1.22×–1.62×` raw `Mops/s` and `1.41×–1.66×` blind wall-clock speedup vs scalar WASM on Puzzle `#38`/`#40`).
 
 ### 2. Zero-Collision Bayesian & Space-Filling Engine (`feistel_bayesian_engine.js`)
 - **Mathematically Verified Bijections (0% Collision across `b = 8, 10, 12, 14`):**
@@ -80,7 +81,7 @@ If you ever discover a private key for an active Bitcoin Puzzle, **do not broadc
 | `safe_sweep.html` | Standalone offline Anti-Bot Safe Sweep tool (RFC 6979 / BIP-66 DER → MARA Slipstream) |
 | `all_160_puzzles.json` | All 160 Bitcoin Puzzle addresses, bit ranges, and 2026 solved status (`#1–#70`, `#75–#135`) |
 | `solved_puzzles_data.json` | Verified private keys & positions for 54 solved puzzles |
-| `sw.js` / `manifest.json` | Offline PWA Service Worker (`btc-puzzle-v139`, `no-store` network-first) |
+| `sw.js` / `manifest.json` | Offline PWA Service Worker (`btc-puzzle-v144`, `no-store` network-first) |
 | `BASLAT.bat` | One-click Windows local server launcher |
 
 ---

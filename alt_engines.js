@@ -353,7 +353,26 @@
             this.S = BigInt(this.M) * 2n;
 
             this._jsCheckedCur = false;
-            this._wasm = createWasmKangarooCore();
+            this._novaApi = (typeof global !== 'undefined' && global.NovaWasmEngine) ? global.NovaWasmEngine : null;
+            this._novaBsgs = null;
+            if (this._novaApi && typeof this._novaApi.compileNovaBsgsModule === 'function' && typeof this._novaApi.jacBatchToAffine === 'function') {
+                try {
+                    const totalGiantsEst = (this.span + this.S - 1n) / this.S + 1n;
+                    const ng = totalGiantsEst < 4096n ? 64 : 128;
+                    const compiled = this._novaApi.compileNovaBsgsModule(ng);
+                    const inst = new WebAssembly.Instance(compiled.module);
+                    this._novaBsgs = {
+                        numGroups: ng,
+                        M: compiled.mem.M,
+                        mem: compiled.mem,
+                        ex: inst.exports,
+                        m32: new Uint32Array(inst.exports.memory.buffer),
+                    };
+                } catch (_) {
+                    this._novaBsgs = null;
+                }
+            }
+            this._wasm = this._novaBsgs ? null : createWasmKangarooCore();
 
             // L1 Bloom + L2 exact 64-bit x -> j Map (j*G yalnızca M'e bağlıdır -> zıplamalarda 0 ms önbellek!)
             const cachedBaby = _BSGS_BABY_CACHE.get(this.M);
@@ -369,6 +388,9 @@
                     _BSGS_BABY_CACHE.delete(oldestKey);
                 }
                 _BSGS_BABY_CACHE.set(this.M, { bloom: this.bloom, babyMap: this.babyMap });
+            }
+            if (this._novaBsgs) {
+                this._novaBsgs.m32.set(this.bloom, this._novaBsgs.mem.BLOOM_BUF >> 2);
             }
             this._initGiantWalk();
             this.isInitialized = true;
@@ -530,6 +552,40 @@
             this.batchSize = 64;
             this._jsCheckedCur = false;
 
+            if (this._novaBsgs && this._novaApi) {
+                const { M, mem, m32 } = this._novaBsgs;
+                const novaApi = this._novaApi;
+                const [s1X, s1Y] = novaApi.scalarMul(this.S);
+                const negS1Y = s1Y === 0n ? 0n : P - s1Y;
+                const [sMX, sMY] = novaApi.scalarMul(BigInt(M) * this.S);
+                const negSMY = sMY === 0n ? 0n : P - sMY;
+
+                novaApi.write10x26Splat(m32, mem.STEP_X, sMX);
+                novaApi.write10x26Splat(m32, mem.STEP_Y, negSMY);
+
+                const sc0 = this.rangeMin + BigInt(this.M) + this.giantIdx * this.S;
+                const b0Jac = novaApi.scalarMulJacBase(sc0);
+                const b0NegY = b0Jac[1] === 0n ? 0n : (P - b0Jac[1]);
+                let gJac = novaApi.jacAddMixed(b0Jac[0], b0NegY, b0Jac[2], this.targetPoint[0], this.targetPoint[1]);
+                const jacPts = new Array(M);
+                for (let i = 0; i < M; i++) {
+                    jacPts[i] = gJac;
+                    if (i + 1 < M) {
+                        gJac = novaApi.jacAddMixed(gJac[0], gJac[1], gJac[2], s1X, negS1Y);
+                    }
+                }
+                const affPts = novaApi.jacBatchToAffine(jacPts);
+                for (let k = 0; k < M; k++) {
+                    const grp = k >> 2;
+                    const lane = k & 3;
+                    novaApi.write10x26Lane(m32, mem.KX + grp * 160, lane, affPts[k][0]);
+                    novaApi.write10x26Lane(m32, mem.KY + grp * 160, lane, affPts[k][1]);
+                }
+                this._novaSc0 = sc0;
+                this.curScalar = sc0;
+                return;
+            }
+
             if (this._wasm) {
                 const { m64 } = this._wasm;
                 this.laneScalar = new Array(64);
@@ -629,6 +685,89 @@
             }
 
             let done = 0;
+
+            if (this._novaBsgs) {
+                const { M, mem, ex, m32 } = this._novaBsgs;
+                const MBig = BigInt(M);
+                const batchStep = MBig * this.S;
+
+                while (done < giantStepsBudget && this.giantIdx < this.giantEndIdx) {
+                    const rem = this.giantEndIdx - this.giantIdx;
+                    const remCyclesTotal = Number((rem + MBig - 1n) / MBig);
+                    const maxByBudget = Math.max(1, Math.floor((giantStepsBudget - done) / M));
+                    const runC = Math.max(1, Math.min(32, remCyclesTotal, maxByBudget));
+                    const hitCount = ex.bsgs_step_cycles(runC);
+                    const cycDone = m32[mem.CYC_DONE >> 2] >>> 0;
+
+                    for (let h = 0; h < hitCount; h++) {
+                        const hb = (mem.HIT_BUF >> 2) + (h << 2);
+                        const rawCyc = m32[hb] >>> 0;
+                        const kIdx = m32[hb + 1] >>> 0;
+                        const lo32 = m32[hb + 2] >>> 0;
+                        const hi32 = m32[hb + 3] >>> 0;
+                        const isStepXHit = (rawCyc & 0x80000000) !== 0;
+                        const cyc = rawCyc & 0x7FFFFFFF;
+                        const laneGlobalIdx = BigInt(cyc) * MBig + BigInt(kIdx);
+                        if (laneGlobalIdx >= rem) continue;
+                        const sc = this._novaSc0 + laneGlobalIdx * this.S;
+                        if (isStepXHit) {
+                            if (this._verifyCandidate(sc) || this._verifyCandidate(sc + batchStep) || this._verifyCandidate(sc - batchStep)) {
+                                const hitSteps = done + Number(laneGlobalIdx) + 1;
+                                this.totalSteps += hitSteps;
+                                return { status: 'WIN', solvedKey: this.solvedKey, steps: this.totalSteps, stepsDelta: hitSteps };
+                            }
+                        } else if (lo32 === 0 && hi32 === 0) {
+                            if (this._verifyCandidate(sc)) {
+                                const hitSteps = done + Number(laneGlobalIdx) + 1;
+                                this.totalSteps += hitSteps;
+                                return { status: 'WIN', solvedKey: this.solvedKey, steps: this.totalSteps, stepsDelta: hitSteps };
+                            }
+                        } else {
+                            const x64 = BigInt(lo32) | (BigInt(hi32) << 32n);
+                            const j = this.babyMap.get(x64);
+                            if (j !== undefined) {
+                                const jBig = BigInt(j);
+                                if (this._verifyCandidate(sc + jBig) || this._verifyCandidate(sc - jBig)) {
+                                    const hitSteps = done + Number(laneGlobalIdx) + 1;
+                                    this.totalSteps += hitSteps;
+                                    return { status: 'WIN', solvedKey: this.solvedKey, steps: this.totalSteps, stepsDelta: hitSteps };
+                                }
+                            }
+                        }
+                    }
+
+                    if (cycDone < runC) {
+                        const safeAdv = BigInt(cycDone) * MBig + 1n;
+                        const checked = safeAdv <= rem ? safeAdv : rem;
+                        this.giantIdx += checked;
+                        done += Number(checked);
+                        this.curScalar = this._novaSc0 + checked * this.S;
+                        if (this.giantIdx < this.giantEndIdx) {
+                            this._initLanes();
+                        }
+                        continue;
+                    }
+
+                    const advanced = BigInt(cycDone) * MBig;
+                    const checked = advanced <= rem ? advanced : rem;
+                    this._novaSc0 += advanced * this.S;
+                    this.giantIdx += checked;
+                    done += Number(checked);
+                    this.curScalar = this._novaSc0 > this.S ? (this._novaSc0 - this.S) : this._novaSc0;
+                }
+
+                this.totalSteps += done;
+                return {
+                    status: 'RUNNING',
+                    wasm: true,
+                    novaSimd: true,
+                    steps: this.totalSteps,
+                    stepsDelta: done,
+                    effectiveKeysDelta: done * Number(this.S),
+                    lastKeyHex: this.curScalar.toString(16).padStart(64, '0'),
+                    progressPct: this._progressPct()
+                };
+            }
 
             if (this._wasm) {
                 const { ex: wEx, m64, m32 } = this._wasm;
@@ -825,8 +964,16 @@
 
             if (this.targets.length === 0) return;
 
-            // Teske r=64 r-adding walk steps (pure c_j * G so walkers from ALL targets share transitions)
-            this.R = 64;
+            this._novaApi = (typeof global !== 'undefined' && global.NovaWasmEngine) ? global.NovaWasmEngine : null;
+            this._novaRho = null;
+            const useNovaRho = Boolean(
+                this._novaApi &&
+                typeof this._novaApi.compileNovaKangarooModule === 'function' &&
+                typeof this._novaApi.jacBatchToAffine === 'function'
+            );
+
+            // Teske r=32 (NOVA-V2) veya r=64 (SIRIUS_WASM) r-adding walk steps
+            this.R = useNovaRho ? 32 : 64;
             this.stepA = new Array(this.R);
             this.stepX = new Array(this.R);
             this.stepY = new Array(this.R);
@@ -847,9 +994,20 @@
                 const rVal = ((seed << 44n) | (seed >> 20n)) & ((1n << 108n) - 1n);
                 let a = (rVal % scale) + 1n;
                 this.stepA[i] = a;
-                const [sx, sy] = scalarMul(a);
-                this.stepX[i] = sx;
-                this.stepY[i] = sy;
+            }
+            if (useNovaRho) {
+                const sJac = this.stepA.map(a => this._novaApi.scalarMulJacBase(a));
+                const sAff = this._novaApi.jacBatchToAffine(sJac);
+                for (let i = 0; i < this.R; i++) {
+                    this.stepX[i] = sAff[i][0];
+                    this.stepY[i] = sAff[i][1];
+                }
+            } else {
+                for (let i = 0; i < this.R; i++) {
+                    const [sx, sy] = scalarMul(this.stepA[i]);
+                    this.stepX[i] = sx;
+                    this.stepY[i] = sy;
+                }
             }
 
             // Auto-calibrate DP bits if not explicitly forced (min 10 bit for >=36-bit spans prevents IPC flood)
@@ -861,7 +1019,30 @@
                 this.dpMask = (1n << BigInt(this.dpBits)) - 1n;
             }
 
-            // Initialize W=64 walkers distributed across all targets (half Tame-style b=0, half Wild-style b=1)
+            if (useNovaRho) {
+                const ng = minSpan.toString(2).length <= 42 ? 64 : 128;
+                this.walkersCount = ng * 4;
+                this._novaDpBits = Math.max(4, Math.min(24, this.dpBits));
+                this._novaDpMask32 = ((1 << this._novaDpBits) - 1) >>> 0;
+                this._novaChunkCycles = Math.max(8, Math.min(256, Math.floor((1024 * (1 << this._novaDpBits)) / this.walkersCount)));
+                try {
+                    const compiled = this._novaApi.compileNovaKangarooModule(ng);
+                    const inst = new WebAssembly.Instance(compiled.module);
+                    this._novaRho = {
+                        numGroups: ng,
+                        M: compiled.mem.M,
+                        mem: compiled.mem,
+                        ex: inst.exports,
+                        m32: new Uint32Array(inst.exports.memory.buffer),
+                        m64: new BigUint64Array(inst.exports.memory.buffer),
+                    };
+                } catch (_) {
+                    this._novaRho = null;
+                    this.walkersCount = 64;
+                }
+            }
+
+            // Initialize walkers distributed across all targets (half Tame-style b=0, half Wild-style b=1)
             this.wx = new Array(this.walkersCount);
             this.wy = new Array(this.walkersCount);
             this.wa = new Array(this.walkersCount);
@@ -892,6 +1073,7 @@
             this.sessionSalt = sessionSalt & MASK64;
 
             let wSeed = (this.sessionSalt ^ (BigInt(this.workerId + 1) * 0x517CC1B727220A95n + 0xA5A5A5A5n)) & MASK64;
+            const initJac = this._novaRho ? new Array(this.walkersCount) : null;
             for (let w = 0; w < this.walkersCount; w++) {
                 const pairIdx = (w >> 1) + (this.workerId * (this.walkersCount >> 1));
                 const tIdx = pairIdx % this.targets.length;
@@ -903,15 +1085,31 @@
                 if (!isWild) {
                     const off = (wSeed * span) >> 64n;
                     const a = modN(tgt.min + off);
-                    const [px, py] = scalarMul(a);
-                    this.wx[w] = px; this.wy[w] = py;
                     this.wa[w] = a; this.wb[w] = 0n;
+                    if (initJac) {
+                        initJac[w] = this._novaApi.scalarMulJacBase(a);
+                    } else {
+                        const [px, py] = scalarMul(a);
+                        this.wx[w] = px; this.wy[w] = py;
+                    }
                 } else {
                     const off = ((wSeed * (span >> 2n)) >> 64n) + 1n;
-                    const [ox, oy] = scalarMul(off);
-                    const [px, py] = pointAdd(tgt.x, tgt.y, ox, oy);
-                    this.wx[w] = px; this.wy[w] = py;
                     this.wa[w] = off; this.wb[w] = 1n;
+                    if (initJac) {
+                        const oJac = this._novaApi.scalarMulJacBase(off);
+                        initJac[w] = this._novaApi.jacAddMixed(oJac[0], oJac[1], oJac[2], tgt.x, tgt.y);
+                    } else {
+                        const [ox, oy] = scalarMul(off);
+                        const [px, py] = pointAdd(tgt.x, tgt.y, ox, oy);
+                        this.wx[w] = px; this.wy[w] = py;
+                    }
+                }
+            }
+            if (initJac) {
+                const affW = this._novaApi.jacBatchToAffine(initJac);
+                for (let w = 0; w < this.walkersCount; w++) {
+                    this.wx[w] = affW[w][0];
+                    this.wy[w] = affW[w][1];
                 }
             }
 
@@ -921,24 +1119,47 @@
             this._jIdx = new Int32Array(this.walkersCount);
 
             this._wasm = null;
-            const wCore = createWasmKangarooCore();
-            if (wCore && typeof wCore.ex.kang_run_batch === 'function' && typeof wCore.ex.kang_finish_cycle === 'function') {
-                const { m64 } = wCore;
-                for (let j = 0; j < 64; j++) {
-                    const jOff = j << 5;
-                    writeWasmFe(m64, 0x1800 + jOff, this.stepX[j]);
-                    writeWasmFe(m64, 0x2000 + jOff, this.stepY[j]);
-                    const jMem = (0x4900 >> 3) + (j << 1);
-                    m64[jMem] = this.stepA[j] & MASK64;
-                    m64[jMem + 1] = (this.stepA[j] >> 64n) & MASK64;
+            if (this._novaRho) {
+                const { mem, m32, m64 } = this._novaRho;
+                for (let j = 0; j < this.R; j++) {
+                    const lx = this._novaApi.bigIntTo10x26(this.stepX[j]);
+                    const ly = this._novaApi.bigIntTo10x26(this.stepY[j]);
+                    const bx = (mem.JX_TBL + j * 40) >> 2;
+                    const by = (mem.JY_TBL + j * 40) >> 2;
+                    for (let l = 0; l < 10; l++) {
+                        m32[bx + l] = lx[l];
+                        m32[by + l] = ly[l];
+                    }
+                    m64[(mem.JD_LO >> 3) + j] = this.stepA[j] & MASK64;
+                    m64[(mem.JD_HI >> 3) + j] = (this.stepA[j] >> 64n) & MASK64;
                 }
-                for (let w = 0; w < 64; w++) {
-                    const wOff = w << 5;
-                    writeWasmFe(m64, 0x0800 + wOff, this.wx[w]);
-                    writeWasmFe(m64, 0x1000 + wOff, this.wy[w]);
+                for (let w = 0; w < this.walkersCount; w++) {
+                    const g = w >> 2, lane = w & 3;
+                    this._novaApi.write10x26Lane(m32, mem.KX + g * 160, lane, this.wx[w]);
+                    this._novaApi.write10x26Lane(m32, mem.KY + g * 160, lane, this.wy[w]);
+                    m64[(mem.KD_LO >> 3) + w] = 0n;
+                    m64[(mem.KD_HI >> 3) + w] = 0n;
                 }
-                m64.fill(0n, 0x4D00 >> 3, (0x4D00 >> 3) + 128);
-                this._wasm = wCore;
+            } else {
+                const wCore = createWasmKangarooCore();
+                if (wCore && typeof wCore.ex.kang_run_batch === 'function' && typeof wCore.ex.kang_finish_cycle === 'function') {
+                    const { m64 } = wCore;
+                    for (let j = 0; j < 64; j++) {
+                        const jOff = j << 5;
+                        writeWasmFe(m64, 0x1800 + jOff, this.stepX[j]);
+                        writeWasmFe(m64, 0x2000 + jOff, this.stepY[j]);
+                        const jMem = (0x4900 >> 3) + (j << 1);
+                        m64[jMem] = this.stepA[j] & MASK64;
+                        m64[jMem + 1] = (this.stepA[j] >> 64n) & MASK64;
+                    }
+                    for (let w = 0; w < 64; w++) {
+                        const wOff = w << 5;
+                        writeWasmFe(m64, 0x0800 + wOff, this.wx[w]);
+                        writeWasmFe(m64, 0x1000 + wOff, this.wy[w]);
+                    }
+                    m64.fill(0n, 0x4D00 >> 3, (0x4D00 >> 3) + 128);
+                    this._wasm = wCore;
+                }
             }
             this.isInitialized = true;
         }
@@ -1064,7 +1285,14 @@
                 this.wx[w] = px;
                 this.wy[w] = py;
             }
-            if (writeWasm && this._wasm) {
+            if (writeWasm && this._novaRho && this._novaApi) {
+                const { mem, m32, m64 } = this._novaRho;
+                const g = w >> 2, lane = w & 3;
+                this._novaApi.write10x26Lane(m32, mem.KX + g * 160, lane, this.wx[w]);
+                this._novaApi.write10x26Lane(m32, mem.KY + g * 160, lane, this.wy[w]);
+                m64[(mem.KD_LO >> 3) + w] = 0n;
+                m64[(mem.KD_HI >> 3) + w] = 0n;
+            } else if (writeWasm && this._wasm) {
                 const { m64 } = this._wasm;
                 writeWasmFe(m64, 0x0800 + (w << 5), this.wx[w]);
                 writeWasmFe(m64, 0x1000 + (w << 5), this.wy[w]);
@@ -1076,8 +1304,72 @@
                 return { status: this.isSolved ? 'WIN' : 'ERROR', solvedKey: this.solvedKey, solvedTarget: this.solvedTarget, steps: this.totalSteps, stepsDelta: 0 };
             }
             const W = this.walkersCount;
-            const cycles = Math.max(1, Math.floor(stepsBudget / W));
+            const cycles = Math.max(1, Math.round(stepsBudget / W));
             let stepsDone = 0;
+
+            if (this._novaRho && this._novaApi) {
+                const { M, mem, ex, m32, m64 } = this._novaRho;
+                let remCycles = cycles;
+                const hiThresh = 1n << 60n;
+
+                while (remCycles > 0) {
+                    const runC = Math.min(remCycles, this._novaChunkCycles);
+                    const dpCount = ex.kang_step_cycles(runC, this._novaDpMask32);
+                    const batchSteps = runC * M;
+                    stepsDone += batchSteps;
+                    remCycles -= runC;
+
+                    for (let i = 0; i < dpCount; i++) {
+                        const baseByte = mem.DP_BUF + i * 64;
+                        const b32 = baseByte >> 2;
+                        const b64 = baseByte >> 3;
+                        const kIdx = m32[b32] >>> 0;
+                        const walked = m64[b64 + 1] | (m64[b64 + 2] << 64n);
+                        let x = 0n;
+                        for (let l = 9; l >= 0; l--) {
+                            x = (x << (l === 9 ? 0n : 26n)) + BigInt(m32[b32 + 6 + l] >>> 0);
+                        }
+                        if (x >= P) x -= P;
+                        const dpKey = x & 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFn;
+                        const aVal = modN(this.wa[kIdx] + walked);
+                        const curTrap = { a: aVal, b: this.wb[kIdx], tIdx: this.wt[kIdx], br: 0 };
+                        if (this._insertOrCollideTrap(dpKey, curTrap)) {
+                            this.totalSteps += stepsDone;
+                            return { status: 'WIN', solvedKey: this.solvedKey, solvedTarget: this.solvedTarget, steps: this.totalSteps, stepsDelta: stepsDone };
+                        }
+                        const tgt = this.targets[this.wt[kIdx]];
+                        if (tgt) {
+                            const span = tgt.max > tgt.min ? (tgt.max - tgt.min) : 1n;
+                            const maxA = this.wb[kIdx] === 0n ? (tgt.max + (span << 1n)) : (span << 2n);
+                            if (aVal > maxA) this._resetOvershootWalker(kIdx, true);
+                        }
+                    }
+                }
+
+                for (let w = 0; w < M; w++) {
+                    const hi = m64[(mem.KD_HI >> 3) + w];
+                    if (hi >= hiThresh) {
+                        const walked = m64[(mem.KD_LO >> 3) + w] | (hi << 64n);
+                        this.wa[w] = modN(this.wa[w] + walked);
+                        m64[(mem.KD_LO >> 3) + w] = 0n;
+                        m64[(mem.KD_HI >> 3) + w] = 0n;
+                    }
+                }
+
+                const w0Walk = m64[mem.KD_LO >> 3] | (m64[mem.KD_HI >> 3] << 64n);
+                const w0CurA = modN(this.wa[0] + w0Walk);
+                this.totalSteps += stepsDone;
+                return {
+                    status: 'RUNNING',
+                    wasm: true,
+                    novaSimd: true,
+                    steps: this.totalSteps,
+                    stepsDelta: stepsDone,
+                    lastKeyHex: w0CurA.toString(16).padStart(64, '0'),
+                    trapCount: this.traps.size,
+                    targetCount: this.targets.length
+                };
+            }
 
             if (this._wasm) {
                 const { ex: wEx, m64, m32, m8 } = this._wasm;

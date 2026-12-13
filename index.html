@@ -39,9 +39,9 @@
     <!-- Pollard's Kangaroo Engine — gerçek eliptik eğri nokta çarpışma motoru O(√N) -->
     <script src="kangaroo_engine.js?v=v43"></script>
     <script src="webgpu_engine.js?v=v137"></script>
-    <script src="alt_engines.js?v=v7"></script>
+    <script src="alt_engines.js?v=v8"></script>
     <script src="feistel_bayesian_engine.js?v=v5"></script>
-    <script src="nova_wasm_engine.js?v=v2"></script>
+    <script src="nova_wasm_engine.js?v=v6"></script>
     <style>
         :root {
             --bg-color: #0b0f19;
@@ -1688,6 +1688,7 @@
                     <select id="kangarooAlgoSelect" class="range-select" style="flex:1; min-width:0; padding:1px 2px; font-size:9.5px; height:23px; border-radius:3px; border-color:#06b6d4;" onchange="onAlgoSelectChange(this.value)">
                         <optgroup label="Klasik & Açık Anahtarlı Kanguru (O(√N))" style="background:#0f172a; color:#38bdf8;">
                                                         <option value="KANGAROO" selected>🦘 Pollard's Kangaroo</option>
+                            <option value="KANGAROO_NOVA_SIMD" style="color:#f472b6; font-weight:bold;">🚀🦘 NOVA-V2 Kangaroo SIMD (v128 Comba, 256/512 Sürü, D2)</option>
                             <option value="KANGAROO_4WAY_GPR" style="color:#38bdf8; font-weight:bold;">🦘⚡ 4-Kanguru GPR Modeli (1.714√N + Negasyon)</option>
                         <option value="KANGAROO_ALIGNED" style="color:#a78bfa; font-weight:bold;">🦘🧩 Hizalı Sürü Kangaroo (Weyl Dağılımlı Başlangıç, K≈2)</option>
                             <option value="GLV_LATTICE_2D">🌐⚡ 2D Latis GLV Kafesi (Gaudry-Schost)</option>
@@ -4424,7 +4425,7 @@ function applyFormulaPreset(formula, isRemoteSync = false, isSilent = false) {
     } else if (formula === 'OMNI_CHAOS') {
         const isKangaroo = (typeof isKangarooModeActive === 'function' && isKangarooModeActive());
         if (isKangaroo) {
-            const kangAlgo = ['KANGAROO_4WAY_GPR','KANGAROO_ALIGNED','KANGAROO_KRONECKER','GLV_LATTICE_2D','KANGAROO_SOBOL','KANGAROO_GLV','KANGAROO_MONTGOMERY','KANGAROO_ANCHOR'].includes(selectedAlgorithm) ? selectedAlgorithm : 'KANGAROO';
+            const kangAlgo = ['KANGAROO_NOVA_SIMD','KANGAROO_4WAY_GPR','KANGAROO_ALIGNED','KANGAROO_KRONECKER','GLV_LATTICE_2D','KANGAROO_SOBOL','KANGAROO_GLV','KANGAROO_MONTGOMERY','KANGAROO_ANCHOR'].includes(selectedAlgorithm) ? selectedAlgorithm : 'KANGAROO';
             selectedAlgorithm = kangAlgo;
             const kangSel = document.getElementById('kangarooAlgoSelect');
             if (kangSel) kangSel.value = kangAlgo;
@@ -4436,7 +4437,8 @@ function applyFormulaPreset(formula, isRemoteSync = false, isSilent = false) {
             const bKang = document.getElementById(bKangId);
             if (bKang) bKang.classList.add('active');
             if (logAlgo) {
-                logAlgo.innerText = (kangAlgo === 'KANGAROO_KRONECKER') ? '⚡ 🦘 Kronecker-Kangaroo (İrrasyonel Kafes O(√N))' :
+                logAlgo.innerText = (kangAlgo === 'KANGAROO_NOVA_SIMD') ? '🚀🦘 NOVA-V2 Kangaroo SIMD (v128 Comba, 256/512 Sürü, D2)' :
+                    (kangAlgo === 'KANGAROO_KRONECKER') ? '⚡ 🦘 Kronecker-Kangaroo (İrrasyonel Kafes O(√N))' :
                     (kangAlgo === 'GLV_LATTICE_2D') ? '🌐⚡ 2D Latis GLV Kafesi (Gaudry-Schost Voronoi O(√N))' :
                     (kangAlgo === 'KANGAROO_SOBOL') ? '🦘📐 Sobol-Kangaroo (Tuzak & Quasi-Herd Sürü)' :
                     (kangAlgo === 'KANGAROO_GLV') ? '⚡🦘 GLV-Kangaroo (4-Way GLV Sürü)' :
@@ -4445,7 +4447,8 @@ function applyFormulaPreset(formula, isRemoteSync = false, isSilent = false) {
                     (kangAlgo === 'KANGAROO_4WAY_GPR') ? '🦘⚡ 4-Kanguru GPR Modeli (1.714√N + Negasyon)' :
                     (kangAlgo === 'KANGAROO_ALIGNED') ? '🦘🧩 Hizalı Sürü Kangaroo (Weyl Dağılımlı Başlangıç)' :
                     '🦘 Pollard Kangaroo (Tuzak & Vahşi Sürü)';
-                logAlgo.style.color = (kangAlgo === 'KANGAROO_KRONECKER') ? '#f59e0b' :
+                logAlgo.style.color = (kangAlgo === 'KANGAROO_NOVA_SIMD') ? '#f472b6' :
+                    (kangAlgo === 'KANGAROO_KRONECKER') ? '#f59e0b' :
                     (kangAlgo === 'GLV_LATTICE_2D') ? '#38bdf8' :
                     (kangAlgo === 'KANGAROO_SOBOL') ? '#10b981' :
                     (kangAlgo === 'KANGAROO_GLV') ? '#38bdf8' :
@@ -5122,7 +5125,7 @@ function generatePrefixKey(targetStart, targetEnd, prefixHex, suffixHex = '', al
         if (activeA === 'ALIGNED_PERM') return generateAlignedPermKey(targetStart, targetEnd);
         if (activeA === 'ROBERTS_R_SEQUENCE') return generateRobertsRKey(targetStart, targetEnd);
         if (activeA === 'HULL_DOBELL_LCG') return generateHullDobellKey(targetStart, targetEnd);
-        if (activeA === 'KANGAROO' || activeA === 'GLV_LATTICE_2D' || activeA === 'KANGAROO_KRONECKER' || activeA === 'KANGAROO_SOBOL' || activeA === 'KANGAROO_GLV' || activeA === 'KANGAROO_MONTGOMERY' || activeA === 'KANGAROO_ANCHOR' || activeA === 'KANGAROO_ALIGNED' || activeA === 'KANGAROO_4WAY_GPR') return generateKangarooKey(targetStart, targetEnd);
+        if (activeA === 'KANGAROO' || activeA === 'KANGAROO_NOVA_SIMD' || activeA === 'GLV_LATTICE_2D' || activeA === 'KANGAROO_KRONECKER' || activeA === 'KANGAROO_SOBOL' || activeA === 'KANGAROO_GLV' || activeA === 'KANGAROO_MONTGOMERY' || activeA === 'KANGAROO_ANCHOR' || activeA === 'KANGAROO_ALIGNED' || activeA === 'KANGAROO_4WAY_GPR') return generateKangarooKey(targetStart, targetEnd);
         return randomBigIntInRange(targetStart, targetEnd);
     }
     
@@ -5182,7 +5185,7 @@ function generatePrefixKey(targetStart, targetEnd, prefixHex, suffixHex = '', al
     }
     
     if (activeA === 'ALIGNED_PERM') return generateAlignedPermKey(effStart, effEnd);
-    if (activeA === 'KANGAROO' || activeA === 'GLV_LATTICE_2D' || activeA === 'KANGAROO_KRONECKER' || activeA === 'KANGAROO_SOBOL' || activeA === 'KANGAROO_GLV' || activeA === 'KANGAROO_MONTGOMERY' || activeA === 'KANGAROO_ANCHOR' || activeA === 'KANGAROO_ALIGNED' || activeA === 'KANGAROO_4WAY_GPR') return generateKangarooKey(effStart, effEnd);
+    if (activeA === 'KANGAROO' || activeA === 'KANGAROO_NOVA_SIMD' || activeA === 'GLV_LATTICE_2D' || activeA === 'KANGAROO_KRONECKER' || activeA === 'KANGAROO_SOBOL' || activeA === 'KANGAROO_GLV' || activeA === 'KANGAROO_MONTGOMERY' || activeA === 'KANGAROO_ANCHOR' || activeA === 'KANGAROO_ALIGNED' || activeA === 'KANGAROO_4WAY_GPR') return generateKangarooKey(effStart, effEnd);
     return randomBigIntInRange(effStart, effEnd);
 }
 
@@ -5542,7 +5545,10 @@ function resolveCurrentTargetPubkey() {
 let kangarooRealEngine = null; // Gerçek Eliptik Eğri Pollard's Kangaroo Motoru (kangaroo_engine.js RealPollardKangaroo instance)
 
 function ensureCentralKangarooEngine() {
-    if (typeof RealPollardKangaroo !== 'function') return null;
+    const NovaKangCls = (typeof NovaKangarooSimdEngine === 'function')
+        ? NovaKangarooSimdEngine
+        : ((typeof NovaWasmEngine !== 'undefined' && NovaWasmEngine && typeof NovaWasmEngine.NovaKangarooSimdEngine === 'function') ? NovaWasmEngine.NovaKangarooSimdEngine : null);
+    if (typeof RealPollardKangaroo !== 'function' && !NovaKangCls) return null;
     const actT = (typeof currentTarget !== 'undefined' && currentTarget) ? currentTarget : ((typeof getActiveTarget === 'function') ? getActiveTarget() : null);
     if (!actT) return null;
     const pubInfo = (typeof resolveCurrentTargetPubkey === 'function') ? resolveCurrentTargetPubkey() : null;
@@ -5559,7 +5565,8 @@ function ensureCentralKangarooEngine() {
 
     let herdMode = 'CLASSICAL';
     if (typeof selectedAlgorithm !== 'undefined') {
-        if (selectedAlgorithm === 'KANGAROO_4WAY_GPR') herdMode = 'GPR_4WAY';
+        if (selectedAlgorithm === 'KANGAROO_NOVA_SIMD') herdMode = 'NOVA_V2_SIMD';
+        else if (selectedAlgorithm === 'KANGAROO_4WAY_GPR') herdMode = 'GPR_4WAY';
         else if (selectedAlgorithm === 'KANGAROO_ALIGNED') herdMode = 'ALIGNED_HERD';
         else if (selectedAlgorithm === 'KANGAROO_KRONECKER') herdMode = 'KRONECKER_LATTICE';
         else if (selectedAlgorithm === 'GLV_LATTICE_2D') herdMode = 'GLV_LATTICE_2D';
@@ -5568,10 +5575,14 @@ function ensureCentralKangarooEngine() {
         else if (selectedAlgorithm === 'KANGAROO_MONTGOMERY') herdMode = 'MONTGOMERY_HERD';
         else if (selectedAlgorithm === 'KANGAROO_ANCHOR') herdMode = 'GLOBAL_ANCHOR';
     }
+    const isGlvKang = (herdMode === 'GLV_HYBRID' || herdMode === 'GLV_LATTICE_2D');
+    const wantNovaKang = (!isGlvKang && Boolean(NovaKangCls));
+    const TargetKangCls = wantNovaKang ? NovaKangCls : RealPollardKangaroo;
+    if (typeof TargetKangCls !== 'function') return null;
 
     const baseStrat = (typeof kangarooBaseStrategy !== 'undefined') ? kangarooBaseStrategy : 'START_0';
     const sessHex = (typeof getOrRefreshSessionSeedHex === 'function') ? getOrRefreshSessionSeedHex(false) : '';
-    if (kangarooRealEngine && kangarooRealEngine.targetPubHex && kangarooRealEngine.targetPubHex.toLowerCase() === cleanPub) {
+    if (kangarooRealEngine && kangarooRealEngine.targetPubHex && kangarooRealEngine.targetPubHex.toLowerCase() === cleanPub && Boolean(kangarooRealEngine._isNovaKangaroo) === wantNovaKang) {
         const modeChanged = Boolean(kangarooRealEngine.options && (kangarooRealEngine.options.herdMode !== herdMode || kangarooRealEngine.baseStrategy !== baseStrat));
         if (kangarooRealEngine.options) {
             kangarooRealEngine.options.herdMode = herdMode;
@@ -5588,7 +5599,7 @@ function ensureCentralKangarooEngine() {
     }
 
     try {
-        kangarooRealEngine = new RealPollardKangaroo(cleanPub, s, e, { role: 'DUAL', herdMode: herdMode, baseStrategy: baseStrat, sessionSeedHex: sessHex, startLayout: 'ALIGNED', tabIndex: (typeof currentSwarmIndex !== 'undefined' ? currentSwarmIndex : 0), totalTabs: (typeof currentSwarmTotal !== 'undefined' ? currentSwarmTotal : 1) });
+        kangarooRealEngine = new TargetKangCls(cleanPub, s, e, { role: 'DUAL', herdMode: herdMode, baseStrategy: baseStrat, sessionSeedHex: sessHex, startLayout: 'ALIGNED', tabIndex: (typeof currentSwarmIndex !== 'undefined' ? currentSwarmIndex : 0), totalTabs: (typeof currentSwarmTotal !== 'undefined' ? currentSwarmTotal : 1) });
         kangarooRealEngine.trapCap = 1000000;
         return kangarooRealEngine;
     } catch(e) {
@@ -6722,6 +6733,7 @@ let activeAlgoCategory = 'STANDARD'; // 'STANDARD' veya 'KANGAROO'
 
 const KANGAROO_ALGO_SET = new Set([
     'KANGAROO',
+    'KANGAROO_NOVA_SIMD',
     'KANGAROO_4WAY_GPR',
     'GLV_LATTICE_2D',
     'KANGAROO_KRONECKER',
@@ -6929,6 +6941,7 @@ function setAlgorithm(algo, isRemoteSync = false) {
             'ALIGNED_PERM': '🧩 Hizalı Permütasyon (Sıfır Tekrar)',
             'ROBERTS_R_SEQUENCE': '🌟📐 Plastik Oran (R_d Harmonikleri)',
             'HULL_DOBELL_LCG': '🔢✨ Hull-Dobell Permütasyonu (Tam Çevrim)',
+            'KANGAROO_NOVA_SIMD': '🚀🦘 NOVA-V2 Kangaroo SIMD (v128 Comba, 256/512 Sürü, D2)',
             'KANGAROO_4WAY_GPR': '🦘⚡ 4-Kanguru GPR Modeli (1.714√N + Negasyon)',
             'KANGAROO': '🦘 Pollard Kanguru (O(√N))',
             'GLV_LATTICE_2D': '🦘 GLV Kafes Kanguru (2D Hızlandırılmış)',
@@ -8287,7 +8300,10 @@ function resetKangarooWalk(rangeStart, rangeEnd, puzzleId) {
     }
 
     // %100 GERÇEK Pollard Kangaroo Eliptik Eğri Motoru
-    if (typeof RealPollardKangaroo === 'function' && kangarooTargetPubHex) {
+    const NovaKangClsMain = (typeof NovaKangarooSimdEngine === 'function')
+        ? NovaKangarooSimdEngine
+        : ((typeof NovaWasmEngine !== 'undefined' && NovaWasmEngine && typeof NovaWasmEngine.NovaKangarooSimdEngine === 'function') ? NovaWasmEngine.NovaKangarooSimdEngine : null);
+    if ((typeof RealPollardKangaroo === 'function' || NovaKangClsMain) && kangarooTargetPubHex) {
         let herdRole = (typeof kangarooHerdType !== 'undefined' && (kangarooHerdType === 'TAME' || kangarooHerdType === 'WILD'))
             ? kangarooHerdType
             : 'DUAL';
@@ -8300,7 +8316,8 @@ function resetKangarooWalk(rangeStart, rangeEnd, puzzleId) {
         }
         let herdMode = 'CLASSICAL';
     if (typeof selectedAlgorithm !== 'undefined') {
-        if (selectedAlgorithm === 'KANGAROO_4WAY_GPR') herdMode = 'GPR_4WAY';
+        if (selectedAlgorithm === 'KANGAROO_NOVA_SIMD') herdMode = 'NOVA_V2_SIMD';
+        else if (selectedAlgorithm === 'KANGAROO_4WAY_GPR') herdMode = 'GPR_4WAY';
         else if (selectedAlgorithm === 'KANGAROO_ALIGNED') herdMode = 'ALIGNED_HERD';
         else if (selectedAlgorithm === 'KANGAROO_KRONECKER') herdMode = 'KRONECKER_LATTICE';
         else if (selectedAlgorithm === 'GLV_LATTICE_2D') herdMode = 'GLV_LATTICE_2D';
@@ -8309,12 +8326,15 @@ function resetKangarooWalk(rangeStart, rangeEnd, puzzleId) {
         else if (selectedAlgorithm === 'KANGAROO_MONTGOMERY') herdMode = 'MONTGOMERY_HERD';
         else if (selectedAlgorithm === 'KANGAROO_ANCHOR') herdMode = 'GLOBAL_ANCHOR';
     }
+    const isGlvKangMain = (herdMode === 'GLV_HYBRID' || herdMode === 'GLV_LATTICE_2D');
+    const wantNovaKangMain = (!isGlvKangMain && Boolean(NovaKangClsMain));
+    const TargetKangClsMain = wantNovaKangMain ? NovaKangClsMain : RealPollardKangaroo;
 
         const baseStrat = (typeof kangarooBaseStrategy !== 'undefined') ? kangarooBaseStrategy : 'START_0';
         const sessHex = (typeof getOrRefreshSessionSeedHex === 'function') ? getOrRefreshSessionSeedHex(false) : '';
         const cleanTargetHex = kangarooTargetPubHex.trim().toLowerCase().replace(/^0x/i, '');
         // 🎯 EĞER AYNI HEDEF BULMACAYSA VE MOTOR ZATEN VARSA: TUZAKLARI ASLA SIFIRLAMA!
-        if (kangarooRealEngine && kangarooRealEngine.targetPubHex && kangarooRealEngine.targetPubHex.toLowerCase() === cleanTargetHex) {
+        if (kangarooRealEngine && kangarooRealEngine.targetPubHex && kangarooRealEngine.targetPubHex.toLowerCase() === cleanTargetHex && Boolean(kangarooRealEngine._isNovaKangaroo) === wantNovaKangMain) {
             kangarooRealEngine.role = herdRole;
             const modeChanged = Boolean(kangarooRealEngine.options && (kangarooRealEngine.options.herdMode !== herdMode || kangarooRealEngine.baseStrategy !== baseStrat));
             if (kangarooRealEngine.options) {
@@ -8330,8 +8350,8 @@ function resetKangarooWalk(rangeStart, rangeEnd, puzzleId) {
                 kangarooRealEngine.rangeMax = e;
                 kangarooRealEngine.span = (e > s) ? (e - s) : 1n;
             }
-        } else {
-            kangarooRealEngine = new RealPollardKangaroo(kangarooTargetPubHex, s, e, { role: herdRole, herdMode: herdMode, baseStrategy: baseStrat, sessionSeedHex: sessHex, startLayout: 'ALIGNED', tabIndex: (typeof currentSwarmIndex !== 'undefined' ? currentSwarmIndex : 0), totalTabs: (typeof currentSwarmTotal !== 'undefined' ? currentSwarmTotal : 1) });
+        } else if (typeof TargetKangClsMain === 'function') {
+            kangarooRealEngine = new TargetKangClsMain(kangarooTargetPubHex, s, e, { role: herdRole, herdMode: herdMode, baseStrategy: baseStrat, sessionSeedHex: sessHex, startLayout: 'ALIGNED', tabIndex: (typeof currentSwarmIndex !== 'undefined' ? currentSwarmIndex : 0), totalTabs: (typeof currentSwarmTotal !== 'undefined' ? currentSwarmTotal : 1) });
         }
 
         kangarooTrapsCount = getCombinedKangarooTrapCount();
@@ -8343,7 +8363,7 @@ function resetKangarooWalk(rangeStart, rangeEnd, puzzleId) {
         if (typeof uiRenderState !== 'undefined') {
             uiRenderState.trapText = `📍 ${trapK}`;
         }
-        console.log(`[Kangaroo] 🦘 %100 GERÇEK Pollard Kangaroo Eliptik Eğri Motoru Devrede! Hedef: #${pid} (${kangarooTargetPubHex.slice(0, 10)}...) [Rol: ${herdRole}] [Mod: ${herdMode}] (${kangarooTrapsCount} Tuzak)`);
+        console.log(`[Kangaroo] 🦘 %100 GERÇEK ${wantNovaKangMain ? 'NOVA-V2 Kangaroo SIMD' : 'Pollard Kangaroo'} Eliptik Eğri Motoru Devrede! Hedef: #${pid} (${kangarooTargetPubHex.slice(0, 10)}...) [Rol: ${herdRole}] [Mod: ${herdMode}] (${kangarooTrapsCount} Tuzak)`);
     } else {
         if (isDifferentTarget) {
             kangarooRealEngine = null;
@@ -8359,7 +8379,7 @@ function resetKangarooWalk(rangeStart, rangeEnd, puzzleId) {
         if (typeof uiRenderState !== 'undefined') {
             uiRenderState.trapText = `📍 ${trapK}`;
         }
-        if (!kangarooTargetPubHex && (selectedAlgorithm === 'KANGAROO' || selectedAlgorithm === 'GLV_LATTICE_2D' || selectedAlgorithm === 'KANGAROO_KRONECKER' || selectedAlgorithm === 'KANGAROO_SOBOL' || selectedAlgorithm === 'KANGAROO_GLV' || selectedAlgorithm === 'KANGAROO_MONTGOMERY' || selectedAlgorithm === 'KANGAROO_ANCHOR' || selectedAlgorithm === 'KANGAROO_ALIGNED' || selectedAlgorithm === 'KANGAROO_4WAY_GPR')) {
+        if (!kangarooTargetPubHex && (selectedAlgorithm === 'KANGAROO' || selectedAlgorithm === 'KANGAROO_NOVA_SIMD' || selectedAlgorithm === 'GLV_LATTICE_2D' || selectedAlgorithm === 'KANGAROO_KRONECKER' || selectedAlgorithm === 'KANGAROO_SOBOL' || selectedAlgorithm === 'KANGAROO_GLV' || selectedAlgorithm === 'KANGAROO_MONTGOMERY' || selectedAlgorithm === 'KANGAROO_ANCHOR' || selectedAlgorithm === 'KANGAROO_ALIGNED' || selectedAlgorithm === 'KANGAROO_4WAY_GPR')) {
             console.log(`[Kangaroo] ℹ️ #${pid} için blokzincirde ifşa edilmiş açık anahtar bulunamadı. Desteklenen açık anahtarlı bulmacalar: #19, #23, #38, #57, #66, #67, #130, #135, #140, #145, #150, #155, #160`);
         }
     }
@@ -8370,7 +8390,7 @@ function generateKangarooKey(rangeStart, rangeEnd) {
     const s = toBigIntSafe(rangeStart);
     const e = toBigIntSafe(rangeEnd);
 
-    if (!kangarooRealEngine && kangarooTargetPubHex && typeof RealPollardKangaroo === 'function') {
+    if (!kangarooRealEngine && kangarooTargetPubHex && (typeof RealPollardKangaroo === 'function' || typeof NovaKangarooSimdEngine === 'function')) {
         resetKangarooWalk(rangeStart, rangeEnd, currentTarget ? currentTarget.id : null);
     }
 
@@ -8401,7 +8421,7 @@ function generateKangarooKey(rangeStart, rangeEnd) {
                 if (derivedComp === actT.addr || derivedUncomp === actT.addr) {
                     console.log('🎉 [REAL KANGAROO WIN!] Özel Anahtar Bulundu ve Doğrulandı:', keyHex);
                     if (typeof stopWorkerPool === 'function') stopWorkerPool();
-                    handleWin(actT.id, keyHex, (derivedComp === actT.addr ? derivedComp : derivedUncomp), actT.addr, (selectedAlgorithm === 'KANGAROO_KRONECKER' ? '⚡ 🦘 Kronecker-Kangaroo Çarpışması O(√N)' : (selectedAlgorithm === 'KANGAROO_SOBOL' ? '🦘📐 Sobol-Kangaroo Çarpışması O(√N)' : (selectedAlgorithm === 'KANGAROO_GLV' ? '⚡🦘 GLV-Kangaroo Çarpışması O(√N)' : (selectedAlgorithm === 'KANGAROO_MONTGOMERY' ? '🦘⚡ SIMD Montgomery Herd Çarpışması O(√N)' : (selectedAlgorithm === 'KANGAROO_ANCHOR' ? '🦘⚓ Evrensel Çapa & Birikimli Tuzak Çarpışması' : '🦘 Gerçek Pollard Kangaroo Çarpışması O(√N)'))))));
+                    handleWin(actT.id, keyHex, (derivedComp === actT.addr ? derivedComp : derivedUncomp), actT.addr, (selectedAlgorithm === 'KANGAROO_NOVA_SIMD' ? '🚀🦘 NOVA-V2 Kangaroo SIMD Çarpışması O(√N)' : (selectedAlgorithm === 'KANGAROO_KRONECKER' ? '⚡ 🦘 Kronecker-Kangaroo Çarpışması O(√N)' : (selectedAlgorithm === 'KANGAROO_SOBOL' ? '🦘📐 Sobol-Kangaroo Çarpışması O(√N)' : (selectedAlgorithm === 'KANGAROO_GLV' ? '⚡🦘 GLV-Kangaroo Çarpışması O(√N)' : (selectedAlgorithm === 'KANGAROO_MONTGOMERY' ? '🦘⚡ SIMD Montgomery Herd Çarpışması O(√N)' : (selectedAlgorithm === 'KANGAROO_ANCHOR' ? '🦘⚓ Evrensel Çapa & Birikimli Tuzak Çarpışması' : '🦘 Gerçek Pollard Kangaroo Çarpışması O(√N)')))))));
                     return res.solvedKey;
                 } else {
                     console.warn('[Kangaroo] Çarpışma anahtarı hedef adres ile eşleşmedi (sahte alarm elendi):', derivedComp, 'beklenen:', actT.addr);
@@ -8993,6 +9013,8 @@ function huntBatch() {
                     algoPrefix = '🌀 Ulam Spirali + ';
                 } else if (activeAlgo === 'RANDOM') {
                     algoPrefix = '🎲 CSPRNG + ';
+                } else if (activeAlgo === 'KANGAROO_NOVA_SIMD') {
+                    algoPrefix = '🚀🦘 NOVA-V2 Kangaroo SIMD';
                 } else if (activeAlgo === 'KANGAROO') {
                     algoPrefix = '🦘 Kangaroo';
                 } else if (activeAlgo === 'KANGAROO_SOBOL') {
@@ -9009,7 +9031,10 @@ function huntBatch() {
                     algoPrefix = '🎰 MCMC + ';
                 }
 
-                if (!isCircularMode && activeAlgo === 'KANGAROO') {
+                if (!isCircularMode && activeAlgo === 'KANGAROO_NOVA_SIMD') {
+                    rangeText = '🚀🦘 NOVA-V2 Kangaroo SIMD [v128 Comba + D2 Simetri O(√N)]';
+                    document.getElementById('logRange').innerText = rangeText;
+                } else if (!isCircularMode && activeAlgo === 'KANGAROO') {
                     rangeText = '🦘 Pollard Kangaroo [Eliptik Eğri O(√N)] (Tam Aralık)';
                     document.getElementById('logRange').innerText = rangeText;
                 } else if (!isCircularMode && activeAlgo === 'KANGAROO_SOBOL') {
@@ -9083,6 +9108,7 @@ function huntBatch() {
                     'WEAK_ENTROPY':      '⚡ Zayıf Entropi',
                     'MCMC':              '🎰 MCMC (Markov Yürüyüş)',
                     'KANGAROO':          '🦘 Pollard Kangaroo',
+                    'KANGAROO_NOVA_SIMD':'🚀🦘 NOVA-V2 Kangaroo SIMD',
                     'KANGAROO_SOBOL':    '🦘📐 Sobol-Kangaroo',
                     'KANGAROO_GLV':      '⚡🦘 GLV-Kangaroo',
                     'KANGAROO_MONTGOMERY': '⚡🚀 SIMD Montgomery',
@@ -11899,7 +11925,8 @@ const FastH = (function () {
 
         let herdMode = 'CLASSICAL';
         const activeAlgo = (cfg && cfg.selectedAlgorithm) ? cfg.selectedAlgorithm : '';
-        if (activeAlgo === 'KANGAROO_4WAY_GPR') herdMode = 'GPR_4WAY';
+        if (activeAlgo === 'KANGAROO_NOVA_SIMD') herdMode = 'NOVA_V2_SIMD';
+        else if (activeAlgo === 'KANGAROO_4WAY_GPR') herdMode = 'GPR_4WAY';
         else if (activeAlgo === 'KANGAROO_ALIGNED') herdMode = 'ALIGNED_HERD';
         else if (activeAlgo === 'KANGAROO_KRONECKER') herdMode = 'KRONECKER_LATTICE';
         else if (activeAlgo === 'GLV_LATTICE_2D') herdMode = 'GLV_LATTICE_2D';
@@ -11911,6 +11938,14 @@ const FastH = (function () {
         const KangarooClass = (typeof self !== 'undefined' && typeof self.RealPollardKangaroo === 'function')
             ? self.RealPollardKangaroo
             : ((typeof RealPollardKangaroo === 'function') ? RealPollardKangaroo : null);
+        const NovaKangClass = (typeof self !== 'undefined' && typeof self.NovaKangarooSimdEngine === 'function')
+            ? self.NovaKangarooSimdEngine
+            : ((typeof self !== 'undefined' && self.NovaWasmEngine && typeof self.NovaWasmEngine.NovaKangarooSimdEngine === 'function')
+                ? self.NovaWasmEngine.NovaKangarooSimdEngine
+                : ((typeof NovaKangarooSimdEngine === 'function') ? NovaKangarooSimdEngine : null));
+        const isGlvKangW = (herdMode === 'GLV_HYBRID' || herdMode === 'GLV_LATTICE_2D');
+        const wantNovaKang = (!isGlvKangW && Boolean(NovaKangClass));
+        const TargetKangClass = wantNovaKang ? NovaKangClass : KangarooClass;
 
         // 🔬 COPPERSMITH / LLL ANALİTİK KÖK TARAMASI (0(1) Süper Hızlı Analiz)
         const CoppersmithClass = (typeof self !== 'undefined' && typeof self.CoppersmithSmallRootsAnalyzer === 'function')
@@ -11940,13 +11975,13 @@ const FastH = (function () {
             } catch(ce) {}
         }
 
-        if (KangarooClass && targetPub) {
+        if (TargetKangClass && targetPub) {
             const cleanTargetHex = targetPub.trim().toLowerCase().replace(/^0x/i, '');
             const baseStrat = (cfg && cfg.kangarooBaseStrategy) ? cfg.kangarooBaseStrategy : 'START_0';
             const sessHex = (cfg && cfg.sessionSeedHex) ? cfg.sessionSeedHex : '';
             const startLayout = 'ALIGNED';
             // 🎯 EĞER AYNI HEDEFSE VE MOTOR MEVCUTSA: TUZAKLARI ASLA SİLME, SADECE ARALIĞI GÜNCELLE!
-            if (workerKangarooEngine && workerKangarooEngine.targetPubHex && workerKangarooEngine.targetPubHex.toLowerCase() === cleanTargetHex) {
+            if (workerKangarooEngine && workerKangarooEngine.targetPubHex && workerKangarooEngine.targetPubHex.toLowerCase() === cleanTargetHex && Boolean(workerKangarooEngine._isNovaKangaroo) === wantNovaKang) {
                 workerKangarooEngine.role = role;
                 const modeChanged = Boolean(workerKangarooEngine.options && (workerKangarooEngine.options.herdMode !== herdMode || workerKangarooEngine.baseStrategy !== baseStrat || workerKangarooEngine.options.startLayout !== startLayout));
                 if (workerKangarooEngine.options) {
@@ -11967,7 +12002,7 @@ const FastH = (function () {
                 }
             } else {
                 try {
-                    workerKangarooEngine = new KangarooClass(targetPub, s, e, { role: role, workerId: workerId, herdMode: herdMode, baseStrategy: baseStrat, sessionSeedHex: sessHex, startLayout: startLayout, tabIndex: (cfg && cfg.tabIndex !== undefined) ? cfg.tabIndex : 0, totalTabs: (cfg && cfg.totalTabs !== undefined) ? cfg.totalTabs : 1 });
+                    workerKangarooEngine = new TargetKangClass(targetPub, s, e, { role: role, workerId: workerId, herdMode: herdMode, baseStrategy: baseStrat, sessionSeedHex: sessHex, startLayout: startLayout, tabIndex: (cfg && cfg.tabIndex !== undefined) ? cfg.tabIndex : 0, totalTabs: (cfg && cfg.totalTabs !== undefined) ? cfg.totalTabs : 1 });
                 } catch(err) {
                     console.error(`[Worker #${workerId} Kangaroo Init Error]:`, err);
                     workerKangarooEngine = null;
@@ -12036,19 +12071,21 @@ const FastH = (function () {
                 reward: winTgt ? winTgt.reward : '',
                 isUncompressed: Boolean(cfg && cfg.activeTarget && cfg.activeTarget.isUncompressed),
                 matchType: (cfg && cfg.activeTarget && cfg.activeTarget.isUncompressed) ? 'TARGET_UNCOMP' : 'TARGET_COMP',
-                finderInfo: (cfg && cfg.selectedAlgorithm === 'KANGAROO_KRONECKER')
-                    ? `⚡ 🦘 Worker #${workerId} Kronecker-Kangaroo O(√N)`
-                    : ((cfg && cfg.selectedAlgorithm === 'GLV_LATTICE_2D')
-                        ? `🌐⚡ Worker #${workerId} 2D Latis GLV (Gaudry-Schost) O(√N)`
-                        : ((cfg && cfg.selectedAlgorithm === 'KANGAROO_SOBOL')
-                            ? `🦘📐 Worker #${workerId} Sobol-Kangaroo O(√N)`
-                            : ((cfg && cfg.selectedAlgorithm === 'KANGAROO_GLV')
-                                ? `⚡🦘 Worker #${workerId} GLV-Kangaroo O(√N)`
-                                : ((cfg && cfg.selectedAlgorithm === 'KANGAROO_MONTGOMERY')
-                                    ? `⚡🚀 Worker #${workerId} SIMD Montgomery Herd O(√N)`
-                                    : ((cfg && cfg.selectedAlgorithm === 'KANGAROO_ANCHOR')
-                                            ? `🦘⚓ Worker #${workerId} Evrensel Çapa Kangaroo`
-                                            : `🦘 Worker #${workerId} Pollard Kangaroo O(√N)`)))))
+                finderInfo: (cfg && cfg.selectedAlgorithm === 'KANGAROO_NOVA_SIMD')
+                    ? `🚀🦘 Worker #${workerId} NOVA-V2 Kangaroo SIMD (${workerKangarooEngine ? workerKangarooEngine.M : 512}-Herd O(√N))`
+                    : ((cfg && cfg.selectedAlgorithm === 'KANGAROO_KRONECKER')
+                        ? `⚡ 🦘 Worker #${workerId} Kronecker-Kangaroo O(√N)`
+                        : ((cfg && cfg.selectedAlgorithm === 'GLV_LATTICE_2D')
+                            ? `🌐⚡ Worker #${workerId} 2D Latis GLV (Gaudry-Schost) O(√N)`
+                            : ((cfg && cfg.selectedAlgorithm === 'KANGAROO_SOBOL')
+                                ? `🦘📐 Worker #${workerId} Sobol-Kangaroo O(√N)`
+                                : ((cfg && cfg.selectedAlgorithm === 'KANGAROO_GLV')
+                                    ? `⚡🦘 Worker #${workerId} GLV-Kangaroo O(√N)`
+                                    : ((cfg && cfg.selectedAlgorithm === 'KANGAROO_MONTGOMERY')
+                                        ? `⚡🚀 Worker #${workerId} SIMD Montgomery Herd O(√N)`
+                                        : ((cfg && cfg.selectedAlgorithm === 'KANGAROO_ANCHOR')
+                                                ? `🦘⚓ Worker #${workerId} Evrensel Çapa Kangaroo`
+                                                : `🦘 Worker #${workerId} Pollard Kangaroo O(√N)`))))))
             });
             isWorking = false;
             return;
@@ -12068,19 +12105,21 @@ const FastH = (function () {
             const kRangeHex = (workerKangarooEngine && workerKangarooEngine.rangeMin !== undefined && workerKangarooEngine.rangeMax !== undefined)
                 ? `[0x${workerKangarooEngine.rangeMin.toString(16).slice(0, 4)}..-0x${workerKangarooEngine.rangeMax.toString(16).slice(0, 4)}..] | `
                 : '';
-            const kBaseRangeLabel = (cfg && cfg.selectedAlgorithm === 'KANGAROO_KRONECKER')
-                ? ('⚡ 🦘 Kronecker-Kangaroo [' + (workerKangarooEngine ? workerKangarooEngine.role : '8D İrrasyonel') + ' O(√N)]')
-                : ((cfg && cfg.selectedAlgorithm === 'GLV_LATTICE_2D')
-                    ? ('🌐⚡ 2D Latis GLV [' + (workerKangarooEngine ? workerKangarooEngine.role : 'Gaudry-Schost') + ' O(√N)]')
-                    : ((cfg && cfg.selectedAlgorithm === 'KANGAROO_SOBOL')
-                        ? ('🦘📐 Sobol-Kangaroo [' + (workerKangarooEngine ? workerKangarooEngine.role : 'Quasi-Herd') + ' O(√N)]')
-                        : ((cfg && cfg.selectedAlgorithm === 'KANGAROO_GLV')
-                            ? ('⚡🦘 GLV-Kangaroo [' + (workerKangarooEngine ? workerKangarooEngine.role : '4-Way GLV') + ' O(√N)]')
-                            : ((cfg && cfg.selectedAlgorithm === 'KANGAROO_MONTGOMERY')
-                                ? ('⚡🚀 SIMD Montgomery [' + (workerKangarooEngine ? workerKangarooEngine.role : '64-Herd') + ' O(√N)]')
-                                : ((cfg && cfg.selectedAlgorithm === 'KANGAROO_ANCHOR')
-                                    ? ('🦘⚓ Evrensel Çapa [' + (workerKangarooEngine ? workerKangarooEngine.role : 'Kayıpsız') + ']')
-                                    : ('🦘 Pollard Kangaroo [' + (workerKangarooEngine ? workerKangarooEngine.role : 'Sürü') + ' O(√N)]'))))));
+            const kBaseRangeLabel = (cfg && cfg.selectedAlgorithm === 'KANGAROO_NOVA_SIMD')
+                ? ('🚀🦘 NOVA-V2 Kangaroo SIMD [' + (workerKangarooEngine ? (workerKangarooEngine.role + ' ' + workerKangarooEngine.M + '-Herd') : 'v128 Comba') + ' O(√N)]')
+                : ((cfg && cfg.selectedAlgorithm === 'KANGAROO_KRONECKER')
+                    ? ('⚡ 🦘 Kronecker-Kangaroo [' + (workerKangarooEngine ? workerKangarooEngine.role : '8D İrrasyonel') + ' O(√N)]')
+                    : ((cfg && cfg.selectedAlgorithm === 'GLV_LATTICE_2D')
+                        ? ('🌐⚡ 2D Latis GLV [' + (workerKangarooEngine ? workerKangarooEngine.role : 'Gaudry-Schost') + ' O(√N)]')
+                        : ((cfg && cfg.selectedAlgorithm === 'KANGAROO_SOBOL')
+                            ? ('🦘📐 Sobol-Kangaroo [' + (workerKangarooEngine ? workerKangarooEngine.role : 'Quasi-Herd') + ' O(√N)]')
+                            : ((cfg && cfg.selectedAlgorithm === 'KANGAROO_GLV')
+                                ? ('⚡🦘 GLV-Kangaroo [' + (workerKangarooEngine ? workerKangarooEngine.role : '4-Way GLV') + ' O(√N)]')
+                                : ((cfg && cfg.selectedAlgorithm === 'KANGAROO_MONTGOMERY')
+                                    ? ('⚡🚀 SIMD Montgomery [' + (workerKangarooEngine ? workerKangarooEngine.role : '64-Herd') + ' O(√N)]')
+                                    : ((cfg && cfg.selectedAlgorithm === 'KANGAROO_ANCHOR')
+                                        ? ('🦘⚓ Evrensel Çapa [' + (workerKangarooEngine ? workerKangarooEngine.role : 'Kayıpsız') + ']')
+                                        : ('🦘 Pollard Kangaroo [' + (workerKangarooEngine ? workerKangarooEngine.role : 'Sürü') + ' O(√N)]')))))));
             self.postMessage({
                 type: 'progress',
                 workerId: workerId,
@@ -12184,7 +12223,9 @@ const FastH = (function () {
     const workerGlv6xCursorMap = new Map();
     const workerQuantumFusionMap = new Map();
     let workerNovaRunner = null;
+    let workerNovaMultiRunner = null;
     const workerNovaStateMap = new Map();
+    const _hydratedNovaMap = new Map();
 
     function hydrateWorkerCheckpoints(cp) {
         if (!cp || typeof cp !== 'object') return;
@@ -12246,6 +12287,16 @@ const FastH = (function () {
                 const sVal = _parseBigIntHexSafe(obj.s);
                 const iVal = _parseBigIntHexSafe(obj.i);
                 if (sVal !== null) _hydratedAlignedMap.set('H|' + sig, { s: sVal, i: iVal !== null ? iVal : 0n });
+            }
+        }
+        if (cp.nv2 && typeof cp.nv2 === 'object') {
+            for (const [sig, obj] of Object.entries(cp.nv2)) {
+                if (!obj) continue;
+                const bVal = _parseBigIntHexSafe(obj.b);
+                const kVal = _parseBigIntHexSafe(obj.k);
+                if (bVal !== null || kVal !== null) {
+                    _hydratedNovaMap.set(sig, { b: bVal, k: kVal });
+                }
             }
         }
         if (cp.ctr && typeof cp.ctr === 'object') {
@@ -12318,6 +12369,15 @@ const FastH = (function () {
         for (const [sig, st] of _sliceTailEntries(_workerHdStateMap, 24)) {
             if (st && typeof st.stepIdx === 'bigint') hd[sig] = { s: st.stepIdx.toString(16), i: (typeof st.inSuper === 'bigint' ? st.inSuper : 0n).toString(16) };
         }
+        const nv2 = {};
+        for (const [sig, st] of _sliceTailEntries(workerNovaStateMap, 24)) {
+            if (!st) continue;
+            if (st.useFeistel && typeof st.blockCursor === 'bigint') {
+                nv2[sig] = { b: st.blockCursor.toString(16) };
+            } else if (!st.useFeistel && typeof st.cursorKey === 'bigint') {
+                nv2[sig] = { k: st.cursorKey.toString(16) };
+            }
+        }
         const ctr = {
             hi: hilbertStep,
             sb: workerSobolStep,
@@ -12329,7 +12389,7 @@ const FastH = (function () {
             rr: workerRobertsRStep.toString(16),
             hf: workerHexFreqStep.toString(16)
         };
-        return { glv, qf, seq, uperm, seqblk, sh, rob, hd, ctr };
+        return { glv, qf, seq, uperm, seqblk, sh, rob, hd, nv2, ctr };
     }
 
     function workerResolveAltBounds(actT, isEffectivePrefix) {
@@ -12901,37 +12961,64 @@ const FastH = (function () {
         return x;
     }
 
-    function workerRunNovaV2Batch(actT, isEffectivePrefix, useFeistel = false) {
+    function workerRunNovaV2Batch(actT, isEffectivePrefix, algoMode = 'NOVA_V2_SIMD') {
         if (typeof self.NovaWasmEngine !== 'object' || !self.NovaWasmEngine || !actT) return false;
-        if (actT.isUncompressed) return false;
+        if (actT.isUncompressed || (cfg && cfg.scanUncompressedPool)) return false;
+        const hasPrefixOrSuffix = isEffectivePrefix || Boolean(cfg && ((cfg.userPrefix && cfg.userFixMode === 'SUFFIX') || cfg.userSuffix));
+        if (hasPrefixOrSuffix) return false;
+        const isEffGrid = Boolean(cfg && ((cfg.activeFormula === 'GRID' || cfg.activeRangeMode === 'GRID') || (cfg.isGridFilterActive === true && ((cfg.userGridCell !== undefined && cfg.userGridCell !== null) || cfg.isGridAutoJump))));
+        if (isEffGrid) return false;
         const hasCustomSet = (typeof workerCustomHashSet !== 'undefined' && workerCustomHashSet && workerCustomHashSet.size > 0);
         const hasIlaveSet = (typeof workerIlaveSideSet !== 'undefined' && workerIlaveSideSet && workerIlaveSideSet.size > 0);
-        if (hasCustomSet || hasIlaveSet) return false;
-        if (typeof workerTargetMap !== 'undefined' && workerTargetMap && workerTargetMap.size > 1 && !(cfg && cfg.isCircularMode)) return false;
+        const hasTargetMapMulti = (typeof workerTargetMap !== 'undefined' && workerTargetMap && workerTargetMap.size > 1 && !(cfg && cfg.isCircularMode));
+        const useMultiTargetBloom = Boolean(hasCustomSet || hasIlaveSet || hasTargetMapMulti);
 
         const targetH160 = String(
-            actT.h160 || actT.hash160 ||
+            actT.targetHash160 || actT.h160 || actT.hash160 ||
             (typeof workerAddressToHash160 === 'function' ? workerAddressToHash160(actT.addr || '') : '')
         ).trim().toLowerCase();
-        if (!/^[0-9a-f]{40}$/.test(targetH160)) return false;
+        if (!useMultiTargetBloom && !/^[0-9a-f]{40}$/.test(targetH160)) return false;
 
         const [s, e] = workerResolveAltBounds(actT, isEffectivePrefix);
         const span = e >= s ? (e - s + 1n) : 1n;
         if (span < 4096n) return false;
 
-        if (!workerNovaRunner) {
-            try {
-                workerNovaRunner = self.NovaWasmEngine.createNovaRunner({ batchB: 256, dualStream: false });
-            } catch (err) {
-                return false;
+        let activeRunner = null;
+        if (useMultiTargetBloom) {
+            if (!workerNovaMultiRunner) {
+                try {
+                    workerNovaMultiRunner = self.NovaWasmEngine.createNovaRunner({ batchB: 512, dualStream: false, multiTarget: true });
+                } catch (err) {
+                    return false;
+                }
             }
+            activeRunner = workerNovaMultiRunner;
+        } else {
+            if (!workerNovaRunner) {
+                try {
+                    workerNovaRunner = self.NovaWasmEngine.createNovaRunner({ batchB: 512, dualStream: false });
+                } catch (err) {
+                    return false;
+                }
+            }
+            activeRunner = workerNovaRunner;
         }
 
+        const modeStr = (algoMode === true) ? 'NOVA_V2_FEISTEL' : ((algoMode === false || !algoMode) ? 'NOVA_V2_SIMD' : String(algoMode));
+        const isLinearMode = (modeStr === 'NOVA_V2_SIMD' || modeStr === 'SEQ_HASH160_PM' || modeStr === 'SEQUENTIAL');
+        const useFeistel = !isLinearMode;
+        const modeTag = isLinearMode ? ('NV2L_' + modeStr) : ('NV2B_' + modeStr);
+        _lastWorkerActiveAlgo = modeStr;
+
+        const swarmTotalNum = Math.max(1, (cfg && cfg.swarmTotal) ? Number(cfg.swarmTotal) : ((cfg && cfg.totalTabs) ? Number(cfg.totalTabs) : 1));
+        const swarmIdxNum = Math.max(0, (cfg && cfg.swarmIndex !== undefined) ? Number(cfg.swarmIndex) : ((cfg && cfg.tabIndex !== undefined) ? Number(cfg.tabIndex) : 0)) % swarmTotalNum;
         const totalWNum = Math.max(1, (cfg && cfg.totalWorkers) ? Number(cfg.totalWorkers) : 1);
         const wIdNum = (typeof workerId !== 'undefined' ? Number(workerId) : 0) % totalWNum;
+        const globalTotalWNum = swarmTotalNum * totalWNum;
+        const globalWIdNum = swarmIdxNum * totalWNum + wIdNum;
         const nvStdStrat = (cfg && cfg.stdBaseStrategy) ? String(cfg.stdBaseStrategy) : 'START_0';
         const nvStdRatio = (cfg && typeof cfg.stdAlgorithmStartOffsetRatio === 'number') ? cfg.stdAlgorithmStartOffsetRatio : 0.0;
-        const sig = `${useFeistel ? 'NV2F' : 'NV2L'}|${actT.id}|${s.toString(16)}|${e.toString(16)}|${targetH160}|${wIdNum}|${totalWNum}|${nvStdStrat}|${nvStdRatio}`;
+        const sig = `${modeTag}|${actT.id}|${s.toString(16)}|${e.toString(16)}|${targetH160}|${globalWIdNum}|${globalTotalWNum}|${nvStdStrat}|${nvStdRatio}`;
 
         let st = workerNovaStateMap.get(sig);
         if (!st) {
@@ -12939,26 +13026,73 @@ const FastH = (function () {
                 const firstKey = workerNovaStateMap.keys().next().value;
                 if (firstKey !== undefined) workerNovaStateMap.delete(firstKey);
             }
-            const totalWBig = BigInt(totalWNum);
-            const wIdBig = BigInt(wIdNum);
+            const globalTotalWBig = BigInt(globalTotalWNum);
+            const globalWIdBig = BigInt(globalWIdNum);
             if (useFeistel) {
-                const batchStrideBigInit = BigInt(workerNovaRunner.batchStride);
-                const macroBatches = span >= (64n * batchStrideBigInit) ? 64 : (span >= (16n * batchStrideBigInit) ? 16 : 4);
-                const macroSize = BigInt(macroBatches) * BigInt(workerNovaRunner.batchStride);
+                const batchStrideBigInit = BigInt(activeRunner.batchStride);
+                const macroBatches = span >= (32n * batchStrideBigInit) ? 32 : (span >= (8n * batchStrideBigInit) ? 8 : 2);
+                const macroSize = BigInt(macroBatches) * batchStrideBigInit;
                 const totalBlocksBig = (span + macroSize - 1n) / macroSize;
                 const seed64 = workerSessionSeed64();
-                const seed32 = Number(seed64 & 0xFFFFFFFFn) >>> 0;
+                let h1 = (seed64 ^ 0x9E3779B97F4A7C15n) & 0xFFFFFFFFFFFFFFFFn;
+                h1 = ((h1 ^ (h1 >> 30n)) * 0xBF58476D1CE4E5B9n) & 0xFFFFFFFFFFFFFFFFn;
+                h1 = ((h1 ^ (h1 >> 27n)) * 0x94D049BB133111EBn) & 0xFFFFFFFFFFFFFFFFn;
+                h1 = (h1 ^ (h1 >> 31n)) & 0xFFFFFFFFFFFFFFFFn;
+                let h2 = ((seed64 + 0x9E3779B97F4A7C15n) ^ 0x51A10583A9B7C3D1n) & 0xFFFFFFFFFFFFFFFFn;
+                h2 = ((h2 ^ (h2 >> 30n)) * 0xBF58476D1CE4E5B9n) & 0xFFFFFFFFFFFFFFFFn;
+                h2 = ((h2 ^ (h2 >> 27n)) * 0x94D049BB133111EBn) & 0xFFFFFFFFFFFFFFFFn;
+                h2 = (h2 ^ (h2 >> 31n)) & 0xFFFFFFFFFFFFFFFFn;
+
+                let hasStratOffset = false;
+                let stratBlockOffset = 0n;
+                if (nvStdRatio > 0.0 && nvStdRatio < 1.0) {
+                    stratBlockOffset = (totalBlocksBig * BigInt(Math.round(nvStdRatio * 1000000))) / 1000000n;
+                    hasStratOffset = true;
+                } else if (nvStdStrat === 'MSB9_EMP83' || nvStdRatio === -9.0) {
+                    const ppm = 137000n + (h1 % 692000n);
+                    stratBlockOffset = (totalBlocksBig * ppm) / 1000000n;
+                    hasStratOffset = true;
+                }
+
                 let permuter = null;
                 let weylStart = 0n;
                 let weylStride = 1n;
-                if (totalBlocksBig <= 0x3FFFFFFFn) {
+                const usePerm = (modeStr === 'NOVA_V2_FEISTEL' || modeStr === 'HULL_DOBELL_LCG') && (totalBlocksBig <= 0x3FFFFFFFn);
+                if (usePerm) {
+                    const modeSalt = modeStr === 'HULL_DOBELL_LCG' ? 0x48444C47 : 0;
+                    const seed32 = Number(((h1 ^ stratBlockOffset) & 0xFFFFFFFFn) ^ BigInt(modeSalt)) >>> 0;
                     permuter = new self.NovaWasmEngine.FeistelBlockPermuter(Number(totalBlocksBig), seed32);
                 } else {
-                    weylStart = ((seed64 * 0x9E3779B97F4A7C15n) & 0xFFFFFFFFFFFFFFFFn) % totalBlocksBig;
-                    weylStride = ((totalBlocksBig / 13n) | 1n);
+                    weylStart = hasStratOffset
+                        ? ((stratBlockOffset + (h1 % 4096n)) % totalBlocksBig)
+                        : (h1 % totalBlocksBig);
+                    let baseFrac64 = 0x9E3779B97F4A7C15n; // Golden ratio
+                    let jitMask = 0x1FFFFFFFFFFFFFFFn;
+                    if (modeStr === 'ROBERTS_R_SEQUENCE') {
+                        baseFrac64 = 0xC13FA9A902A6328Fn; // Plastic constant 1/rho
+                    } else if (modeStr === 'ALIGNED_PERM') {
+                        baseFrac64 = 0x6A09E667F3BCC908n; // sqrt(2)-1 fraction
+                    } else if (modeStr === 'HULL_DOBELL_LCG') {
+                        baseFrac64 = 0xBB67AE8584CAA73Bn; // sqrt(3)-1 fraction
+                    } else if (modeStr === 'STEINHAUS_PRIME_HILBERT') {
+                        jitMask = 0x03FFFFFFFFFFFFFFn;
+                    }
+                    const jitter64 = (h2 & jitMask) - (jitMask >> 1n);
+                    const strideFrac64 = baseFrac64 + jitter64;
+                    weylStride = ((totalBlocksBig * strideFrac64) >> 64n) | 1n;
+                    if (weylStride < 3n || weylStride >= totalBlocksBig) weylStride = ((totalBlocksBig >> 1n) | 1n);
                     if (weylStride < 3n) weylStride = 3n;
                     while (workerBigIntGcd(weylStride, totalBlocksBig) !== 1n) {
                         weylStride += 2n;
+                        if (weylStride >= totalBlocksBig) weylStride = 3n;
+                    }
+                }
+                let initBlockCursor = globalWIdBig;
+                const hyd = _hydratedNovaMap.get(sig);
+                if (hyd) {
+                    _hydratedNovaMap.delete(sig);
+                    if (typeof hyd.b === 'bigint' && hyd.b >= globalWIdBig && (hyd.b % globalTotalWBig) === globalWIdBig) {
+                        initBlockCursor = hyd.b;
                     }
                 }
                 st = {
@@ -12968,26 +13102,27 @@ const FastH = (function () {
                     macroSize,
                     totalBlocksBig,
                     permuter,
+                    stratShift: stratBlockOffset,
                     weylStart,
                     weylStride,
-                    blockCursor: wIdBig,
-                    totalWBig,
+                    blockCursor: initBlockCursor,
+                    totalWBig: globalTotalWBig,
                     cursorKey: s,
                 };
             } else {
-                const sliceLen = span / totalWBig;
+                const sliceLen = span / globalTotalWBig;
                 let wMin = s;
                 let wMax = e;
-                if (sliceLen >= BigInt(workerNovaRunner.batchStride)) {
-                    wMin = s + wIdBig * sliceLen;
-                    wMax = (wIdNum === totalWNum - 1) ? e : (wMin + sliceLen - 1n);
+                if (sliceLen >= BigInt(activeRunner.batchStride)) {
+                    wMin = s + globalWIdBig * sliceLen;
+                    wMax = (globalWIdNum === globalTotalWNum - 1) ? e : (wMin + sliceLen - 1n);
                 }
                 const wSpan = wMax >= wMin ? (wMax - wMin + 1n) : 1n;
                 let offset = 0n;
                 if (nvStdRatio > 0.0 && nvStdRatio < 1.0) {
                     offset = (wSpan * BigInt(Math.round(nvStdRatio * 1000000))) / 1000000n;
                 } else if (nvStdStrat === 'MSB9_EMP83' || nvStdRatio === -9.0) {
-                    let h = (workerSessionSeed64() ^ 0x51A10583A9B7C3D1n ^ (wIdBig * 0x94D049BB133111EBn)) & 0xFFFFFFFFFFFFFFFFn;
+                    let h = (workerSessionSeed64() ^ 0x51A10583A9B7C3D1n ^ (globalWIdBig * 0x94D049BB133111EBn)) & 0xFFFFFFFFFFFFFFFFn;
                     h = ((h ^ (h >> 30n)) * 0xBF58476D1CE4E5B9n) & 0xFFFFFFFFFFFFFFFFn;
                     h = ((h ^ (h >> 27n)) * 0x94D049BB133111EBn) & 0xFFFFFFFFFFFFFFFFn;
                     h = (h ^ (h >> 31n)) & 0xFFFFFFFFFFFFFFFFn;
@@ -12996,6 +13131,13 @@ const FastH = (function () {
                 }
                 let startKey = wMin + offset;
                 if (startKey > wMax) startKey = wMin;
+                const hydLin = _hydratedNovaMap.get(sig);
+                if (hydLin) {
+                    _hydratedNovaMap.delete(sig);
+                    if (typeof hydLin.k === 'bigint' && hydLin.k >= wMin && hydLin.k <= wMax) {
+                        startKey = hydLin.k;
+                    }
+                }
                 st = {
                     useFeistel: false,
                     targetH160,
@@ -13007,93 +13149,162 @@ const FastH = (function () {
             workerNovaStateMap.set(sig, st);
         }
 
-        if (workerNovaRunner._activeTargetH160 !== st.targetH160) {
-            workerNovaRunner.initTarget(st.targetH160);
-            workerNovaRunner._activeTargetH160 = st.targetH160;
+        if (useMultiTargetBloom) {
+            const tMapSize = (typeof workerTargetMap !== 'undefined' && workerTargetMap) ? workerTargetMap.size : 0;
+            const cSetSize = hasCustomSet ? workerCustomHashSet.size : 0;
+            const iSetSize = hasIlaveSet ? workerIlaveSideSet.size : 0;
+            const hasTgtInMap = (tMapSize > 0 && /^[0-9a-f]{40}$/.test(targetH160) && workerTargetMap.has(targetH160));
+            const tgtPoolSig = `${hasTgtInMap ? 'MAP' : targetH160}|${tMapSize}|${cSetSize}|${iSetSize}`;
+            if (activeRunner._activeTargetPoolSig !== tgtPoolSig) {
+                const poolList = [];
+                if (/^[0-9a-f]{40}$/.test(targetH160) && !hasTgtInMap) poolList.push(targetH160);
+                if (tMapSize > 0) {
+                    for (const hk of workerTargetMap.keys()) poolList.push(hk);
+                }
+                if (hasCustomSet) {
+                    for (const hk of workerCustomHashSet) poolList.push(hk);
+                }
+                if (hasIlaveSet) {
+                    for (const hk of workerIlaveSideSet) poolList.push(hk);
+                }
+                if (activeRunner.initTargetSet(poolList) <= 0) return false;
+                activeRunner._activeTargetPoolSig = tgtPoolSig;
+            }
+        } else {
+            if (activeRunner._activeTargetH160 !== st.targetH160) {
+                activeRunner.initTarget(st.targetH160);
+                activeRunner._activeTargetH160 = st.targetH160;
+            }
         }
 
         const tStart = (typeof performance !== 'undefined') ? performance.now() : Date.now();
         let totalChecked = 0;
         let solvedKey = null;
-        const batchStrideBig = BigInt(workerNovaRunner.batchStride);
+        let matchedH160 = null;
+        const batchStrideBig = BigInt(activeRunner.batchStride);
 
         if (st.useFeistel) {
-            workerNovaRunner._linearSig = null;
-            workerNovaRunner._linearNextKey = null;
+            activeRunner._linearSig = null;
+            activeRunner._linearNextKey = null;
             do {
                 const idx = st.blockCursor % st.totalBlocksBig;
                 const blkIdx = st.permuter
-                    ? BigInt(st.permuter.permute(Number(idx)))
+                    ? ((BigInt(st.permuter.permute(Number(idx))) + st.stratShift) % st.totalBlocksBig)
                     : ((st.weylStart + idx * st.weylStride) % st.totalBlocksBig);
                 const bStart = s + blkIdx * st.macroSize;
-                workerNovaRunner.setStartKey(bStart);
-                const res = workerNovaRunner.scanBatches(st.macroBatches, s, e);
+                activeRunner.setStartKey(bStart);
+                const res = activeRunner.scanBatches(st.macroBatches, s, e);
                 totalChecked += res.keysChecked || 0;
                 st.cursorKey = bStart;
                 st.blockCursor += st.totalWBig;
                 if (res.solvedKey !== null) {
                     solvedKey = res.solvedKey;
+                    matchedH160 = res.matchedH160 || st.targetH160;
                     break;
                 }
             } while ((((typeof performance !== 'undefined') ? performance.now() : Date.now()) - tStart) < 180);
         } else {
-            if (workerNovaRunner._linearSig !== sig || workerNovaRunner._linearNextKey !== st.cursorKey) {
-                workerNovaRunner.setStartKey(st.cursorKey);
+            if (activeRunner._linearSig !== sig || activeRunner._linearNextKey !== st.cursorKey) {
+                activeRunner.setStartKey(st.cursorKey);
             }
             do {
-                const res = workerNovaRunner.scanBatches(8, s, e);
+                const res = activeRunner.scanBatches(16, s, e);
                 totalChecked += res.keysChecked || 0;
-                st.cursorKey += 8n * batchStrideBig;
+                st.cursorKey += 16n * batchStrideBig;
                 if (res.solvedKey !== null) {
                     solvedKey = res.solvedKey;
+                    matchedH160 = res.matchedH160 || st.targetH160;
                     break;
                 }
                 if (st.cursorKey > st.wMax) {
                     st.cursorKey = st.wMin;
-                    workerNovaRunner.setStartKey(st.cursorKey);
+                    activeRunner.setStartKey(st.cursorKey);
                 }
             } while ((((typeof performance !== 'undefined') ? performance.now() : Date.now()) - tStart) < 180);
-            workerNovaRunner._linearSig = sig;
-            workerNovaRunner._linearNextKey = st.cursorKey;
+            activeRunner._linearSig = sig;
+            activeRunner._linearNextKey = st.cursorKey;
         }
 
-        if (solvedKey !== null && self.NovaWasmEngine.computeHash160Hex(solvedKey) === st.targetH160) {
-            const keyHex = solvedKey.toString(16).padStart(64, '0');
-            isWorking = false;
-            self.postMessage({
-                type: 'win',
-                workerId: workerId,
-                keyHex,
-                key: keyHex,
-                targetId: actT.id,
-                targetAddr: actT.addr || '',
-                reward: actT.reward || '',
-                isUncompressed: false,
-                matchedH160: st.targetH160,
-                matchType: 'TARGET_COMP',
-                finderInfo: useFeistel
-                    ? `🚀🎲 Worker #${workerId} NOVA-V2 Feistel Comba SIMD (4-Çapa)`
-                    : `🚀⚡ Worker #${workerId} NOVA-V2 Comba SIMD (4-Çapa, 7-Tur Budama)`
-            });
-            return true;
+        if (solvedKey !== null) {
+            const actualH160 = self.NovaWasmEngine.computeHash160Hex(solvedKey);
+            const inTargetMap = (typeof workerTargetMap !== 'undefined' && workerTargetMap && workerTargetMap.has(actualH160));
+            const inCustom = (hasCustomSet && workerCustomHashSet.has(actualH160));
+            const inIlave = (hasIlaveSet && workerIlaveSideSet.has(actualH160));
+            const isVerifiedHit = useMultiTargetBloom
+                ? ((/^[0-9a-f]{40}$/.test(st.targetH160) && actualH160 === st.targetH160) || inTargetMap || inCustom || inIlave)
+                : (actualH160 === st.targetH160);
+            if (isVerifiedHit) {
+                let winTargetId = actT.id;
+                let winTargetAddr = actT.addr || '';
+                let winReward = actT.reward || '';
+                let winMatchType = 'TARGET_COMP';
+                if (inTargetMap) {
+                    const mTgt = workerTargetMap.get(actualH160);
+                    const isCustomM = Boolean(mTgt && mTgt.id === 'Custom');
+                    winTargetId = isCustomM ? 'İlave' : mTgt.id;
+                    winTargetAddr = isCustomM ? actualH160 : (mTgt.addr || '');
+                    winReward = isCustomM ? 'İlave Havuz' : (mTgt.reward || '');
+                    winMatchType = isCustomM ? 'CUSTOM_COMP' : 'TARGET_COMP';
+                } else if (inCustom || inIlave) {
+                    winTargetId = 'ilave';
+                    winTargetAddr = actualH160;
+                    winReward = '🎯 Ek Havuz [NOVA-V2]';
+                    winMatchType = 'CUSTOM_COMP';
+                }
+                const keyHex = solvedKey.toString(16).padStart(64, '0');
+                isWorking = false;
+                self.postMessage({
+                    type: 'win',
+                    workerId: workerId,
+                    algo: modeStr,
+                    keyHex,
+                    key: keyHex,
+                    targetId: winTargetId,
+                    targetAddr: winTargetAddr,
+                    reward: winReward,
+                    isUncompressed: false,
+                    matchedH160: actualH160,
+                    matchType: winMatchType,
+                    finderInfo: `🚀⚡ Worker #${workerId} NOVA-V2${useMultiTargetBloom ? ' Bloom' : ''} Comba SIMD [${modeStr}]`
+                });
+                return true;
+            }
         }
 
         const sHex3 = s.toString(16).slice(0, 3);
         const eHex3 = e.toString(16).slice(0, 3);
+        const novaModeLabels = {
+            'NOVA_V2_SIMD': '🚀⚡ NOVA-V2 Comba SIMD (4-Çapa HASH160)',
+            'NOVA_V2_FEISTEL': '🚀🎲 NOVA-V2 Feistel Comba SIMD (4-Çapa Blok)',
+            'SEQ_HASH160_PM': '➡️🎯 Sıralı Hash160 (NOVA-V2 4-Çapa SIMD)',
+            'SEQUENTIAL': '➡️ Ardışık Dilim (NOVA-V2 4-Çapa SIMD)',
+            'STEINHAUS_PRIME_HILBERT': '⚡🌀 Steinhaus + Hilbert (NOVA-V2 SIMD)',
+            'SEQ_BLOCK_JUMP': '🔀 Blok-Sıçramalı (NOVA-V2 4-Çapa SIMD)',
+            'ALIGNED_PERM': '🧩 Hizalı Permütasyon (NOVA-V2 SIMD)',
+            'ROBERTS_R_SEQUENCE': '🌟📐 Plastik Oran R_d (NOVA-V2 SIMD)',
+            'HULL_DOBELL_LCG': '🔢✨ Hull-Dobell (NOVA-V2 4-Çapa SIMD)',
+            'GLV_6X_BIDIR': '⚡🎯 GLV 6x Çift Yönlü (NOVA-V2 4-Çapa SIMD)',
+        };
+        const baseAlgoLabel = novaModeLabels[modeStr] || `🚀⚡ NOVA-V2 SIMD (${modeStr})`;
         self.postMessage({
             type: 'progress',
             workerId: workerId,
             count: totalChecked,
             lastKey: st.cursorKey.toString(16).padStart(64, '0'),
             rangeText: (cfg && cfg.isCircularMode) ? `#${actT.id} | [0x${sHex3}..-0x${eHex3}..]` : `[0x${sHex3}..-0x${eHex3}..]`,
-            algoLabel: useFeistel
-                ? '🚀🎲 NOVA-V2 Feistel Comba SIMD (4-Çapa Blok)'
-                : '🚀⚡ NOVA-V2 Comba SIMD (4-Çapa HASH160)',
+            algoLabel: useMultiTargetBloom ? `${baseAlgoLabel} [Bloom Multi]` : baseAlgoLabel,
             cp: buildWorkerCheckpoint(false)
         });
         if (isWorking) scheduleNextWorkerBatch(true);
         return true;
     }
+
+    const _NOVA_STD_FAST_SET = new Set([
+        'NOVA_V2_SIMD', 'NOVA_V2_FEISTEL', 'SEQ_HASH160_PM',
+        'SEQUENTIAL', 'STEINHAUS_PRIME_HILBERT', 'SEQ_BLOCK_JUMP',
+        'ALIGNED_PERM', 'ROBERTS_R_SEQUENCE', 'HULL_DOBELL_LCG',
+        'GLV_6X_BIDIR'
+    ]);
 
     function workBatch() {
         if (!isWorking) return;
@@ -13104,13 +13315,17 @@ const FastH = (function () {
         const curAlgo = (cfg && cfg.selectedAlgorithm) ? cfg.selectedAlgorithm : (f || 'KANGAROO');
         if (curAlgo === 'BSGS_BLOOM' && workerRunBsgsBatch(cfg.activeTarget, isEffectivePrefix)) return;
         if (curAlgo === 'MULTI_TARGET_RHO' && workerRunMultiTargetRhoBatch(cfg.activeTarget)) return;
-        if (curAlgo === 'GLV_6X_BIDIR' || curAlgo === 'SPHERICAL_ORBITAL' || curAlgo === 'SEQ_HASH160_PM' || curAlgo === 'NOVA_V2_SIMD' || curAlgo === 'NOVA_V2_FEISTEL') {
-            const isQuantumFusion = (curAlgo === 'SPHERICAL_ORBITAL');
-            const forceNoGlv = (curAlgo === 'SEQ_HASH160_PM' || curAlgo === 'NOVA_V2_SIMD' || curAlgo === 'NOVA_V2_FEISTEL');
+
+        let novaDispatchAlgo = curAlgo;
+        if (curAlgo === 'AUTO') {
+            const activeAutoList = (cfg && Array.isArray(cfg.autoAlgoList) && cfg.autoAlgoList.length > 0) ? cfg.autoAlgoList : WORKER_AUTO_ALGO_LIST;
+            workerAutoIndex = (workerAutoIndex + 1) % activeAutoList.length;
+            novaDispatchAlgo = activeAutoList[workerAutoIndex];
+        }
+        if (_NOVA_STD_FAST_SET.has(novaDispatchAlgo) || curAlgo === 'GLV_6X_BIDIR' || curAlgo === 'SPHERICAL_ORBITAL') {
+            const isQuantumFusion = (novaDispatchAlgo === 'SPHERICAL_ORBITAL');
+            const forceNoGlv = (novaDispatchAlgo !== 'GLV_6X_BIDIR' && novaDispatchAlgo !== 'SPHERICAL_ORBITAL');
             if (isQuantumFusion) _lastWorkerActiveAlgo = 'SPHERICAL_ORBITAL [Kuantum+Ardışık+GLV6x]';
-            if (curAlgo === 'SEQ_HASH160_PM') _lastWorkerActiveAlgo = 'SEQ_HASH160_PM [Sıralı P±iG]';
-            if (curAlgo === 'NOVA_V2_SIMD') _lastWorkerActiveAlgo = 'NOVA_V2_SIMD [Comba 4-Çapa]';
-            if (curAlgo === 'NOVA_V2_FEISTEL') _lastWorkerActiveAlgo = 'NOVA_V2_FEISTEL [Feistel 4-Çapa]';
             let glvTarget = cfg.activeTarget;
             if (cfg.isCircularMode && cfg.unsolvedList && cfg.unsolvedList.length > 0) {
                 circularStepCounter++;
@@ -13134,10 +13349,12 @@ const FastH = (function () {
                 }
                 glvTarget = workerActiveTarget;
             }
-            if (curAlgo === 'NOVA_V2_SIMD' || curAlgo === 'NOVA_V2_FEISTEL' || curAlgo === 'SEQ_HASH160_PM') {
-                if (workerRunNovaV2Batch(glvTarget, isEffectivePrefix, curAlgo === 'NOVA_V2_FEISTEL')) return;
+            if (_NOVA_STD_FAST_SET.has(novaDispatchAlgo) || novaDispatchAlgo === 'GLV_6X_BIDIR') {
+                if (workerRunNovaV2Batch(glvTarget, isEffectivePrefix, novaDispatchAlgo)) return;
             }
-            if (workerRunGlv6xBatch(glvTarget, isEffectivePrefix, isQuantumFusion, forceNoGlv)) return;
+            if (curAlgo === 'GLV_6X_BIDIR' || curAlgo === 'SPHERICAL_ORBITAL' || curAlgo === 'SEQ_HASH160_PM' || curAlgo === 'NOVA_V2_SIMD' || curAlgo === 'NOVA_V2_FEISTEL') {
+                if (workerRunGlv6xBatch(glvTarget, isEffectivePrefix, isQuantumFusion, forceNoGlv)) return;
+            }
         }
         const isMultiOrCircular = Boolean(cfg.isCircularMode || (cfg.unsolvedList && cfg.unsolvedList.length > 1));
         const pubMapW = (cfg && cfg.exposedKangarooPubkeys) ? cfg.exposedKangarooPubkeys : {};
@@ -13622,7 +13839,7 @@ const FastH = (function () {
                 workerActiveAlgo = 'RANDOM';
             }
             _lastWorkerActiveAlgo = workerActiveAlgo;
-            if (workerActiveAlgo === 'KANGAROO' || workerActiveAlgo === 'GLV_LATTICE_2D' || workerActiveAlgo === 'KANGAROO_KRONECKER' || workerActiveAlgo === 'KANGAROO_SOBOL' || workerActiveAlgo === 'KANGAROO_GLV' || workerActiveAlgo === 'KANGAROO_MONTGOMERY' || workerActiveAlgo === 'KANGAROO_ANCHOR' || workerActiveAlgo === 'KANGAROO_ALIGNED' || workerActiveAlgo === 'KANGAROO_4WAY_GPR') {
+            if (workerActiveAlgo === 'KANGAROO' || workerActiveAlgo === 'KANGAROO_NOVA_SIMD' || workerActiveAlgo === 'GLV_LATTICE_2D' || workerActiveAlgo === 'KANGAROO_KRONECKER' || workerActiveAlgo === 'KANGAROO_SOBOL' || workerActiveAlgo === 'KANGAROO_GLV' || workerActiveAlgo === 'KANGAROO_MONTGOMERY' || workerActiveAlgo === 'KANGAROO_ANCHOR' || workerActiveAlgo === 'KANGAROO_ALIGNED' || workerActiveAlgo === 'KANGAROO_4WAY_GPR') {
                 const targetObj = (typeof activeTarget !== 'undefined' && activeTarget) ? activeTarget : (cfg && cfg.activeTarget ? cfg.activeTarget : null);
                 const targetId = targetObj ? targetObj.id : null;
                 const tNum = targetId !== null ? parseInt(targetId, 10) : null;
@@ -13699,7 +13916,7 @@ const FastH = (function () {
                     const hMax = toBigIntSafe(cfg.userHexEnd);
                     subMin = (hMin < boundMin) ? boundMin : (hMin > boundMax ? boundMin : hMin);
                     subMax = (hMax > boundMax) ? boundMax : (hMax < subMin ? boundMax : hMax);
-                } else if (workerActiveAlgo === 'STEINHAUS_PRIME_HILBERT' || workerActiveAlgo === 'ALIGNED_PERM' || workerActiveAlgo === 'HULL_DOBELL_LCG' || workerActiveAlgo === 'HEX_FREQ_DENSITY' || workerActiveAlgo === 'ROBERTS_R_SEQUENCE' || workerActiveAlgo === 'SEQUENTIAL' || workerActiveAlgo === 'SEQ_BLOCK_JUMP' || workerActiveAlgo === 'KRONECKER_LATTICE' || workerActiveAlgo === 'SCRAMBLED_SOBOL' || workerActiveAlgo === 'SOBOL' || workerActiveAlgo === 'HALTON' || workerActiveAlgo === 'WEYL_GOLDEN' || workerActiveAlgo === 'COPRIME_STRIDE' || workerActiveAlgo === 'CHAOS' || workerActiveAlgo === 'HILBERT' || workerActiveAlgo === 'WEAK_ENTROPY' || workerActiveAlgo === 'ADDR_HOP_SWEEP' || workerActiveAlgo === 'LEVY_FLIGHT' || workerActiveAlgo === 'CONTINUED_FRACTIONS' || workerActiveAlgo === 'ULAM_SPIRAL' || workerActiveAlgo === 'RANDOM' || workerActiveAlgo === 'KANGAROO_4WAY_GPR' || workerActiveAlgo === 'KANGAROO' || workerActiveAlgo === 'GLV_LATTICE_2D' || workerActiveAlgo === 'KANGAROO_KRONECKER' || workerActiveAlgo === 'KANGAROO_SOBOL' || workerActiveAlgo === 'KANGAROO_GLV' || workerActiveAlgo === 'KANGAROO_MONTGOMERY' || workerActiveAlgo === 'KANGAROO_ANCHOR' || workerActiveAlgo === 'KANGAROO_ALIGNED') {
+                } else if (workerActiveAlgo === 'STEINHAUS_PRIME_HILBERT' || workerActiveAlgo === 'ALIGNED_PERM' || workerActiveAlgo === 'HULL_DOBELL_LCG' || workerActiveAlgo === 'HEX_FREQ_DENSITY' || workerActiveAlgo === 'ROBERTS_R_SEQUENCE' || workerActiveAlgo === 'SEQUENTIAL' || workerActiveAlgo === 'SEQ_BLOCK_JUMP' || workerActiveAlgo === 'KRONECKER_LATTICE' || workerActiveAlgo === 'SCRAMBLED_SOBOL' || workerActiveAlgo === 'SOBOL' || workerActiveAlgo === 'HALTON' || workerActiveAlgo === 'WEYL_GOLDEN' || workerActiveAlgo === 'COPRIME_STRIDE' || workerActiveAlgo === 'CHAOS' || workerActiveAlgo === 'HILBERT' || workerActiveAlgo === 'WEAK_ENTROPY' || workerActiveAlgo === 'ADDR_HOP_SWEEP' || workerActiveAlgo === 'LEVY_FLIGHT' || workerActiveAlgo === 'CONTINUED_FRACTIONS' || workerActiveAlgo === 'ULAM_SPIRAL' || workerActiveAlgo === 'RANDOM' || workerActiveAlgo === 'KANGAROO_4WAY_GPR' || workerActiveAlgo === 'KANGAROO_NOVA_SIMD' || workerActiveAlgo === 'KANGAROO' || workerActiveAlgo === 'GLV_LATTICE_2D' || workerActiveAlgo === 'KANGAROO_KRONECKER' || workerActiveAlgo === 'KANGAROO_SOBOL' || workerActiveAlgo === 'KANGAROO_GLV' || workerActiveAlgo === 'KANGAROO_MONTGOMERY' || workerActiveAlgo === 'KANGAROO_ANCHOR' || workerActiveAlgo === 'KANGAROO_ALIGNED') {
                     // subMin ve subMax zaten tam uzay veya autoSliceMin..autoSliceMax olarak ayarlandı; %0.01 fizik daraltmasına girmez
                 } else if (mode === 'PERCENT') {
                     if (cfg.sliceModeActive && effRange > 50000000n) {
@@ -14644,7 +14861,7 @@ function mergeWorkerCpIntoDoc(doc, wid, cp) {
     if (!doc.w) doc.w = {};
     const wk = String(wid);
     const dst = doc.w[wk] || (doc.w[wk] = {});
-    const mapNames = ['glv', 'qf', 'seq', 'uperm', 'seqblk', 'sh', 'rob', 'hd'];
+    const mapNames = ['glv', 'qf', 'seq', 'uperm', 'seqblk', 'sh', 'rob', 'hd', 'nv2'];
     for (let i = 0; i < mapNames.length; i++) {
         const k = mapNames[i];
         if (cp[k] && typeof cp[k] === 'object') {
@@ -15027,7 +15244,16 @@ function startWebGpuForCurrentConfig() {
     }
     if (typeof isKangarooModeActive === 'function' && isKangarooModeActive()) {
         if (typeof kangarooRealEngine !== 'undefined' && kangarooRealEngine && kangarooRealEngine.isInitialized && typeof window.siriusWebGpu.startKangaroo === 'function') {
-            const kangP = window.siriusWebGpu.startKangaroo(kangarooRealEngine, {
+            let gpuKangEngine = kangarooRealEngine;
+            if (gpuKangEngine._isNovaKangaroo && typeof RealPollardKangaroo === 'function') {
+                const sig = `${gpuKangEngine.targetPubHex}|${gpuKangEngine.rangeMin.toString(16)}|${gpuKangEngine.rangeMax.toString(16)}`;
+                if (!window._webGpuKangBridge || window._webGpuKangBridgeSig !== sig) {
+                    window._webGpuKangBridge = new RealPollardKangaroo(gpuKangEngine.targetPubHex, gpuKangEngine.rangeMin, gpuKangEngine.rangeMax, { role: gpuKangEngine.role || 'DUAL', herdMode: 'CLASSICAL', startLayout: 'ALIGNED' });
+                    window._webGpuKangBridgeSig = sig;
+                }
+                gpuKangEngine = window._webGpuKangBridge;
+            }
+            const kangP = window.siriusWebGpu.startKangaroo(gpuKangEngine, {
                 onTrap: function(canonX, herdStr, dist, branch) {
                     if (!isRunning || !kangarooRealEngine) return;
                     kangarooRealEngine.addRemoteTrap(canonX, herdStr, dist, branch || 0);
