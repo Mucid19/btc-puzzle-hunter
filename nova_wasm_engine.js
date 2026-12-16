@@ -184,6 +184,8 @@
         i32Shl() { this.code.push(0x74); }
         i32ShrU() { this.code.push(0x76); }
         i64Add() { this.code.push(0x7C); }
+        i64Sub() { this.code.push(0x7D); }
+        i32GeU() { this.code.push(0x4F); }
         i64ExtendI32U() { this.code.push(0xAD); }
         call(fnIdx) { this.code.push(0x10, ...uleb(fnIdx)); }
         ifVoid() { this.code.push(0x04, 0x40); }
@@ -1863,6 +1865,48 @@
         return fb.buildBody();
     }
 
+    function buildHash9DualSignCheck4(mem = null) {
+        const fb = new WasmFuncBuilder(3);
+        const W = fb.allocLocal(VALTYPE.v128, 16);
+        const Wsave = fb.allocLocal(VALTYPE.v128, 9);
+        const st = fb.allocLocal(VALTYPE.v128, 8);
+        const temps = {
+            tmp1: fb.allocLocal(VALTYPE.v128),
+            tmp2: fb.allocLocal(VALTYPE.v128),
+            t1: fb.allocLocal(VALTYPE.v128),
+            t2: fb.allocLocal(VALTYPE.v128),
+        };
+        const tgtVec = fb.allocLocal(VALTYPE.v128);
+        const maskPos = fb.allocLocal(VALTYPE.i32);
+
+        fb.localGet(2); fb.vSplat32Dynamic(); fb.localSet(tgtVec);
+        emitPackPubToW9(fb, 0, 1, W, temps.t1, temps.t2);
+        for (let i = 0; i < 9; i++) {
+            fb.localGet(W[i]); fb.localSet(Wsave[i]);
+        }
+
+        const stream1 = createHashStream(fb, W, st, tgtVec, temps, mem);
+        stream1.initSha();
+        for (let t = 0; t < 64; t++) stream1.shaRound(t);
+        stream1.finishShaToX();
+        stream1.saveLeftAndRunRightAndFinish();
+        fb.localSet(maskPos);
+
+        // Toggle only compressed parity byte (0x02 <-> 0x03) in W[0], reuse W[1..8] directly
+        fb.localGet(Wsave[0]); fb.vSplat32(0x01000000); fb.vXor(); fb.localSet(W[0]);
+        for (let i = 1; i < 9; i++) {
+            fb.localGet(Wsave[i]); fb.localSet(W[i]);
+        }
+        const stream2 = createHashStream(fb, W, st, tgtVec, temps, mem);
+        stream2.initSha();
+        for (let t = 0; t < 64; t++) stream2.shaRound(t);
+        stream2.finishShaToX();
+        stream2.saveLeftAndRunRightAndFinish();
+        fb.i32Const(4); fb.i32Shl();
+        fb.localGet(maskPos); fb.i32Or();
+        return fb.buildBody();
+    }
+
     function buildHash9Check8(mem = null) {
         const fb = new WasmFuncBuilder(5);
         const maskA = fb.allocLocal(VALTYPE.i32);
@@ -2124,7 +2168,7 @@
 
         const pfxV = fb.allocLocal(VALTYPE.v128);
         const pfxMV = fb.allocLocal(VALTYPE.v128);
-        const pfxFlipV = fb.allocLocal(VALTYPE.v128);
+        const rawMask = fb.allocLocal(VALTYPE.i32);
         const oneV = fb.allocLocal(VALTYPE.v128);
 
         const emitRec = (stepExpr, isConst, orbitCode) => {
@@ -2148,41 +2192,34 @@
             }
         };
 
-        const emitHash6Orbit = (nxPtr, pfxLoc, stepExpr, isConst, baseOrbitCode) => {
-            fb.i32Const(nxPtr); fb.localGet(pfxLoc); fb.localGet(1);
-            fb.call(fnIdx.hash9_check4);
+        const emitDualSignPair = (baseOrbitCode, stepExpr, isConst) => {
+            fb.localTee(rawMask);
+            fb.ifVoid();
+            fb.localGet(rawMask); fb.i32Const(15); fb.i32And();
             fb.localTee(mask);
             fb.ifVoid(); emitRec(stepExpr, isConst, baseOrbitCode); fb.end();
-
-            fb.localGet(pfxLoc); fb.localGet(oneV); fb.vXor(); fb.localSet(pfxFlipV);
-            fb.i32Const(nxPtr); fb.localGet(pfxFlipV); fb.localGet(1);
-            fb.call(fnIdx.hash9_check4);
+            fb.localGet(rawMask); fb.i32Const(4); fb.i32ShrU();
             fb.localTee(mask);
             fb.ifVoid(); emitRec(stepExpr, isConst, baseOrbitCode + 1); fb.end();
+            fb.end();
+        };
+
+        const emitHash6Orbit = (nxPtr, pfxLoc, stepExpr, isConst, baseOrbitCode) => {
+            fb.i32Const(nxPtr); fb.localGet(pfxLoc); fb.localGet(1);
+            fb.call(fnIdx.hash9_dual_sign_check4);
+            emitDualSignPair(baseOrbitCode, stepExpr, isConst);
 
             fb.i32Const(nxPtr); fb.i32Const(mem.CONST_BETA); fb.i32Const(mem.SCR_NX_B1); fb.call(fnIdx.fe9_mul4);
             fb.i32Const(mem.SCR_NX_B1); fb.i32Const(mem.SCR_NX_B1); fb.call(fnIdx.fe9_norm4);
             fb.i32Const(mem.SCR_NX_B1); fb.localGet(pfxLoc); fb.localGet(1);
-            fb.call(fnIdx.hash9_check4);
-            fb.localTee(mask);
-            fb.ifVoid(); emitRec(stepExpr, isConst, baseOrbitCode + 2); fb.end();
-
-            fb.i32Const(mem.SCR_NX_B1); fb.localGet(pfxFlipV); fb.localGet(1);
-            fb.call(fnIdx.hash9_check4);
-            fb.localTee(mask);
-            fb.ifVoid(); emitRec(stepExpr, isConst, baseOrbitCode + 3); fb.end();
+            fb.call(fnIdx.hash9_dual_sign_check4);
+            emitDualSignPair(baseOrbitCode + 2, stepExpr, isConst);
 
             fb.i32Const(nxPtr); fb.i32Const(mem.SCR_NX_B1); fb.i32Const(mem.SCR_TMP1); fb.call(fnIdx.fe9_add4);
             fb.i32Const(mem.CONST_BETA2); fb.i32Const(mem.SCR_TMP1); fb.i32Const(mem.SCR_NX_B2); fb.call(fnIdx.fe9_sub_norm4);
             fb.i32Const(mem.SCR_NX_B2); fb.localGet(pfxLoc); fb.localGet(1);
-            fb.call(fnIdx.hash9_check4);
-            fb.localTee(mask);
-            fb.ifVoid(); emitRec(stepExpr, isConst, baseOrbitCode + 4); fb.end();
-
-            fb.i32Const(mem.SCR_NX_B2); fb.localGet(pfxFlipV); fb.localGet(1);
-            fb.call(fnIdx.hash9_check4);
-            fb.localTee(mask);
-            fb.ifVoid(); emitRec(stepExpr, isConst, baseOrbitCode + 5); fb.end();
+            fb.call(fnIdx.hash9_dual_sign_check4);
+            emitDualSignPair(baseOrbitCode + 4, stepExpr, isConst);
         };
 
         fb.vSplat32(1); fb.localSet(oneV);
@@ -2322,6 +2359,7 @@
             hash9_check4: 20, hash9_check8: 21,
             sweep_batches: 22,
             ut_hash_check4: 23, ut_hash_check8: 24,
+            hash9_dual_sign_check4: 25,
         };
 
         const types = [
@@ -2337,7 +2375,7 @@
         const funcTypes = [
             0, 0, 1, 0, 1, 1, 2, 3,
             0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 7, 7, 2, 3,
-            4, 5, 6,
+            4, 5, 6, 2,
         ];
 
         const bodies = [
@@ -2378,6 +2416,7 @@
                 fb.call(fnIdx.hash_check8);
                 return fb.buildBody();
             })(),
+            buildHash9DualSignCheck4(mem),
         ];
 
         const pages = Math.max(16, Math.ceil((mem.TOTAL_BYTES + 65536) / 65536));
@@ -3320,6 +3359,556 @@
         return out;
     }
 
+    // ============ NOVA-V2 Canon-D2 + Sniper-Net Kangaroo WASM Kernel ============
+    function getCanonD2KangarooMemoryLayout(numGroups, enableSniper = true) {
+        ensure(numGroups >= 1 && numGroups <= 256, 'numGroups must be in [1..256]');
+        const FE4 = 160;
+        const J_COUNT = 256;
+        const M = numGroups * 4;
+        const MAX_DP_HITS = 4096;
+        const USE_SNIPER = Boolean(enableSniper);
+        const NET_LOG2_SLOTS = USE_SNIPER ? 24 : 0; // 2^24 4-bit slots = 8 MB per worker when active
+        const NET_SLOTS = USE_SNIPER ? (1 << NET_LOG2_SLOTS) : 0;
+        const NET_MASK = USE_SNIPER ? (NET_SLOTS - 1) : 0;
+        const NET_BYTES = USE_SNIPER ? (NET_SLOTS >> 1) : 0;
+        let off = 0;
+        const alloc = (bytes) => {
+            const cur = (off + 15) & ~15;
+            off = cur + bytes;
+            return cur;
+        };
+
+        const KX = alloc(numGroups * FE4);
+        const KY = alloc(numGroups * FE4);
+        const JX_CUR = alloc(numGroups * FE4);
+        const JY_CUR = alloc(numGroups * FE4);
+        const DX_BUF = alloc(numGroups * FE4);
+        const PROD_BUF = alloc(numGroups * FE4);
+
+        const SCR_DY = alloc(FE4);
+        const SCR_LAM = alloc(FE4);
+        const SCR_NX = alloc(FE4);
+        const SCR_NY = alloc(FE4);
+        const SCR_ACC_INV = alloc(FE4);
+        const SCR_INV_DX = alloc(FE4);
+
+        const INV_X2 = alloc(FE4);
+        const INV_X3 = alloc(FE4);
+        const INV_X6 = alloc(FE4);
+        const INV_X9 = alloc(FE4);
+        const INV_X11 = alloc(FE4);
+        const INV_X22 = alloc(FE4);
+        const INV_X44 = alloc(FE4);
+        const INV_X88 = alloc(FE4);
+        const INV_X176 = alloc(FE4);
+        const INV_X220 = alloc(FE4);
+        const INV_X223 = alloc(FE4);
+        const INV_ACC = alloc(FE4);
+
+        const JX_TBL = alloc(J_COUNT * 40);
+        const JY_TBL = alloc(J_COUNT * 40);
+        const JY_NEG_TBL = alloc(J_COUNT * 40);
+        const JD_LO = alloc(J_COUNT * 8);
+        const JD_HI = alloc(J_COUNT * 8);
+        const KD_LO = alloc(M * 8);
+        const KD_HI = alloc(M * 8);
+        const DP_BUF = alloc(MAX_DP_HITS * 64);
+
+        // Keep hot cycle-escape state contiguous in L2 cache before optional 8 MB NET_BUF
+        const PREV1_X0 = alloc(M * 4);
+        const PREV2_X0 = alloc(M * 4);
+        const PREV3_X0 = alloc(M * 4);
+        const CUR_X0 = alloc(M * 4);
+        const FORCE_ESC = alloc(M * 4);
+        const ESC_CNT = alloc(16);
+        const EVENT_CYCLES = alloc(16);
+
+        const HERD_BIT = USE_SNIPER ? alloc(M * 4) : 0;
+        const CROSS_STREAK = USE_SNIPER ? alloc(M * 4) : 0;
+        const SELF_STREAK = USE_SNIPER ? alloc(M * 4) : 0;
+        const SNIPER_BUF = USE_SNIPER ? alloc(64 * 8) : 0;
+        const ZOMBIE_BUF = USE_SNIPER ? alloc(64 * 8) : 0;
+        const SNIPER_CNT = USE_SNIPER ? alloc(16) : 0;
+        const ZOMBIE_CNT = USE_SNIPER ? alloc(16) : 0;
+        const NET_BUF = USE_SNIPER ? alloc(NET_BYTES) : 0;
+        const TOTAL_BYTES = off;
+
+        return {
+            numGroups, M, FE4, J_COUNT, MAX_DP_HITS, USE_SNIPER, NET_MASK, NET_BYTES,
+            KX, KY, JX_CUR, JY_CUR, DX_BUF, PROD_BUF,
+            SCR_DY, SCR_LAM, SCR_NX, SCR_NY, SCR_ACC_INV, SCR_INV_DX,
+            INV_X2, INV_X3, INV_X6, INV_X9, INV_X11, INV_X22, INV_X44,
+            INV_X88, INV_X176, INV_X220, INV_X223, INV_ACC,
+            JX_TBL, JY_TBL, JY_NEG_TBL, JD_LO, JD_HI, KD_LO, KD_HI, DP_BUF,
+            NET_BUF, HERD_BIT, CROSS_STREAK, SELF_STREAK,
+            SNIPER_BUF, ZOMBIE_BUF, SNIPER_CNT, ZOMBIE_CNT, EVENT_CYCLES,
+            PREV1_X0, PREV2_X0, PREV3_X0, CUR_X0, FORCE_ESC, ESC_CNT,
+            TOTAL_BYTES,
+        };
+    }
+
+    function buildCanonD2KangStepCycles(mem, fnIdx) {
+        const fb = new WasmFuncBuilder(2);
+        const cyc = fb.allocLocal(VALTYPE.i32);
+        const g = fb.allocLocal(VALTYPE.i32);
+        const off160 = fb.allocLocal(VALTYPE.i32);
+        const kOff8Base = fb.allocLocal(VALTYPE.i32);
+        const jIdx = fb.allocLocal(VALTYPE.i32);
+        const jOff8 = fb.allocLocal(VALTYPE.i32);
+        const jOff40 = fb.allocLocal(VALTYPE.i32);
+        const dpCount = fb.allocLocal(VALTYPE.i32);
+        const mask = fb.allocLocal(VALTYPE.i32);
+        const dpOff = fb.allocLocal(VALTYPE.i32);
+        const oldLo = fb.allocLocal(VALTYPE.i64);
+        const newLo = fb.allocLocal(VALTYPE.i64);
+        const dpMaskVec = fb.allocLocal(VALTYPE.v128);
+        const vZero = fb.allocLocal(VALTYPE.v128);
+
+        const isOdd = fb.allocLocal(VALTYPE.i32);
+        const kIdx = fb.allocLocal(VALTYPE.i32);
+        const kOff4 = fb.allocLocal(VALTYPE.i32);
+        const curX0 = fb.allocLocal(VALTYPE.i32);
+        const newX0 = fb.allocLocal(VALTYPE.i32);
+        const p1 = fb.allocLocal(VALTYPE.i32);
+        const p2 = fb.allocLocal(VALTYPE.i32);
+        const p3 = fb.allocLocal(VALTYPE.i32);
+        const jdLo = fb.allocLocal(VALTYPE.i64);
+        const jdHi = fb.allocLocal(VALTYPE.i64);
+        const slot = fb.allocLocal(VALTYPE.i32);
+        const wOff = fb.allocLocal(VALTYPE.i32);
+        const nShift = fb.allocLocal(VALTYPE.i32);
+        const nWord = fb.allocLocal(VALTYPE.i32);
+        const nib = fb.allocLocal(VALTYPE.i32);
+        const myBit = fb.allocLocal(VALTYPE.i32);
+        const strk = fb.allocLocal(VALTYPE.i32);
+        const sCnt = fb.allocLocal(VALTYPE.i32);
+        const zCnt = fb.allocLocal(VALTYPE.i32);
+
+        const G = mem.numGroups;
+        const LAST_OFF160 = (G - 1) * 160;
+        const LAST_KOFF8 = (G - 1) * 32;
+        const J_MASK = mem.J_COUNT - 1;
+
+        fb.localGet(1); fb.vSplat32Dynamic(); fb.localSet(dpMaskVec);
+        fb.vSplat32(0); fb.localSet(vZero);
+        fb.i32Const(0); fb.localSet(dpCount);
+        if (mem.USE_SNIPER) {
+            fb.i32Const(mem.SNIPER_CNT); fb.i32Const(0); fb.i32Store(0);
+            fb.i32Const(mem.ZOMBIE_CNT); fb.i32Const(0); fb.i32Store(0);
+        }
+        fb.i32Const(mem.EVENT_CYCLES); fb.i32Const(0); fb.i32Store(0);
+
+        fb.localGet(0); fb.i32Const(0); fb.i32GeS();
+        fb.ifVoid();
+        fb.localGet(0); fb.i32Eqz();
+        fb.ifVoid();
+        fb.elseOp();
+
+        if (mem.USE_SNIPER) fb.blockVoid();
+        fb.i32Const(0); fb.localSet(cyc);
+        fb.loopVoid();
+
+        // ---- FORWARD PASS: g = 0 .. G-1 ----
+        fb.i32Const(0); fb.localSet(g);
+        fb.i32Const(0); fb.localSet(off160);
+        fb.i32Const(0); fb.localSet(kOff8Base);
+        fb.loopVoid();
+
+        for (let lane = 0; lane < 4; lane++) {
+            fb.localGet(g); fb.i32Const(2); fb.i32Shl(); fb.i32Const(lane); fb.i32Add();
+            fb.i32Const(2); fb.i32Shl(); fb.localSet(kOff4);
+
+            fb.localGet(kOff4);
+            fb.localGet(off160); fb.i32Load(mem.KX + lane * 4);
+            fb.i32Store(mem.CUR_X0);
+
+            fb.localGet(off160); fb.i32Load(mem.KX + 16 + lane * 4);
+            fb.i32Const(J_MASK); fb.i32And(); fb.localSet(jIdx);
+
+            fb.localGet(kOff4); fb.i32Load(mem.FORCE_ESC);
+            fb.ifVoid();
+                fb.localGet(jIdx); fb.i32Const(1); fb.i32Add(); fb.i32Const(J_MASK); fb.i32And(); fb.localSet(jIdx);
+                fb.localGet(kOff4); fb.i32Const(0); fb.i32Store(mem.FORCE_ESC);
+                fb.i32Const(mem.ESC_CNT); fb.i32Const(mem.ESC_CNT); fb.i32Load(0); fb.i32Const(1); fb.i32Add(); fb.i32Store(0);
+            fb.end();
+
+            fb.localGet(off160); fb.i32Load(mem.KY + lane * 4);
+            fb.i32Const(1); fb.i32And(); fb.localSet(isOdd);
+
+            fb.localGet(jIdx); fb.i32Const(3); fb.i32Shl(); fb.localSet(jOff8);
+            fb.localGet(jIdx); fb.i32Const(40); fb.i32Mul(); fb.localSet(jOff40);
+
+            fb.localGet(kOff8Base); fb.i64Load(mem.KD_LO + lane * 8); fb.localSet(oldLo);
+            fb.localGet(jOff8); fb.i64Load(mem.JD_LO); fb.localSet(jdLo);
+            fb.localGet(jOff8); fb.i64Load(mem.JD_HI); fb.localSet(jdHi);
+
+            for (let l = 0; l < 10; l++) {
+                fb.localGet(off160);
+                fb.localGet(jOff40); fb.i32Load(mem.JX_TBL + l * 4);
+                fb.i32Store(mem.JX_CUR + l * 16 + lane * 4);
+            }
+
+            fb.localGet(isOdd); fb.i32Eqz();
+            fb.ifVoid();
+                fb.localGet(oldLo); fb.localGet(jdLo); fb.i64Add(); fb.localSet(newLo);
+                fb.localGet(kOff8Base); fb.localGet(newLo); fb.i64Store(mem.KD_LO + lane * 8);
+                fb.localGet(kOff8Base);
+                fb.localGet(kOff8Base); fb.i64Load(mem.KD_HI + lane * 8);
+                fb.localGet(jdHi); fb.i64Add();
+                fb.localGet(newLo); fb.localGet(oldLo); fb.i64LtU(); fb.i64ExtendI32U(); fb.i64Add();
+                fb.i64Store(mem.KD_HI + lane * 8);
+
+                for (let l = 0; l < 10; l++) {
+                    fb.localGet(off160);
+                    fb.localGet(jOff40); fb.i32Load(mem.JY_TBL + l * 4);
+                    fb.i32Store(mem.JY_CUR + l * 16 + lane * 4);
+                }
+            fb.elseOp();
+                fb.localGet(oldLo); fb.localGet(jdLo); fb.i64Sub(); fb.localSet(newLo);
+                fb.localGet(kOff8Base); fb.localGet(newLo); fb.i64Store(mem.KD_LO + lane * 8);
+                fb.localGet(kOff8Base);
+                fb.localGet(kOff8Base); fb.i64Load(mem.KD_HI + lane * 8);
+                fb.localGet(jdHi); fb.i64Sub();
+                fb.localGet(oldLo); fb.localGet(jdLo); fb.i64LtU(); fb.i64ExtendI32U(); fb.i64Sub();
+                fb.i64Store(mem.KD_HI + lane * 8);
+
+                for (let l = 0; l < 10; l++) {
+                    fb.localGet(off160);
+                    fb.localGet(jOff40); fb.i32Load(mem.JY_NEG_TBL + l * 4);
+                    fb.i32Store(mem.JY_CUR + l * 16 + lane * 4);
+                }
+            fb.end();
+        }
+
+        fb.localGet(off160); fb.i32Const(mem.JX_CUR); fb.i32Add();
+        fb.localGet(off160); fb.i32Const(mem.KX); fb.i32Add();
+        fb.localGet(off160); fb.i32Const(mem.DX_BUF); fb.i32Add();
+        fb.call(fnIdx.fe_sub4);
+
+        fb.localGet(g); fb.i32Eqz();
+        fb.ifVoid();
+        for (let l = 0; l < 10; l++) {
+            fb.i32Const(mem.PROD_BUF);
+            fb.i32Const(mem.DX_BUF); fb.vLoad(l * 16);
+            fb.vStore(l * 16);
+        }
+        fb.elseOp();
+        fb.localGet(off160); fb.i32Const(mem.PROD_BUF - 160); fb.i32Add();
+        fb.localGet(off160); fb.i32Const(mem.DX_BUF); fb.i32Add();
+        fb.localGet(off160); fb.i32Const(mem.PROD_BUF); fb.i32Add();
+        fb.call(fnIdx.fe_mul4);
+        fb.end();
+
+        fb.localGet(off160); fb.i32Const(160); fb.i32Add(); fb.localSet(off160);
+        fb.localGet(kOff8Base); fb.i32Const(32); fb.i32Add(); fb.localSet(kOff8Base);
+        fb.localGet(g); fb.i32Const(1); fb.i32Add(); fb.localTee(g);
+        fb.i32Const(G); fb.i32LtU(); fb.brIf(0);
+        fb.end();
+
+        // ---- SINGLE 4-LANE FERMAT INVERSION ----
+        fb.i32Const(mem.PROD_BUF + LAST_OFF160);
+        fb.i32Const(mem.SCR_ACC_INV);
+        fb.call(fnIdx.fe_inv4);
+
+        // ---- BACKWARD PASS: g = G-1 .. 0 ----
+        fb.i32Const(G - 1); fb.localSet(g);
+        fb.i32Const(LAST_OFF160); fb.localSet(off160);
+        fb.i32Const(LAST_KOFF8); fb.localSet(kOff8Base);
+        fb.loopVoid();
+
+        fb.localGet(g); fb.i32Eqz();
+        fb.ifVoid();
+        for (let l = 0; l < 10; l++) {
+            fb.i32Const(mem.SCR_INV_DX);
+            fb.i32Const(mem.SCR_ACC_INV); fb.vLoad(l * 16);
+            fb.vStore(l * 16);
+        }
+        fb.elseOp();
+        fb.i32Const(mem.SCR_ACC_INV);
+        fb.localGet(off160); fb.i32Const(mem.PROD_BUF - 160); fb.i32Add();
+        fb.i32Const(mem.SCR_INV_DX);
+        fb.call(fnIdx.fe_mul4);
+
+        fb.i32Const(mem.SCR_ACC_INV);
+        fb.localGet(off160); fb.i32Const(mem.DX_BUF); fb.i32Add();
+        fb.i32Const(mem.SCR_ACC_INV);
+        fb.call(fnIdx.fe_mul4);
+        fb.end();
+
+        fb.localGet(off160); fb.i32Const(mem.JY_CUR); fb.i32Add();
+        fb.localGet(off160); fb.i32Const(mem.KY); fb.i32Add();
+        fb.i32Const(mem.SCR_DY);
+        fb.call(fnIdx.fe_sub4);
+
+        fb.i32Const(mem.SCR_DY); fb.i32Const(mem.SCR_INV_DX); fb.i32Const(mem.SCR_LAM);
+        fb.call(fnIdx.fe_mul4);
+
+        fb.i32Const(mem.SCR_LAM); fb.i32Const(mem.SCR_NX); fb.call(fnIdx.fe_sqr4);
+        fb.i32Const(mem.SCR_NX);
+        fb.localGet(off160); fb.i32Const(mem.KX); fb.i32Add();
+        fb.i32Const(mem.SCR_NX);
+        fb.call(fnIdx.fe_sub4);
+
+        fb.i32Const(mem.SCR_NX);
+        fb.localGet(off160); fb.i32Const(mem.JX_CUR); fb.i32Add();
+        fb.i32Const(mem.SCR_NX);
+        fb.call(fnIdx.fe_sub4);
+
+        fb.i32Const(mem.SCR_NX); fb.i32Const(mem.SCR_NX); fb.call(fnIdx.fe_norm4);
+
+        fb.localGet(off160); fb.i32Const(mem.KX); fb.i32Add();
+        fb.i32Const(mem.SCR_NX);
+        fb.i32Const(mem.SCR_DY);
+        fb.call(fnIdx.fe_sub4);
+
+        fb.i32Const(mem.SCR_LAM); fb.i32Const(mem.SCR_DY); fb.i32Const(mem.SCR_NY);
+        fb.call(fnIdx.fe_mul4);
+
+        fb.i32Const(mem.SCR_NY);
+        fb.localGet(off160); fb.i32Const(mem.KY); fb.i32Add();
+        fb.localGet(off160); fb.i32Const(mem.KY); fb.i32Add();
+        fb.call(fnIdx.fe_sub4);
+
+        fb.localGet(off160); fb.i32Const(mem.KY); fb.i32Add();
+        fb.localGet(off160); fb.i32Const(mem.KY); fb.i32Add();
+        fb.call(fnIdx.fe_norm4);
+
+        for (let l = 0; l < 10; l++) {
+            fb.localGet(off160);
+            fb.i32Const(mem.SCR_NX); fb.vLoad(l * 16);
+            fb.vStore(mem.KX + l * 16);
+        }
+
+        // ---- SIMD 4-LANE DP CHECK ----
+        fb.localGet(off160); fb.vLoad(mem.KX);
+        fb.localGet(dpMaskVec); fb.vAnd();
+        fb.localGet(vZero); fb.i32x4Eq();
+        fb.i32x4Bitmask(); fb.localTee(mask);
+        fb.ifVoid();
+        for (let lane = 0; lane < 4; lane++) {
+            fb.localGet(mask); fb.i32Const(1 << lane); fb.i32And();
+            fb.ifVoid();
+            fb.localGet(dpCount); fb.i32Const(mem.MAX_DP_HITS); fb.i32LtU();
+            fb.ifVoid();
+            fb.localGet(dpCount); fb.i32Const(6); fb.i32Shl(); fb.i32Const(mem.DP_BUF); fb.i32Add(); fb.localSet(dpOff);
+            fb.localGet(dpOff); fb.localGet(g); fb.i32Const(2); fb.i32Shl(); fb.i32Const(lane); fb.i32Add(); fb.i32Store(0);
+            fb.localGet(dpOff); fb.localGet(off160); fb.i32Load(mem.KY + lane * 4); fb.i32Const(1); fb.i32And(); fb.i32Store(4);
+            fb.localGet(dpOff); fb.localGet(kOff8Base); fb.i64Load(mem.KD_LO + lane * 8); fb.i64Store(8);
+            fb.localGet(dpOff); fb.localGet(kOff8Base); fb.i64Load(mem.KD_HI + lane * 8); fb.i64Store(16);
+            for (let l = 0; l < 10; l++) {
+                fb.localGet(dpOff);
+                fb.localGet(off160); fb.i32Load(mem.KX + l * 16 + lane * 4);
+                fb.i32Store(24 + l * 4);
+            }
+            fb.localGet(dpCount); fb.i32Const(1); fb.i32Add(); fb.localSet(dpCount);
+            fb.end();
+            fb.end();
+        }
+        fb.end();
+
+        // ---- CANONICAL-ANCHOR 1/2/4-CYCLE ESCAPE + DYNAMIC {1,2,4} SNIPER-NET ----
+        for (let lane = 0; lane < 4; lane++) {
+            fb.localGet(g); fb.i32Const(2); fb.i32Shl(); fb.i32Const(lane); fb.i32Add(); fb.localTee(kIdx);
+            fb.i32Const(2); fb.i32Shl(); fb.localSet(kOff4);
+
+            fb.localGet(off160); fb.i32Load(mem.KX + lane * 4); fb.localSet(newX0);
+            fb.localGet(kOff4); fb.i32Load(mem.CUR_X0); fb.localSet(curX0);
+            fb.localGet(kOff4); fb.i32Load(mem.PREV1_X0); fb.localSet(p1);
+            fb.localGet(kOff4); fb.i32Load(mem.PREV2_X0); fb.localSet(p2);
+            fb.localGet(kOff4); fb.i32Load(mem.PREV3_X0); fb.localSet(p3);
+
+            fb.localGet(newX0); fb.localGet(curX0); fb.i32Eq();
+            fb.localGet(newX0); fb.localGet(p1); fb.i32Eq();
+            fb.localGet(newX0); fb.localGet(curX0); fb.i32LtU();
+            fb.i32And();
+            fb.i32Or();
+            fb.localGet(newX0); fb.localGet(p3); fb.i32Eq();
+            fb.localGet(newX0); fb.localGet(curX0); fb.i32LtU();
+            fb.i32And();
+            fb.localGet(newX0); fb.localGet(p1); fb.i32LtU();
+            fb.i32And();
+            fb.localGet(newX0); fb.localGet(p2); fb.i32LtU();
+            fb.i32And();
+            fb.i32Or();
+            fb.ifVoid();
+                fb.localGet(kOff4); fb.i32Const(1); fb.i32Store(mem.FORCE_ESC);
+            fb.end();
+
+            fb.localGet(kOff4); fb.localGet(p2); fb.i32Store(mem.PREV3_X0);
+            fb.localGet(kOff4); fb.localGet(p1); fb.i32Store(mem.PREV2_X0);
+            fb.localGet(kOff4); fb.localGet(curX0); fb.i32Store(mem.PREV1_X0);
+
+            if (mem.USE_SNIPER) {
+                fb.localGet(kOff4); fb.i32Load(mem.HERD_BIT); fb.localTee(myBit);
+                fb.localGet(myBit); fb.i32Const(1); fb.i32ShrU();
+                fb.localGet(off160); fb.i32Load(mem.KY + lane * 4); fb.i32Const(1); fb.i32And();
+                fb.i32And();
+                fb.i32Shl();
+                fb.localSet(myBit);
+
+                fb.localGet(newX0);
+                fb.localGet(off160); fb.i32Load(mem.KX + 16 + lane * 4);
+                fb.i32Const(11); fb.i32Shl(); fb.i32Xor();
+                fb.i32Const(mem.NET_MASK); fb.i32And(); fb.localTee(slot);
+
+                fb.i32Const(3); fb.i32ShrU(); fb.i32Const(2); fb.i32Shl(); fb.localSet(wOff);
+                fb.localGet(slot); fb.i32Const(7); fb.i32And(); fb.i32Const(2); fb.i32Shl(); fb.localSet(nShift);
+
+                fb.localGet(wOff); fb.i32Load(mem.NET_BUF); fb.localTee(nWord);
+                fb.localGet(nShift); fb.i32ShrU(); fb.i32Const(7); fb.i32And(); fb.localSet(nib);
+
+                // Cross-herd / opposite-sign Sniper check (Hexa-Tap >= 6)
+                fb.localGet(nib); fb.localGet(myBit); fb.i32Const(7); fb.i32Xor(); fb.i32And();
+                fb.ifVoid();
+                    fb.localGet(kOff4); fb.i32Load(mem.CROSS_STREAK); fb.i32Const(1); fb.i32Add(); fb.localTee(strk);
+                    fb.i32Const(6); fb.i32GeU();
+                    fb.ifVoid();
+                        fb.i32Const(mem.SNIPER_CNT); fb.i32Load(0); fb.localTee(sCnt);
+                        fb.i32Const(64); fb.i32LtU();
+                        fb.ifVoid();
+                            fb.localGet(sCnt); fb.i32Const(3); fb.i32Shl(); fb.i32Const(mem.SNIPER_BUF); fb.i32Add();
+                            fb.localGet(kIdx); fb.i32Store(0);
+                            fb.i32Const(mem.SNIPER_CNT); fb.localGet(sCnt); fb.i32Const(1); fb.i32Add(); fb.i32Store(0);
+                        fb.end();
+                        fb.localGet(kOff4); fb.i32Const(0); fb.i32Store(mem.CROSS_STREAK);
+                    fb.elseOp();
+                        fb.localGet(kOff4); fb.localGet(strk); fb.i32Store(mem.CROSS_STREAK);
+                    fb.end();
+                fb.elseOp();
+                    fb.localGet(kOff4); fb.i32Const(0); fb.i32Store(mem.CROSS_STREAK);
+                fb.end();
+
+                // Self-herd check (Streak >= 16 -> batched ZOMBIE_BUF)
+                fb.localGet(nib); fb.localGet(myBit); fb.i32And();
+                fb.ifVoid();
+                    fb.localGet(kOff4); fb.i32Load(mem.SELF_STREAK); fb.i32Const(1); fb.i32Add(); fb.localTee(strk);
+                    fb.i32Const(16); fb.i32GeU();
+                    fb.ifVoid();
+                        fb.i32Const(mem.ZOMBIE_CNT); fb.i32Load(0); fb.localTee(zCnt);
+                        fb.i32Const(64); fb.i32LtU();
+                        fb.ifVoid();
+                            fb.localGet(zCnt); fb.i32Const(3); fb.i32Shl(); fb.i32Const(mem.ZOMBIE_BUF); fb.i32Add();
+                            fb.localGet(kIdx); fb.i32Store(0);
+                            fb.i32Const(mem.ZOMBIE_CNT); fb.localGet(zCnt); fb.i32Const(1); fb.i32Add(); fb.i32Store(0);
+                        fb.end();
+                        fb.localGet(kOff4); fb.i32Const(0); fb.i32Store(mem.SELF_STREAK);
+                    fb.elseOp();
+                        fb.localGet(kOff4); fb.localGet(strk); fb.i32Store(mem.SELF_STREAK);
+                    fb.end();
+                fb.elseOp();
+                    fb.localGet(kOff4); fb.i32Const(0); fb.i32Store(mem.SELF_STREAK);
+                fb.end();
+
+                fb.localGet(wOff);
+                fb.localGet(nWord); fb.localGet(myBit); fb.localGet(nShift); fb.i32Shl(); fb.i32Or();
+                fb.i32Store(mem.NET_BUF);
+            }
+        }
+
+        fb.localGet(off160); fb.i32Const(160); fb.i32Sub(); fb.localSet(off160);
+        fb.localGet(kOff8Base); fb.i32Const(32); fb.i32Sub(); fb.localSet(kOff8Base);
+        fb.localGet(g); fb.i32Const(1); fb.i32Sub(); fb.localTee(g);
+        fb.i32Const(0); fb.i32GeS(); fb.brIf(0);
+        fb.end();
+
+        if (mem.USE_SNIPER) {
+            fb.i32Const(mem.EVENT_CYCLES); fb.localGet(cyc); fb.i32Const(1); fb.i32Add(); fb.i32Store(0);
+            fb.i32Const(mem.SNIPER_CNT); fb.i32Load(0);
+            fb.i32Const(mem.ZOMBIE_CNT); fb.i32Load(0); fb.i32Const(16); fb.i32GeU();
+            fb.i32Or();
+            fb.ifVoid();
+            fb.br(2);
+            fb.end();
+        }
+
+        fb.localGet(cyc); fb.i32Const(1); fb.i32Add(); fb.localTee(cyc);
+        fb.localGet(0); fb.i32LtU(); fb.brIf(0);
+        fb.end();
+        if (mem.USE_SNIPER) fb.end();
+        if (!mem.USE_SNIPER) {
+            fb.i32Const(mem.EVENT_CYCLES); fb.localGet(0); fb.i32Store(0);
+        }
+
+        fb.end();
+        fb.end();
+
+        fb.localGet(dpCount);
+        return fb.buildBody();
+    }
+
+    const _canonD2KangModuleCache = new Map();
+    function compileNovaCanonD2KangarooModule(numGroups, enableSniper = true) {
+        const sniperFlag = Boolean(enableSniper);
+        const cacheKey = `${numGroups}:${sniperFlag ? 1 : 0}`;
+        if (_canonD2KangModuleCache.has(cacheKey)) return _canonD2KangModuleCache.get(cacheKey);
+        const mem = getCanonD2KangarooMemoryLayout(numGroups, sniperFlag);
+        const fnIdx = {
+            fe_add4: 0, fe_sub4: 1, fe_norm4: 2, fe_mul4: 3, fe_sqr4: 4, fe_inv4: 5,
+            kang_step_cycles: 6,
+        };
+        const types = [
+            [0x60, 3, VALTYPE.i32, VALTYPE.i32, VALTYPE.i32, 0],
+            [0x60, 2, VALTYPE.i32, VALTYPE.i32, 0],
+            [0x60, 2, VALTYPE.i32, VALTYPE.i32, 1, VALTYPE.i32],
+        ];
+        const funcTypes = [0, 0, 1, 0, 1, 1, 2];
+        const bodies = [
+            buildFeAddSub(false),
+            buildFeAddSub(true),
+            buildFeNorm(),
+            buildFeMul(),
+            buildFeSqr(),
+            buildFeInv(mem, fnIdx),
+            buildCanonD2KangStepCycles(mem, fnIdx),
+        ];
+
+        const pages = Math.max(8, Math.ceil((mem.TOTAL_BYTES + 65536) / 65536));
+        const typeSec = sec(1, [...uleb(types.length), ...types.flat()]);
+        const funcSec = sec(3, [...uleb(funcTypes.length), ...funcTypes]);
+        const memSec = sec(5, [1, 0x00, ...uleb(pages)]);
+        const exportEntries = [
+            ['memory', 0x02, 0],
+            ['fe_add4', 0x00, fnIdx.fe_add4],
+            ['fe_sub4', 0x00, fnIdx.fe_sub4],
+            ['fe_norm4', 0x00, fnIdx.fe_norm4],
+            ['fe_mul4', 0x00, fnIdx.fe_mul4],
+            ['fe_sqr4', 0x00, fnIdx.fe_sqr4],
+            ['fe_inv4', 0x00, fnIdx.fe_inv4],
+            ['kang_step_cycles', 0x00, fnIdx.kang_step_cycles],
+        ];
+        const exportSec = sec(7, [
+            ...uleb(exportEntries.length),
+            ...exportEntries.flatMap(([name, kind, idx]) => [...strBytes(name), kind, ...uleb(idx)]),
+        ]);
+        const codeSec = sec(10, [
+            ...uleb(bodies.length),
+            ...bodies.flatMap((b) => [...uleb(b.length), ...b]),
+        ]);
+        const wasmBytes = new Uint8Array([
+            0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00,
+            ...typeSec, ...funcSec, ...memSec, ...exportSec, ...codeSec,
+        ]);
+        ensure(WebAssembly.validate(wasmBytes), 'NOVA-V2 Canon-D2 Kangaroo WASM validation failed');
+        const mod = new WebAssembly.Module(wasmBytes);
+        const out = { module: mod, mem, wasmByteLength: wasmBytes.length };
+        _canonD2KangModuleCache.set(cacheKey, out);
+        return out;
+    }
+
+    function read10x26LaneModP(m32, baseOff, g, lane) {
+        const base32 = (baseOff + g * 160 + lane * 4) >> 2;
+        let val = 0n;
+        for (let l = 9; l >= 0; l--) {
+            val = (val << (l === 9 ? 0n : 26n)) + BigInt(m32[base32 + l * 4] >>> 0);
+        }
+        return modP(val);
+    }
+
+    function readSigned128(lo, hi) {
+        const u = lo | (hi << 64n);
+        return hi >= (1n << 63n) ? u - (1n << 128n) : u;
+    }
+
     const INV2_N = (SECP_N + 1n) >> 1n;
     function modN(v) {
         const r = v % SECP_N;
@@ -3805,10 +4394,16 @@
             return spanBits <= 42 ? 64 : 128;
         }
 
-        _bindWasm(numGroups) {
-            if (this.numGroups === numGroups && this.ex) return;
-            const compiled = compileNovaKangarooModule(numGroups);
+        _shouldUseSniper() {
+            return this.span.toString(2).length <= 46;
+        }
+
+        _bindWasm(numGroups, useSniper) {
+            const sniperFlag = Boolean(useSniper);
+            if (this.numGroups === numGroups && this.useSniper === sniperFlag && this.ex) return;
+            const compiled = compileNovaCanonD2KangarooModule(numGroups, sniperFlag);
             this.numGroups = numGroups;
+            this.useSniper = sniperFlag;
             this.M = numGroups * 4;
             this.mem = compiled.mem;
             this.wasmByteLength = compiled.wasmByteLength;
@@ -3831,7 +4426,8 @@
                 this.targetY = ty;
                 this.targetPoint = { x: tx, y: ty };
                 const ng = this._selectNumGroups();
-                this._bindWasm(ng);
+                const useSniper = this._shouldUseSniper();
+                this._bindWasm(ng, useSniper);
                 this._lastCalibratedSpan = this.span;
                 this._calibrateJumpsAndDP();
                 this.resetWalk(false);
@@ -3848,7 +4444,7 @@
 
         _calibrateJumpsAndDP() {
             const sqrtSpan = isqrtBig(this.span);
-            let meanJump = (sqrtSpan * 3n) / 4n;
+            let meanJump = sqrtSpan >> 1n;
             const maxSafeMean = this.span > 32n ? (this.span / 16n) : 1n;
             if (meanJump > maxSafeMean) meanJump = maxSafeMean;
             if (meanJump < 1n) meanJump = 1n;
@@ -3872,8 +4468,8 @@
             const jumpJac = new Array(J);
             for (let j = 0; j < J; j++) {
                 let d = (meanJump * BigInt(Math.max(1, Math.round((raw[j] / avgW) * 1024)))) / 1024n;
-                d = (d & ~1n) + BigInt(j * 2 + 2);
-                if (d < 2n) d = 2n;
+                if (d < 1n) d = 1n;
+                d = d + BigInt(j * 2 + 1);
                 this.jumpDists[j] = d;
                 jumpJac[j] = scalarMulJacBase(d);
             }
@@ -3881,11 +4477,14 @@
             for (let j = 0; j < J; j++) {
                 const lx = bigIntTo10x26(this.jumpPts[j][0]);
                 const ly = bigIntTo10x26(this.jumpPts[j][1]);
+                const lyn = bigIntTo10x26(SECP_P - this.jumpPts[j][1]);
                 const bx = (this.mem.JX_TBL + j * 40) >> 2;
                 const by = (this.mem.JY_TBL + j * 40) >> 2;
+                const byn = (this.mem.JY_NEG_TBL + j * 40) >> 2;
                 for (let l = 0; l < 10; l++) {
                     this.m32[bx + l] = lx[l];
                     this.m32[by + l] = ly[l];
+                    this.m32[byn + l] = lyn[l];
                 }
                 const d = this.jumpDists[j];
                 this.m64[(this.mem.JD_LO >> 3) + j] = d & 0xFFFFFFFFFFFFFFFFn;
@@ -3905,8 +4504,17 @@
                 this.dpBits = Math.max(4, Math.min(24, rawDp));
             }
             this.dpMask32 = ((1 << this.dpBits) - 1) >>> 0;
+            this.dpMaskBig = BigInt(this.dpMask32);
             this.chunkCycles = Math.max(8, Math.min(256, Math.floor((1024 * (1 << this.dpBits)) / this.M)));
             this._resetCount = 0;
+        }
+
+        _nextTpRand64() {
+            let s = (this._tpPrng + 0x9E3779B9) >>> 0;
+            this._tpPrng = s;
+            const z1 = Math.imul(s ^ (s >>> 16), 0x85EBCA6B) >>> 0;
+            const z2 = Math.imul((s ^ 0xA5A55A5A) ^ ((s ^ 0xA5A55A5A) >>> 13), 0xC2B2AE3D) >>> 0;
+            return (BigInt(z1) << 32n) | BigInt(z2);
         }
 
         resetWalk(keepTraps = false) {
@@ -3928,38 +4536,55 @@
                 return;
             }
             const [qShiftX, qShiftY] = pointAddAffine(this.targetX, this.targetY, midX, SECP_P - midY);
-            const [qReflX, qReflY] = [qShiftX, SECP_P - qShiftY];
+            this.qShiftX = qShiftX;
+            this.qShiftY = qShiftY;
 
             const wId = Number((this.options && this.options.workerId) || 0) | 0;
             const tabIdx = Number((this.options && this.options.tabIndex) || 0) | 0;
             const sessHex = (this.options && this.options.sessionSeedHex) ? this.options.sessionSeedHex : '';
             const seed = mixSeedHex32(sessHex, tabIdx * 1009 + wId * 97 + this._resetCount * 7919);
+            this._tpPrng = (seed ^ 0x9E3779B9) >>> 0;
+            this.sniperEvents = 0;
+            this.sniperSprintsSolved = 0;
+            this.zombieTeleports = 0;
+            this._netPaintedSteps = 0;
+
+            // Zero cycle-anchor WASM state (+ Sniper-Net when enabled)
+            if (this.useSniper) {
+                this.m32.fill(0, this.mem.NET_BUF >> 2, (this.mem.NET_BUF + this.mem.NET_BYTES) >> 2);
+                this.m32.fill(0, this.mem.CROSS_STREAK >> 2, (this.mem.CROSS_STREAK >> 2) + this.M);
+                this.m32.fill(0, this.mem.SELF_STREAK >> 2, (this.mem.SELF_STREAK >> 2) + this.M);
+            }
+            this.m32.fill(0, this.mem.PREV1_X0 >> 2, (this.mem.PREV1_X0 >> 2) + this.M);
+            this.m32.fill(0, this.mem.PREV2_X0 >> 2, (this.mem.PREV2_X0 >> 2) + this.M);
+            this.m32.fill(0, this.mem.PREV3_X0 >> 2, (this.mem.PREV3_X0 >> 2) + this.M);
+            this.m32.fill(0, this.mem.CUR_X0 >> 2, (this.mem.CUR_X0 >> 2) + this.M);
+            this.m32.fill(0, this.mem.FORCE_ESC >> 2, (this.mem.FORCE_ESC >> 2) + this.M);
+            this.m32[this.mem.ESC_CNT >> 2] = 0;
 
             const role = (this.role || 'DUAL').toUpperCase();
-            let tameCount, w1Count, w2Count;
+            let tameCount, wildCount;
             if (role === 'TAME') {
-                tameCount = this.M; w1Count = 0; w2Count = 0;
+                tameCount = this.M; wildCount = 0;
             } else if (role === 'WILD') {
-                tameCount = 0; w1Count = this.M >> 1; w2Count = this.M - w1Count;
+                tameCount = 0; wildCount = this.M;
             } else {
                 tameCount = this.M >> 1;
-                w1Count = (this.M - tameCount) >> 1;
-                w2Count = this.M - tameCount - w1Count;
+                wildCount = this.M - tameCount;
             }
 
             const tamePerm = tameCount > 0 ? new FeistelBlockPermuter(tameCount, (seed ^ 0xA5A55A5A) >>> 0) : null;
-            const w1Perm = w1Count > 0 ? new FeistelBlockPermuter(w1Count, (seed ^ 0x3C3CC3C3) >>> 0) : null;
-            const w2Perm = w2Count > 0 ? new FeistelBlockPermuter(w2Count, (seed ^ 0x5A5AA5A5) >>> 0) : null;
+            const wildPerm = wildCount > 0 ? new FeistelBlockPermuter(wildCount, (seed ^ 0x3C3CC3C3) >>> 0) : null;
 
             const tameCountBig = BigInt(Math.max(1, tameCount));
-            const w1CountBig = BigInt(Math.max(1, w1Count));
-            const w2CountBig = BigInt(Math.max(1, w2Count));
+            const wildCountBig = BigInt(Math.max(1, wildCount));
             const jitterSpan = (this.span / (tameCountBig * 4n)) > 1n ? (this.span / (tameCountBig * 4n)) : 1n;
             const seedMix = (BigInt(seed) * 0x9E3779B97F4A7C15n) + (BigInt(wId + tabIdx * 64 + 1) * 0x517CC1B727220A95n);
 
             let W_wild = this.span > 64n ? (this.span / 16n) : 1n;
             if (W_wild < 1n) W_wild = 1n;
             const twoW = 2n * W_wild;
+            this._wildSpread = W_wild;
 
             const hm = (this.options && this.options.herdMode) || '';
             const isKron = (hm === 'KRONECKER_LATTICE');
@@ -3975,11 +4600,13 @@
                 return BigInt(r >>> 0);
             };
             const halfSpan = (this.span >> 1n) > 1n ? (this.span >> 1n) : 1n;
+            this._halfSpan = halfSpan;
 
             const initJac = new Array(this.M);
             for (let k = 0; k < this.M; k++) {
                 if (k < tameCount) {
                     this.isWild[k] = 0;
+                    if (this.useSniper) this.m32[(this.mem.HERD_BIT >> 2) + k] = 1;
                     let dist;
                     if (isKron) {
                         const nIdx = BigInt(k + 1 + wId * this.M + tabIdx * 4096 + this._resetCount * 131);
@@ -4003,46 +4630,38 @@
                     if (dist <= this.rangeMin) dist = this.rangeMin + 1n;
                     if (dist >= this.rangeMax) dist = this.rangeMax - 1n;
                     let offT = dist - this.mid;
-                    const wantParity = BigInt(k & 1);
-                    if ((offT & 1n) !== wantParity) offT += 1n;
-                    if (offT === 0n) offT = 2n;
+                    if (offT === 0n) offT = 1n;
                     this.initDist[k] = offT;
                     const absOffT = offT > 0n ? offT : -offT;
                     const pJacT = scalarMulJacBase(absOffT);
                     initJac[k] = offT > 0n ? pJacT : [pJacT[0], SECP_P - pJacT[1], pJacT[2]];
                 } else {
-                    const wIdx = k - tameCount;
-                    const isRefl = wIdx >= w1Count;
-                    this.isWild[k] = isRefl ? 2 : 1;
-                    const localIdx = isRefl ? (wIdx - w1Count) : wIdx;
-                    const perm = isRefl ? w2Perm : w1Perm;
-                    const subCountBig = isRefl ? w2CountBig : w1CountBig;
-                    const baseX = isRefl ? qReflX : qShiftX;
-                    const baseY = isRefl ? qReflY : qShiftY;
+                    const localIdx = k - tameCount;
+                    this.isWild[k] = 1;
+                    if (this.useSniper) this.m32[(this.mem.HERD_BIT >> 2) + k] = 2;
                     let off;
                     if (isKron) {
                         const nIdx = BigInt(localIdx + 1 + wId * this.M + tabIdx * 4096 + this._resetCount * 131);
                         const frac64 = ((nIdx * KRON64[4 + (localIdx & 3)]) ^ ((nIdx + 3n) * KRON64[4 + ((localIdx + 1) & 3)])) & 0xFFFFFFFFFFFFFFFFn;
                         off = -W_wild + ((frac64 * twoW) >> 64n);
                     } else if (isSobol) {
-                        const rFrac = rev24(((localIdx + 1) ^ ((seed >>> (isRefl ? 8 : 0)) & 0xFFFF)) & 0xFFFFFF);
+                        const rFrac = rev24(((localIdx + 1) ^ (seed & 0xFFFF)) & 0xFFFFFF);
                         off = -W_wild + ((rFrac * twoW) >> 24n);
                     } else {
-                        const slot = BigInt(perm.permute(localIdx));
-                        const wJitSpan = (twoW / subCountBig) > 1n ? (twoW / subCountBig) : 1n;
+                        const slot = BigInt(wildPerm.permute(localIdx));
+                        const wJitSpan = (twoW / wildCountBig) > 1n ? (twoW / wildCountBig) : 1n;
                         const wJit = ((seedMix >> 5n) + BigInt(k) * 0x9E3779B9n) % wJitSpan;
-                        off = -W_wild + ((slot * twoW) / subCountBig) + wJit;
+                        off = -W_wild + ((slot * twoW) / wildCountBig) + wJit;
                     }
                     if (off < -W_wild) off = -W_wild;
                     if (off > W_wild) off = W_wild;
-                    off = off & ~1n;
-                    if (off === 0n) off = isRefl ? -2n : 2n;
+                    if (off === 0n) off = 1n;
                     for (let retry = 0; retry < 4; retry++) {
                         if (off === 0n) off += 2n;
                         const absOff = off > 0n ? off : -off;
                         const oJac = scalarMulJacBase(absOff);
                         const oySigned = off > 0n ? oJac[1] : modP(SECP_P - oJac[1]);
-                        const jPt = jacAddMixed(oJac[0], oySigned, oJac[2], baseX, baseY);
+                        const jPt = jacAddMixed(oJac[0], oySigned, oJac[2], qShiftX, qShiftY);
                         if (jPt[2] !== 0n) {
                             this.initDist[k] = off;
                             initJac[k] = jPt;
@@ -4052,20 +4671,114 @@
                     }
                     if (!initJac[k]) {
                         this.initDist[k] = 0n;
-                        initJac[k] = [baseX, baseY, 1n];
+                        initJac[k] = [qShiftX, qShiftY, 1n];
                     }
                 }
                 this.m64[(this.mem.KD_LO >> 3) + k] = 0n;
                 this.m64[(this.mem.KD_HI >> 3) + k] = 0n;
             }
 
-            const affPts = jacBatchToAffine(initJac);
-            for (let k = 0; k < this.M; k++) {
-                const g = k >> 2;
-                const lane = k & 3;
-                write10x26Lane(this.m32, this.mem.KX + g * 160, lane, affPts[k][0]);
-                write10x26Lane(this.m32, this.mem.KY + g * 160, lane, affPts[k][1]);
+            // Precompute 1-Add Fast Teleport tables in the same batch inversion when Sniper-Net is active
+            if (this.useSniper) {
+                const TP_TAME_N = 32;
+                const TP_WILD_N = 32;
+                const TP_SHIFT_N = 32;
+                const tpJac = [];
+                this._tBaseOff = new Array(TP_TAME_N);
+                this._wBaseOff = new Array(TP_WILD_N);
+                this._shiftOff = new Array(TP_SHIFT_N);
+
+                const signedJac = (s) => {
+                    if (s === 0n) s = 1n;
+                    const p = scalarMulJacBase(s > 0n ? s : -s);
+                    return s > 0n ? p : [p[0], SECP_P - p[1], p[2]];
+                };
+
+                let tStart = -1, wStart = -1, sStart = -1;
+                if (tameCount > 0) {
+                    tStart = tpJac.length;
+                    for (let i = 0; i < TP_TAME_N; i++) {
+                        let to = -halfSpan + (this._nextTpRand64() % this.span);
+                        if (to === 0n) to = 1n;
+                        this._tBaseOff[i] = to;
+                        tpJac.push(signedJac(to));
+                    }
+                }
+                if (wildCount > 0) {
+                    wStart = tpJac.length;
+                    for (let i = 0; i < TP_WILD_N; i++) {
+                        let wo = -W_wild + (this._nextTpRand64() % twoW);
+                        if (wo === 0n) wo = 1n;
+                        const wj = signedJac(wo);
+                        let wpt = jacAddMixed(wj[0], wj[1], wj[2], qShiftX, qShiftY);
+                        if (wpt[2] === 0n) {
+                            wo += 1n;
+                            const wj2 = signedJac(wo);
+                            wpt = jacAddMixed(wj2[0], wj2[1], wj2[2], qShiftX, qShiftY);
+                        }
+                        this._wBaseOff[i] = wo;
+                        tpJac.push(wpt);
+                    }
+                }
+                sStart = tpJac.length;
+                const shiftMax = (W_wild >> 4n) > 2n ? (W_wild >> 4n) : 2n;
+                for (let i = 0; i < TP_SHIFT_N; i++) {
+                    let so = -shiftMax + (this._nextTpRand64() % (2n * shiftMax));
+                    if (so === 0n) so = BigInt(i + 1);
+                    this._shiftOff[i] = so;
+                    tpJac.push(signedJac(so));
+                }
+
+                const allAff = jacBatchToAffine(initJac.concat(tpJac));
+                for (let k = 0; k < this.M; k++) {
+                    const g = k >> 2;
+                    const lane = k & 3;
+                    write10x26Lane(this.m32, this.mem.KX + g * 160, lane, allAff[k][0]);
+                    write10x26Lane(this.m32, this.mem.KY + g * 160, lane, allAff[k][1]);
+                }
+                this._tBasePts = tStart >= 0 ? allAff.slice(this.M + tStart, this.M + tStart + TP_TAME_N) : null;
+                this._wBasePts = wStart >= 0 ? allAff.slice(this.M + wStart, this.M + wStart + TP_WILD_N) : null;
+                this._shiftPts = allAff.slice(this.M + sStart, this.M + sStart + TP_SHIFT_N);
+            } else {
+                const allAff = jacBatchToAffine(initJac);
+                for (let k = 0; k < this.M; k++) {
+                    const g = k >> 2;
+                    const lane = k & 3;
+                    write10x26Lane(this.m32, this.mem.KX + g * 160, lane, allAff[k][0]);
+                    write10x26Lane(this.m32, this.mem.KY + g * 160, lane, allAff[k][1]);
+                }
+                this._tBasePts = null;
+                this._wBasePts = null;
+                this._shiftPts = null;
             }
+        }
+
+        _fastTeleportLane(k) {
+            const r = this._nextTpRand64();
+            const b = Number((r >> 5n) & 31n);
+            const sPt = this._shiftPts[b];
+            const isWildLane = this.isWild[k] !== 0;
+            const basePts = isWildLane ? this._wBasePts : this._tBasePts;
+            const baseOff = isWildLane ? this._wBaseOff : this._tBaseOff;
+            let a = Number(r & 31n);
+            if (basePts[a][0] === sPt[0]) a = (a + 1) & 31;
+            const bPt = basePts[a];
+            const [px, py] = pointAddAffine(bPt[0], bPt[1], sPt[0], sPt[1]);
+            const off = baseOff[a] + this._shiftOff[b];
+
+            this.initDist[k] = off;
+            this.m64[(this.mem.KD_LO >> 3) + k] = 0n;
+            this.m64[(this.mem.KD_HI >> 3) + k] = 0n;
+            this.m32[(this.mem.PREV1_X0 >> 2) + k] = 0;
+            this.m32[(this.mem.PREV2_X0 >> 2) + k] = 0;
+            this.m32[(this.mem.PREV3_X0 >> 2) + k] = 0;
+            this.m32[(this.mem.FORCE_ESC >> 2) + k] = 0;
+            this.m32[(this.mem.CROSS_STREAK >> 2) + k] = 0;
+            this.m32[(this.mem.SELF_STREAK >> 2) + k] = 0;
+            const g = k >> 2;
+            const lane = k & 3;
+            write10x26Lane(this.m32, this.mem.KX + g * 160, lane, px);
+            write10x26Lane(this.m32, this.mem.KY + g * 160, lane, py);
         }
 
         updateRange(newMin, newMax, keepTraps = true, forceRecalibrate = false) {
@@ -4098,8 +4811,9 @@
             }
 
             const targetNg = this._selectNumGroups();
-            const ngChanged = targetNg !== this.numGroups;
-            if (ngChanged) this._bindWasm(targetNg);
+            const targetSniper = this._shouldUseSniper();
+            const ngChanged = (targetNg !== this.numGroups) || (targetSniper !== this.useSniper);
+            if (ngChanged) this._bindWasm(targetNg, targetSniper);
 
             const prevSpan = this._lastCalibratedSpan || 0n;
             const spanDiff = (this.span >= prevSpan) ? (this.span - prevSpan) : (prevSpan - this.span);
@@ -4155,81 +4869,82 @@
             return list;
         }
 
-        _checkTameWild(tDistModN, wDistModN, wKind) {
+        _checkTameWild(tDistModN, wDistModN, tY = -1, wY = -1) {
             const mids = this._getMidList();
             for (let i = 0; i < mids.length; i++) {
                 const m = mids[i];
-                if (wKind === 1 || wKind === 3) {
+                if (tY === -1 || wY === -1 || tY === wY) {
                     if (this._tryKey(m + tDistModN - wDistModN)) return true;
+                }
+                if (tY === -1 || wY === -1 || tY !== wY) {
                     if (this._tryKey(m - tDistModN - wDistModN)) return true;
                 }
-                if (wKind === 2 || wKind === 3) {
-                    if (this._tryKey(m + wDistModN - tDistModN)) return true;
-                    if (this._tryKey(m + wDistModN + tDistModN)) return true;
-                }
             }
             return false;
         }
 
-        _checkWildWild(wADistModN, wBDistModN, kindA = 3, kindB = 3) {
+        _checkWildWild(wADistModN, wBDistModN, yA = -1, yB = -1) {
             const mids = this._getMidList();
             for (let i = 0; i < mids.length; i++) {
                 const m = mids[i];
-                if (kindA !== kindB || kindA === 3 || kindB === 3) {
-                    if (this._tryKey(m + modHalfN(wBDistModN - wADistModN))) return true;
-                    if (this._tryKey(m + modHalfN(wADistModN - wBDistModN))) return true;
-                }
-                if ((kindA === 1 && kindB === 1) || kindA === 3 || kindB === 3) {
+                if (yA === -1 || yB === -1 || yA !== yB) {
                     if (this._tryKey(m + modHalfN(-wADistModN - wBDistModN))) return true;
                 }
-                if ((kindA === 2 && kindB === 2) || kindA === 3 || kindB === 3) {
-                    if (this._tryKey(m + modHalfN(wADistModN + wBDistModN))) return true;
+                if (yA === -1 || yB === -1) {
+                    if (this._tryKey(m + modHalfN(wBDistModN - wADistModN))) return true;
                 }
             }
             return false;
         }
 
-        _handleTrap(dpKey, kind, storedDist) {
+        _handleTrap(dpKey, kind, storedDist, yBit = -1) {
             if (kind === 0) {
                 const wVal = this.wildTraps.get(dpKey);
                 if (wVal !== undefined) {
                     const wDist = typeof wVal === 'object' ? wVal.dist : wVal;
-                    const wKind = typeof wVal === 'object' ? (wVal.kind || 3) : 3;
-                    if (this._checkTameWild(storedDist, wDist, wKind)) return true;
+                    const wY = (typeof wVal === 'object' && wVal.yBit !== undefined) ? wVal.yBit : -1;
+                    if (this._checkTameWild(storedDist, wDist, yBit, wY)) return true;
                 }
                 if (!this.tameTraps.has(dpKey)) {
                     this._pruneTraps(this.tameTraps);
-                    this.tameTraps.set(dpKey, storedDist);
+                    this.tameTraps.set(dpKey, { dist: storedDist, yBit });
                     return 'NEW_TAME';
                 }
                 return false;
             }
 
-            const tDist = this.tameTraps.get(dpKey);
-            if (tDist !== undefined) {
-                if (this._checkTameWild(tDist, storedDist, kind)) return true;
+            const tVal = this.tameTraps.get(dpKey);
+            if (tVal !== undefined) {
+                const tDist = typeof tVal === 'object' ? tVal.dist : tVal;
+                const tY = (typeof tVal === 'object' && tVal.yBit !== undefined) ? tVal.yBit : -1;
+                if (this._checkTameWild(tDist, storedDist, tY, yBit)) return true;
             }
             const prevW = this.wildTraps.get(dpKey);
             if (prevW !== undefined) {
                 const pwDist = typeof prevW === 'object' ? prevW.dist : prevW;
-                const pwKind = typeof prevW === 'object' ? (prevW.kind || 3) : 3;
-                if (this._checkWildWild(storedDist, pwDist, kind, pwKind)) return true;
+                const pwY = (typeof prevW === 'object' && prevW.yBit !== undefined) ? prevW.yBit : -1;
+                if (this._checkWildWild(storedDist, pwDist, yBit, pwY)) return true;
                 return false;
             }
             this._pruneTraps(this.wildTraps);
-            this.wildTraps.set(dpKey, { dist: storedDist, kind: kind });
+            this.wildTraps.set(dpKey, { dist: storedDist, kind: 1, yBit });
             return 'NEW_WILD';
         }
 
         addRemoteTrap(pointKeyOrHex, herd, dist, branch = 0) {
             if (!pointKeyOrHex || dist === undefined || dist === null) return false;
             let keyBig;
+            let yBit = -1;
             if (typeof pointKeyOrHex === 'bigint') {
                 keyBig = pointKeyOrHex;
             } else {
                 let key = String(pointKeyOrHex).trim().toLowerCase().replace(/^0x/i, '');
-                if (key.length === 66 && (key.startsWith('02') || key.startsWith('03'))) key = key.substring(2);
-                else if (key.length === 130 && key.startsWith('04')) key = key.substring(2, 66);
+                if (key.length === 66 && (key.startsWith('02') || key.startsWith('03'))) {
+                    yBit = key.startsWith('03') ? 1 : 0;
+                    key = key.substring(2);
+                } else if (key.length === 130 && key.startsWith('04')) {
+                    key = key.substring(2, 66);
+                }
                 try { keyBig = BigInt('0x' + (key || '0')); } catch (_) { return false; }
             }
             let distBig;
@@ -4240,25 +4955,103 @@
             }
             const dpKey = keyBig & 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFn;
             if (herd === 'TAME') {
-                return this._handleTrap(dpKey, 0, modN(distBig)) === true;
+                return this._handleTrap(dpKey, 0, modN(distBig), yBit) === true;
             } else if (herd === 'WILD') {
-                const effKind = (Number(branch) === 2) ? 2 : ((Number(branch) === 1) ? 1 : 3);
-                return this._handleTrap(dpKey, effKind, modN(distBig)) === true;
+                return this._handleTrap(dpKey, 1, modN(distBig), yBit) === true;
             }
             return false;
         }
 
         _foldAccumulatorsIfNeeded() {
-            const hiThresh = 1n << 60n;
+            const posThresh = 1n << 60n;
+            const negThresh = (1n << 64n) - (1n << 60n);
             for (let k = 0; k < this.M; k++) {
                 const hi = this.m64[(this.mem.KD_HI >> 3) + k];
-                if (hi >= hiThresh) {
+                if (hi >= posThresh && hi < negThresh) {
                     const lo = this.m64[(this.mem.KD_LO >> 3) + k];
-                    this.initDist[k] += lo | (hi << 64n);
+                    this.initDist[k] += readSigned128(lo, hi);
                     this.m64[(this.mem.KD_LO >> 3) + k] = 0n;
                     this.m64[(this.mem.KD_HI >> 3) + k] = 0n;
                 }
             }
+        }
+
+        _recordNewTrap(res, x, kind, storedDist, yBit) {
+            if (res === 'NEW_TAME' || res === 'NEW_WILD') {
+                const pKey = x.toString(16).padStart(64, '0');
+                if (this.newTrapsToBroadcast.length >= 100000) this.newTrapsToBroadcast.splice(0, 10000);
+                this.newTrapsToBroadcast.push({
+                    pointKey: pKey,
+                    pointXHex: pKey,
+                    herd: kind === 0 ? 'TAME' : 'WILD',
+                    dist: storedDist.toString(16),
+                    branch: yBit >= 0 ? yBit : kind,
+                    cellId: Number(x & 15n),
+                });
+            }
+        }
+
+        _sniperSprint(k) {
+            const g = k >> 2;
+            const lane = k & 3;
+            let cx = read10x26LaneModP(this.m32, this.mem.KX, g, lane);
+            let cy = read10x26LaneModP(this.m32, this.mem.KY, g, lane);
+            let walked = readSigned128(this.m64[(this.mem.KD_LO >> 3) + k], this.m64[(this.mem.KD_HI >> 3) + k]);
+            let p1 = this.m32[(this.mem.PREV1_X0 >> 2) + k] >>> 0;
+            let p2 = this.m32[(this.mem.PREV2_X0 >> 2) + k] >>> 0;
+            let p3 = this.m32[(this.mem.PREV3_X0 >> 2) + k] >>> 0;
+            let forceEsc = this.m32[(this.mem.FORCE_ESC >> 2) + k] & 1;
+            const kind = this.isWild[k];
+            const jMask = this.mem.J_COUNT - 1;
+            const jMaskBig = BigInt(jMask);
+
+            const maxSprint = Math.min(1024, 3 * (1 << this.dpBits));
+            let steps = 0;
+            if ((cx & this.dpMaskBig) !== 0n) {
+                while (steps < maxSprint) {
+                    const curX0 = Number(cx & 0x3FFFFFFn);
+                    let jIdx = Number((cx >> 26n) & jMaskBig);
+                    if (forceEsc) {
+                        jIdx = (jIdx + 1) & jMask;
+                        forceEsc = 0;
+                    }
+                    const [jx, jyBase] = this.jumpPts[jIdx];
+                    if (cx === jx) break;
+                    const isOdd = (cy & 1n) === 1n;
+                    const jy = isOdd ? (SECP_P - jyBase) : jyBase;
+                    [cx, cy] = pointAddAffine(cx, cy, jx, jy);
+                    walked += isOdd ? -this.jumpDists[jIdx] : this.jumpDists[jIdx];
+
+                    const newX0 = Number(cx & 0x3FFFFFFn);
+                    if (
+                        newX0 === curX0 ||
+                        (newX0 === p1 && newX0 < curX0) ||
+                        (newX0 === p3 && newX0 < curX0 && newX0 < p1 && newX0 < p2)
+                    ) {
+                        forceEsc = 1;
+                    }
+                    p3 = p2; p2 = p1; p1 = curX0;
+                    steps++;
+                    if ((cx & this.dpMaskBig) === 0n) {
+                        this.totalSteps += steps;
+                        const yBit = Number(cy & 1n);
+                        const dpKey = cx & 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFn;
+                        const storedDist = modN(this.initDist[k] + walked);
+                        const res = this._handleTrap(dpKey, kind, storedDist, yBit);
+                        if (res === true) {
+                            this.sniperSprintsSolved++;
+                            return steps;
+                        }
+                        this._recordNewTrap(res, cx, kind, storedDist, yBit);
+                        break;
+                    }
+                }
+                if (!this.isSolved && (cx & this.dpMaskBig) !== 0n) {
+                    this.totalSteps += steps;
+                }
+            }
+            this._fastTeleportLane(k);
+            return -steps;
         }
 
         step(steps = 2048) {
@@ -4281,26 +5074,29 @@
             while (remCycles > 0) {
                 const runC = Math.min(remCycles, this.chunkCycles);
                 const dpCount = this.ex.kang_step_cycles(runC, this.dpMask32);
-                const stepBatch = runC * this.M;
+                const evCyc = this.m32[this.mem.EVENT_CYCLES >> 2] >>> 0;
+                const cycDone = (evCyc > 0 && evCyc <= runC) ? evCyc : runC;
+                const stepBatch = cycDone * this.M;
                 this.totalSteps += stepBatch;
                 doneSteps += stepBatch;
-                remCycles -= runC;
+                remCycles -= cycDone;
 
                 for (let i = 0; i < dpCount; i++) {
                     const baseByte = this.mem.DP_BUF + i * 64;
                     const b32 = baseByte >> 2;
                     const b64 = baseByte >> 3;
                     const kIdx = this.m32[b32] >>> 0;
+                    const yBit = this.m32[b32 + 1] & 1;
                     const dLo = this.m64[b64 + 1];
                     const dHi = this.m64[b64 + 2];
-                    const walked = dLo | (dHi << 64n);
+                    const walked = readSigned128(dLo, dHi);
                     const x = this._readDpX(b32);
                     const dpKey = x & 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFn;
                     const kind = this.isWild[kIdx];
                     const actualDist = this.initDist[kIdx] + walked;
                     const storedDist = modN(actualDist);
 
-                    const res = this._handleTrap(dpKey, kind, storedDist);
+                    const res = this._handleTrap(dpKey, kind, storedDist, yBit);
                     if (res === true) {
                         this._foldAccumulatorsIfNeeded();
                         return {
@@ -4311,23 +5107,52 @@
                             trapCount: this.tameTraps.size + this.wildTraps.size,
                         };
                     }
-                    if (res === 'NEW_TAME' || res === 'NEW_WILD') {
-                        const pKey = x.toString(16).padStart(64, '0');
-                        if (this.newTrapsToBroadcast.length >= 100000) this.newTrapsToBroadcast.splice(0, 10000);
-                        this.newTrapsToBroadcast.push({
-                            pointKey: pKey,
-                            pointXHex: pKey,
-                            herd: kind === 0 ? 'TAME' : 'WILD',
-                            dist: storedDist.toString(16),
-                            branch: kind,
-                            cellId: Number(x & 15n),
-                        });
+                    this._recordNewTrap(res, x, kind, storedDist, yBit);
+                }
+
+                if (this.useSniper) {
+                    const touched = new Set();
+                    const sCnt = Math.min(64, this.m32[this.mem.SNIPER_CNT >> 2] >>> 0);
+                    for (let i = 0; i < sCnt; i++) {
+                        const kIdx = this.m32[(this.mem.SNIPER_BUF >> 2) + i * 2] >>> 0;
+                        if (touched.has(kIdx)) continue;
+                        touched.add(kIdx);
+                        this.sniperEvents++;
+                        const spRes = this._sniperSprint(kIdx);
+                        doneSteps += Math.abs(spRes);
+                        if (spRes > 0 && this.isSolved) {
+                            this._foldAccumulatorsIfNeeded();
+                            return {
+                                status: 'WIN',
+                                solvedKey: this.solvedKey,
+                                steps: this.totalSteps,
+                                stepsDelta: doneSteps,
+                                trapCount: this.tameTraps.size + this.wildTraps.size,
+                            };
+                        }
+                    }
+
+                    const zCnt = Math.min(64, this.m32[this.mem.ZOMBIE_CNT >> 2] >>> 0);
+                    for (let i = 0; i < zCnt; i++) {
+                        const kIdx = this.m32[(this.mem.ZOMBIE_BUF >> 2) + i * 2] >>> 0;
+                        if (touched.has(kIdx)) continue;
+                        touched.add(kIdx);
+                        this.zombieTeleports++;
+                        this._fastTeleportLane(kIdx);
+                    }
+
+                    this._netPaintedSteps += stepBatch;
+                    if (this._netPaintedSteps >= 2500000) {
+                        this.m32.fill(0, this.mem.NET_BUF >> 2, (this.mem.NET_BUF + this.mem.NET_BYTES) >> 2);
+                        this.m32.fill(0, this.mem.CROSS_STREAK >> 2, (this.mem.CROSS_STREAK >> 2) + this.M);
+                        this.m32.fill(0, this.mem.SELF_STREAK >> 2, (this.mem.SELF_STREAK >> 2) + this.M);
+                        this._netPaintedSteps = 0;
                     }
                 }
             }
 
             this._foldAccumulatorsIfNeeded();
-            const w0 = this.m64[this.mem.KD_LO >> 3] | (this.m64[this.mem.KD_HI >> 3] << 64n);
+            const w0 = readSigned128(this.m64[this.mem.KD_LO >> 3], this.m64[this.mem.KD_HI >> 3]);
             const curD0 = modN(this.mid + this.initDist[0] + w0);
             const candidateKey = this.rangeMin + (curD0 % (this.span > 0n ? this.span : 1n));
 
@@ -4355,6 +5180,7 @@
         compileNovaModule,
         createNovaRunner,
         compileNovaKangarooModule,
+        compileNovaCanonD2KangarooModule,
         compileNovaBsgsModule,
         NovaKangarooSimdEngine,
         FeistelBlockPermuter,
