@@ -13199,6 +13199,7 @@ const FastH = (function () {
         let solvedKey = null;
         let matchedH160 = null;
         const batchStrideBig = BigInt(activeRunner.batchStride);
+        const _dispCursorFrom = st.cursorKey;
 
         if (st.useFeistel) {
             activeRunner._linearSig = null;
@@ -13310,13 +13311,39 @@ const FastH = (function () {
             type: 'progress',
             workerId: workerId,
             count: totalChecked,
-            lastKey: st.cursorKey.toString(16).padStart(64, '0'),
+            lastKey: _novaDisplayKey(st, _dispCursorFrom, batchStrideBig, e).toString(16).padStart(64, '0'),
             rangeText: (cfg && cfg.isCircularMode) ? `#${actT.id} | [0x${sHex3}..-0x${eHex3}..]` : `[0x${sHex3}..-0x${eHex3}..]`,
             algoLabel: useOrbitD6 ? `${baseAlgoLabel} [6-Yörünge D6 Bloom]` : (useMultiTargetBloom ? `${baseAlgoLabel} [Bloom Multi]` : baseAlgoLabel),
             cp: buildWorkerCheckpoint(false)
         });
         if (isWorking) scheduleNextWorkerBatch(true);
         return true;
+    }
+
+    // Ekranda gösterilen "Denenen Anahtar": NOVA taramasında imleç (st.cursorKey) bir sonraki bloğun başlangıcıdır
+    // ve her güncellemede 64'ün katı kadar ilerler; bu yüzden son hanesi hep 0'dı. Gösterim için, bu aralıkta
+    // TAMAMEN taranmış iç bölgeden (kenarlardan bir batchStride içeride) rastgele gerçek bir anahtar örneklenir.
+    function _novaDisplayKey(st, fromKey, strideBig, maxKey) {
+        try {
+            if (st.useFeistel) {
+                // Feistel: imleç, son taranan makro bloğun başlangıcıdır; blok [cursorKey, cursorKey + macroSize) tamamen taranır
+                if (typeof st.cursorKey !== 'bigint' || typeof st.macroSize !== 'bigint') return st.cursorKey;
+                const flo = st.cursorKey + strideBig;
+                let fhi = st.cursorKey + st.macroSize - strideBig;
+                if (typeof maxKey === 'bigint' && fhi > maxKey - strideBig) fhi = maxKey - strideBig;
+                if (fhi <= flo) return st.cursorKey;
+                let fspan = fhi - flo; if (fspan > 4000000000n) fspan = 4000000000n;
+                return flo + BigInt(Math.floor(Math.random() * Number(fspan)));
+            }
+            if (typeof fromKey !== 'bigint' || typeof st.cursorKey !== 'bigint') return st.cursorKey;
+            const lo = fromKey + strideBig;
+            let hi = st.cursorKey - strideBig;
+            if (hi <= lo) return st.cursorKey;           // sarma ya da çok kısa aralık: imleci göster
+            let spanN = hi - lo; if (spanN > 4000000000n) spanN = 4000000000n;
+            let k = lo + BigInt(Math.floor(Math.random() * Number(spanN)));
+            if (typeof maxKey === 'bigint' && k > maxKey) k = maxKey;
+            return k;
+        } catch (_) { return st.cursorKey; }
     }
 
     const _NOVA_STD_FAST_SET = new Set([
@@ -14419,7 +14446,7 @@ const FastH = (function () {
         workerBatchCalibCounter++;
         if (workerBatchCalibCounter % 4 === 0) {
             if (batchDuration < 14) {
-                workerDynamicBatchSize = Math.min(4093, Math.round(workerDynamicBatchSize * 1.25) + 5); // 4093 (asal): 2'nin kuvvetiyle çakışmayı önler; yoksa gösterilen anahtarın son haneleri sabit kalıyordu
+                workerDynamicBatchSize = Math.min(4096, Math.round(workerDynamicBatchSize * 1.25) + 5);
             } else if (batchDuration > 24) {
                 workerDynamicBatchSize = Math.max(32, Math.round(workerDynamicBatchSize * 0.8));
             }
