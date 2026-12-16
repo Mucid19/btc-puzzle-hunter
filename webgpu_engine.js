@@ -8,9 +8,9 @@
     const GX = 0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798n;
     const GY = 0x483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8n;
 
-    const HALF_STEPS = 8; // Çift yönlü simetrik P ± iG: 8 + 8 + 1 merkez = 17 anahtar/thread (64 thread x 17 = 1088 anahtar için TEK fe_inv!)
-    const STEPS_PER_THREAD = HALF_STEPS * 2 + 1; // 17
-    const JUMP_SLOTS = HALF_STEPS + 1; // 0..7 = 1G..8G, slot 8 = keysPerDisp * G
+    const HALF_STEPS = 32; // 2-seviyeli checkpoint Montgomery P ± iG: 32 + 32 + 1 merkez = 65 anahtar/thread (64 thread x 65 = 4.160 anahtar için TEK fe_inv!)
+    const STEPS_PER_THREAD = HALF_STEPS * 2 + 1; // 65
+    const JUMP_SLOTS = HALF_STEPS + 1; // 0..31 = 1G..32G, slot 32 = keysPerDisp * G
     const MAX_BLOOM_HITS = 256; // Çoklu Bloom hit tamponu (tek-slot false-positive anahtar kaybını önler)
     const OUT_HIT_WORDS = 5 + MAX_BLOOM_HITS * 3; // 773 u32
     const OUT_HIT_BYTES = ((OUT_HIT_WORDS * 4 + 15) & ~15); // 3104 byte (16-byte hizalı)
@@ -35,6 +35,14 @@
             0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
             0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
         ];
+        const H0 = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+        const rotr32 = (x, n) => ((x >>> n) | (x << (32 - n))) >>> 0;
+        const s0_32 = (x) => (rotr32(x, 7) ^ rotr32(x, 18) ^ (x >>> 3)) >>> 0;
+        const S0_32 = (x) => (rotr32(x, 2) ^ rotr32(x, 13) ^ rotr32(x, 22)) >>> 0;
+        const S1_32 = (x) => (rotr32(x, 6) ^ rotr32(x, 11) ^ rotr32(x, 25)) >>> 0;
+        const hex = (u) => '0x' + (u >>> 0).toString(16) + 'u';
+        const s0_264Hex = hex(s0_32(264));
+
         const lines = [
             'fn sha256_33(prefixByte: u32, x: array<u32, 8>) -> array<u32, 8> {',
             '  var w0: u32 = (prefixByte << 24u) | (x[7] >> 8u);',
@@ -47,10 +55,12 @@
             '  var w7: u32 = ((x[1] & 0xFFu) << 24u) | (x[0] >> 8u);',
             '  var w8: u32 = ((x[0] & 0xFFu) << 24u) | 0x00800000u;',
             '  var w9: u32 = 0u; var w10: u32 = 0u; var w11: u32 = 0u; var w12: u32 = 0u; var w13: u32 = 0u; var w14: u32 = 0u; var w15: u32 = 264u;',
-            '  var a: u32 = 0x6a09e667u; var b: u32 = 0xbb67ae85u; var c: u32 = 0x3c6ef372u; var d: u32 = 0xa54ff53au;',
-            '  var e: u32 = 0x510e527fu; var f: u32 = 0x9b05688cu; var g: u32 = 0x1f83d9abu; var h: u32 = 0x5be0cd19u;'
+            `  var a: u32 = ${hex(H0[0])}; var b: u32 = ${hex(H0[1])}; var c: u32 = ${hex(H0[2])}; var d: u32 = ${hex(H0[3])};`,
+            `  var e: u32 = ${hex(H0[4])}; var f: u32 = ${hex(H0[5])}; var g: u32 = ${hex(H0[6])}; var h: u32 = ${hex(H0[7])};`
         ];
         let v = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+        const s0Expr = (u) => `(rotr(${u}, 7u) ^ rotr(${u}, 18u) ^ (${u} >> 3u))`;
+        const s1Expr = (u) => `(rotr(${u}, 17u) ^ rotr(${u}, 19u) ^ (${u} >> 10u))`;
         for (let i = 0; i < 64; i++) {
             const slot = i & 15;
             let wTerm = '';
@@ -59,33 +69,66 @@
             } else if (i === 15) {
                 wTerm = ' + 264u';
             } else if (i === 16) {
-                // w9 = 0u, w14 = 0u -> s1(w14) = 0u
-                lines.push(`  { let u15 = w1; w0 = w0 + (rotr(u15, 7u) ^ rotr(u15, 18u) ^ (u15 >> 3u)); }`);
+                lines.push(`  w0 = w0 + ${s0Expr('w1')};`);
                 wTerm = ' + w0';
             } else if (i === 17) {
-                // w10 = 0u, w15 = 264u -> s1(264u) = 0x00a50000u
-                lines.push(`  { let u15 = w2; w1 = w1 + (rotr(u15, 7u) ^ rotr(u15, 18u) ^ (u15 >> 3u)) + 0x00a50000u; }`);
+                lines.push(`  w1 = w1 + ${s0Expr('w2')} + 0x00a50000u;`);
                 wTerm = ' + w1';
             } else if (i >= 18 && i <= 21) {
-                // w11..w14 = 0u (skip + v7)
                 const v15 = `w${(slot + 1) & 15}`;
-                const v2  = `w${(slot + 14) & 15}`;
-                lines.push(`  { let u15 = ${v15}; let u2 = ${v2}; w${slot} = w${slot} + (rotr(u15, 7u) ^ rotr(u15, 18u) ^ (u15 >> 3u)) + (rotr(u2, 17u) ^ rotr(u2, 19u) ^ (u2 >> 10u)); }`);
+                const v2 = `w${(slot + 14) & 15}`;
+                lines.push(`  w${slot} = w${slot} + ${s0Expr(v15)} + ${s1Expr(v2)};`);
                 wTerm = ` + w${slot}`;
             } else if (i === 22) {
-                // w15 = 264u constant
-                lines.push(`  { let u15 = w7; let u2 = w4; w6 = w6 + (rotr(u15, 7u) ^ rotr(u15, 18u) ^ (u15 >> 3u)) + 264u + (rotr(u2, 17u) ^ rotr(u2, 19u) ^ (u2 >> 10u)); }`);
+                lines.push(`  w6 = w6 + ${s0Expr('w7')} + 264u + ${s1Expr('w4')};`);
                 wTerm = ' + w6';
-            } else if (i >= 23) {
+            } else if (i === 23) {
+                lines.push(`  w7 = w7 + ${s0Expr('w8')} + w0 + ${s1Expr('w5')};`);
+                wTerm = ' + w7';
+            } else if (i === 24) {
+                // w9 == 0 -> s0(w9) == 0
+                lines.push(`  w8 = w8 + w1 + ${s1Expr('w6')};`);
+                wTerm = ' + w8';
+            } else if (i >= 25 && i <= 29) {
+                // w[slot] == 0 and w[slot+1] == 0 -> s0(0) == 0
+                const v7 = `w${(slot + 9) & 15}`;
+                const v2 = `w${(slot + 14) & 15}`;
+                lines.push(`  w${slot} = ${v7} + ${s1Expr(v2)};`);
+                wTerm = ` + w${slot}`;
+            } else if (i === 30) {
+                // w14 == 0, w15 == 264u
+                lines.push(`  w14 = ${s0_264Hex} + w7 + ${s1Expr('w12')};`);
+                wTerm = ' + w14';
+            } else if (i === 31) {
+                lines.push(`  w15 = 264u + ${s0Expr('w0')} + w8 + ${s1Expr('w13')};`);
+                wTerm = ' + w15';
+            } else if (i >= 32) {
                 const v15 = `w${(slot + 1) & 15}`;
-                const v7  = `w${(slot + 9) & 15}`;
-                const v2  = `w${(slot + 14) & 15}`;
-                lines.push(`  { let u15 = ${v15}; let u2 = ${v2}; w${slot} = w${slot} + (rotr(u15, 7u) ^ rotr(u15, 18u) ^ (u15 >> 3u)) + ${v7} + (rotr(u2, 17u) ^ rotr(u2, 19u) ^ (u2 >> 10u)); }`);
+                const v7 = `w${(slot + 9) & 15}`;
+                const v2 = `w${(slot + 14) & 15}`;
+                lines.push(`  { let u15 = ${v15}; let u2 = ${v2}; w${slot} = w${slot} + ${s0Expr('u15')} + ${v7} + ${s1Expr('u2')}; }`);
                 wTerm = ` + w${slot}`;
             }
             const [A, B, C, D, E, F, G, H] = v;
-            const kHex = '0x' + (K[i] >>> 0).toString(16) + 'u';
-            lines.push(`  { let t1 = ${H} + (rotr(${E}, 6u) ^ rotr(${E}, 11u) ^ rotr(${E}, 25u)) + ((${E} & ${F}) ^ ((~${E}) & ${G})) + ${kHex}${wTerm}; let t2 = (rotr(${A}, 2u) ^ rotr(${A}, 13u) ^ rotr(${A}, 22u)) + ((${A} & ${B}) ^ (${A} & ${C}) ^ (${B} & ${C})); ${D} = ${D} + t1; ${H} = t1 + t2; }`);
+            if (i === 0) {
+                const ch0 = (H0[4] & H0[5]) ^ ((~H0[4]) & H0[6]);
+                const maj0 = (H0[0] & H0[1]) ^ (H0[0] & H0[2]) ^ (H0[1] & H0[2]);
+                const cT1 = (H0[7] + S1_32(H0[4]) + ch0 + K[0]) >>> 0;
+                const cT2 = (S0_32(H0[0]) + maj0) >>> 0;
+                lines.push(`  { let t1 = w0 + ${hex(cT1)}; ${D} = ${hex(H0[3])} + t1; ${H} = t1 + ${hex(cT2)}; }`);
+            } else if (i === 1) {
+                const hk1 = (H0[6] + K[1]) >>> 0;
+                const chMask = (H0[4] ^ H0[5]) >>> 0;
+                const majXor = (H0[0] ^ H0[1]) >>> 0;
+                const majAnd = (H0[0] & H0[1]) >>> 0;
+                lines.push(`  { let t1 = ${hex(hk1)} + (rotr(${E}, 6u) ^ rotr(${E}, 11u) ^ rotr(${E}, 25u)) + (${hex(H0[5])} ^ (${E} & ${hex(chMask)}))${wTerm}; let t2 = (rotr(${A}, 2u) ^ rotr(${A}, 13u) ^ rotr(${A}, 22u)) + ((${A} & ${hex(majXor)}) ^ ${hex(majAnd)}); ${D} = ${hex(H0[2])} + t1; ${H} = t1 + t2; }`);
+            } else if (i === 2) {
+                const hk2 = (H0[5] + K[2]) >>> 0;
+                lines.push(`  { let t1 = ${hex(hk2)} + (rotr(${E}, 6u) ^ rotr(${E}, 11u) ^ rotr(${E}, 25u)) + (${G} ^ (${E} & (${F} ^ ${G})))${wTerm}; let t2 = (rotr(${A}, 2u) ^ rotr(${A}, 13u) ^ rotr(${A}, 22u)) + ((${A} & (${B} | ${C})) | (${B} & ${C})); ${D} = ${hex(H0[1])} + t1; ${H} = t1 + t2; }`);
+            } else {
+                const kHex = hex(K[i]);
+                lines.push(`  { let t1 = ${H} + (rotr(${E}, 6u) ^ rotr(${E}, 11u) ^ rotr(${E}, 25u)) + (${G} ^ (${E} & (${F} ^ ${G}))) + ${kHex}${wTerm}; let t2 = (rotr(${A}, 2u) ^ rotr(${A}, 13u) ^ rotr(${A}, 22u)) + ((${A} & (${B} | ${C})) | (${B} & ${C})); ${D} = ${D} + t1; ${H} = t1 + t2; }`);
+            }
             v = [H, A, B, C, D, E, F, G];
         }
         lines.push('  var out: array<u32, 8>;');
@@ -103,29 +146,43 @@
         const SR = [8,9,9,11,13,15,15,5,7,7,8,11,14,14,12,6,9,13,15,7,12,8,9,11,7,7,12,7,6,15,13,11,9,7,15,11,8,6,6,14,12,13,5,14,13,13,7,5,15,5,8,11,14,14,6,14,6,9,12,9,12,5,15,8,8,5,12,9,12,5,14,6,8,13,6,5,15,13,11,11];
         const KL = [0x00000000, 0x5A827999, 0x6ED9EBA1, 0x8F1BBCDC, 0xA953FD4E];
         const KR = [0x50A28BE6, 0x5C4DD124, 0x6D703EF3, 0x7A6D76E9, 0x00000000];
+        const rotl32 = (x, n) => ((x << n) | (x >>> (32 - n))) >>> 0;
+        const hex = (u) => '0x' + (u >>> 0).toString(16) + 'u';
         const fExpr = (phase, B, C, D) => {
             if (phase === 0) return `(${B} ^ ${C} ^ ${D})`;
-            if (phase === 1) return `((${B} & ${C}) | ((~${B}) & ${D}))`;
+            if (phase === 1) return `(${D} ^ (${B} & (${C} ^ ${D})))`;
             if (phase === 2) return `((${B} | (~${C})) ^ ${D})`;
-            if (phase === 3) return `((${B} & ${D}) | (${C} & (~${D})))`;
+            if (phase === 3) return `(${C} ^ (${D} & (${B} ^ ${C})))`;
             return `(${B} ^ (${C} | (~${D})))`;
         };
         const xTerm = (idx, kVal) => {
             const xConst = (idx === 8) ? 0x00000080 : ((idx === 14) ? 256 : 0);
             const sumConst = (kVal + xConst) >>> 0;
             const xVar = (idx <= 7) ? ` + x${idx}` : '';
-            const cStr = (sumConst !== 0) ? ` + 0x${sumConst.toString(16)}u` : '';
+            const cStr = (sumConst !== 0) ? ` + ${hex(sumConst)}` : '';
             return `${xVar}${cStr}`;
         };
-        const emitLeft = (j, L) => {
+        const emitLeft = (j, L, omitRotC = false) => {
             const phase = j >> 4;
             const [A, B, C, D, E] = L;
-            return `  ${A} = rotl(${A} + ${fExpr(phase, B, C, D)}${xTerm(RL[j], KL[phase])}, ${SL[j]}u) + ${E}; ${C} = rotl(${C}, 10u);`;
+            if (j === 0) {
+                const c0 = (0x67452301 + (0xEFCDAB89 ^ 0x98BADCFE ^ 0x10325476)) >>> 0;
+                const rotC = rotl32(0x98BADCFE, 10);
+                return `  ${A} = rotl(${hex(c0)} + x0, 11u) + ${E}; ${C} = ${hex(rotC)};`;
+            }
+            const rotPart = omitRotC ? '' : ` ${C} = rotl(${C}, 10u);`;
+            return `  ${A} = rotl(${A} + ${fExpr(phase, B, C, D)}${xTerm(RL[j], KL[phase])}, ${SL[j]}u) + ${E};${rotPart}`;
         };
-        const emitRight = (j, R) => {
+        const emitRight = (j, R, omitRotC = false) => {
             const phase = j >> 4;
             const [A, B, C, D, E] = R;
-            return `  ${A} = rotl(${A} + ${fExpr(4 - phase, B, C, D)}${xTerm(RR[j], KR[phase])}, ${SR[j]}u) + ${E}; ${C} = rotl(${C}, 10u);`;
+            if (j === 0) {
+                const c0 = (0x67452301 + (0xEFCDAB89 ^ (0x98BADCFE | (~0x10325476))) + KR[0]) >>> 0;
+                const rotC = rotl32(0x98BADCFE, 10);
+                return `  ${A} = rotl(${hex(c0)} + x5, 8u) + ${E}; ${C} = ${hex(rotC)};`;
+            }
+            const rotPart = omitRotC ? '' : ` ${C} = rotl(${C}, 10u);`;
+            return `  ${A} = rotl(${A} + ${fExpr(4 - phase, B, C, D)}${xTerm(RR[j], KR[phase])}, ${SR[j]}u) + ${E};${rotPart}`;
         };
         const sig = fastSingle
             ? 'fn ripemd160_fast(sha: array<u32, 8>, tid: u32, stepVal: u32) {'
@@ -139,27 +196,35 @@
         ];
         let L = ['al', 'bl', 'cl', 'dl', 'el'];
         let R = ['ar', 'br', 'cr', 'dr', 'er'];
-        for (let j = 0; j < 78; j++) {
+        for (let j = 0; j < 75; j++) {
             lines.push(emitLeft(j, L));
             L = [L[4], L[0], L[1], L[2], L[3]];
             lines.push(emitRight(j, R));
             R = [R[4], R[0], R[1], R[2], R[3]];
         }
-        // Left round 78: sets cl_final = L[1] after rotation; R[1] is br_77 -> dr_final = rotl(R[1], 10u)
-        lines.push(emitLeft(78, L));
+        // j=75 Left (normal), j=75 Right & j=76 Left (defer C = rotl(C, 10u) until after out2 early-abort check)
+        lines.push(emitLeft(75, L));
+        L = [L[4], L[0], L[1], L[2], L[3]];
+        lines.push(emitRight(75, R, true));
+        R = [R[4], R[0], R[1], R[2], R[3]];
+        lines.push(emitLeft(76, L, true));
         L = [L[4], L[0], L[1], L[2], L[3]];
         if (fastSingle) {
-            lines.push(`  if ((${L[1]} + rotl(${R[1]}, 10u)) != params.target0Adj) { return; }`);
+            lines.push(`  if ((rotl(${L[1]}, 10u) + rotl(${R[1]}, 10u)) != params.target2Adj) { return; }`);
         } else {
-            // Single-target Early-Abort: skips final 3 half-rounds, 4 output additions, and 5 bswap32 for >99.9999999% of keys
-            lines.push(`  if (params.bloomMask == 0u && ((${L[1]} + rotl(${R[1]}, 10u)) != params.target0Adj)) { return; }`);
+            // Single-target Early-Abort at half-round 153 (out2): skips 7 rounds + deferred rotl + 4 output adds + 5 bswap32
+            lines.push(`  if (params.bloomMask == 0u && ((rotl(${L[1]}, 10u) + rotl(${R[1]}, 10u)) != params.target2Adj)) { return; }`);
         }
-        lines.push(emitLeft(79, L));
-        L = [L[4], L[0], L[1], L[2], L[3]];
-        lines.push(emitRight(78, R));
-        R = [R[4], R[0], R[1], R[2], R[3]];
-        lines.push(emitRight(79, R));
-        R = [R[4], R[0], R[1], R[2], R[3]];
+        // Complete deferred C = rotl(C, 10u) from L76 (L[3]) and R75 (R[3]) on potential hit path
+        lines.push(`  ${L[3]} = rotl(${L[3]}, 10u); ${R[3]} = rotl(${R[3]}, 10u);`);
+        for (let j = 76; j <= 79; j++) {
+            if (j >= 77) {
+                lines.push(emitLeft(j, L));
+                L = [L[4], L[0], L[1], L[2], L[3]];
+            }
+            lines.push(emitRight(j, R));
+            R = [R[4], R[0], R[1], R[2], R[3]];
+        }
         if (fastSingle) {
             lines.push(`  let out0 = bswap32(0xEFCDAB89u + ${L[2]} + ${R[3]});`);
             lines.push(`  let out1 = bswap32(0x98BADCFEu + ${L[3]} + ${R[4]});`);
@@ -186,61 +251,35 @@
         return lines.join('\n');
     }
 
-    const WGSL_COMMON_PARAMS_AND_BINDINGS = `
-struct Params {
-  target0: u32,
-  target1: u32,
-  target2: u32,
-  target3: u32,
-  target4: u32,
-  stepsPerThread: u32,
-  numThreads: u32,
-  dispatchIdx: u32,
-  bloomMask: u32,
-  useGlvSym: u32,
-  target0Adj: u32,
-  pad1: u32,
-};
-
-@group(0) @binding(0) var<uniform> params: Params;
-@group(0) @binding(1) var<storage, read_write> ptX: array<u32>;
-@group(0) @binding(2) var<storage, read_write> ptY: array<u32>;
-@group(0) @binding(3) var<storage, read> jumpX: array<u32>;
-@group(0) @binding(4) var<storage, read> jumpY: array<u32>;
-@group(0) @binding(5) var<storage, read_write> outHit: array<atomic<u32>>;
-`;
-
-    const WGSL_KERNEL = WGSL_COMMON_PARAMS_AND_BINDINGS + `@group(0) @binding(6) var<storage, read> bloom: array<u32>;
-
-fn getP(i: u32) -> u32 {
-  if (i == 0u) { return 0xFFFFFC2Fu; }
-  if (i == 1u) { return 0xFFFFFFFEu; }
-  return 0xFFFFFFFFu;
-}
-
-fn fe_gte_p(a: ptr<function, array<u32, 8>>) -> bool {
+    function buildWgslFieldOps(includeMul32_64 = false) {
+        const lines = [];
+        lines.push(`fn fe_gte_p(a: ptr<function, array<u32, 8>>) -> bool {
   let hiAll = ((*a)[7] & (*a)[6] & (*a)[5] & (*a)[4] & (*a)[3] & (*a)[2]) == 0xFFFFFFFFu;
   let a1 = (*a)[1];
   return hiAll && (a1 == 0xFFFFFFFFu || (a1 == 0xFFFFFFFEu && (*a)[0] >= 0xFFFFFC2Fu));
-}
+}`);
 
-fn fe_sub_p(a: ptr<function, array<u32, 8>>) {
-  var borrow: u32 = 0u;
-  for (var i: u32 = 0u; i < 8u; i = i + 1u) {
-    let ai = (*a)[i];
-    let pi = getP(i);
-    let sub1 = ai - pi;
-    let b1 = select(0u, 1u, ai < pi);
-    let sub2 = sub1 - borrow;
-    let b2 = select(0u, 1u, sub1 < borrow);
-    (*a)[i] = sub2;
-    borrow = b1 + b2;
-  }
-}
+        // Unrolled a - P = (a + 2^32 + 977) mod 2^256 (no getP branch!)
+        lines.push(`fn fe_sub_p(a: ptr<function, array<u32, 8>>) {
+  let s0 = (*a)[0] + 977u;
+  var c: u32 = select(0u, 1u, s0 < 977u);
+  (*a)[0] = s0;
+  let s1a = (*a)[1] + 1u;
+  let c1a = select(0u, 1u, s1a < 1u);
+  let s1b = s1a + c;
+  c = c1a + select(0u, 1u, s1b < c);
+  (*a)[1] = s1b;
+  let s2 = (*a)[2] + c; c = select(0u, 1u, s2 < c); (*a)[2] = s2;
+  let s3 = (*a)[3] + c; c = select(0u, 1u, s3 < c); (*a)[3] = s3;
+  let s4 = (*a)[4] + c; c = select(0u, 1u, s4 < c); (*a)[4] = s4;
+  let s5 = (*a)[5] + c; c = select(0u, 1u, s5 < c); (*a)[5] = s5;
+  let s6 = (*a)[6] + c; c = select(0u, 1u, s6 < c); (*a)[6] = s6;
+  (*a)[7] = (*a)[7] + c;
+}`);
 
-fn fe_sub(a_in: array<u32, 8>, b_in: array<u32, 8>) -> array<u32, 8> {
-  var a = a_in;
-  var b = b_in;
+        // Compact fe_sub: looped subtract + unrolled - (2^32 + 977) borrow fix
+        lines.push(`fn fe_sub(a_in: array<u32, 8>, b_in: array<u32, 8>) -> array<u32, 8> {
+  var a = a_in; var b = b_in;
   var r: array<u32, 8>;
   var borrow: u32 = 0u;
   for (var i: u32 = 0u; i < 8u; i = i + 1u) {
@@ -252,23 +291,21 @@ fn fe_sub(a_in: array<u32, 8>, b_in: array<u32, 8>) -> array<u32, 8> {
     borrow = b1 + b2;
   }
   if (borrow != 0u) {
-    var carry: u32 = 0u;
-    for (var i: u32 = 0u; i < 8u; i = i + 1u) {
-      let pi = getP(i);
-      let s1 = r[i] + pi;
-      let c1 = select(0u, 1u, s1 < r[i]);
-      let s2 = s1 + carry;
-      let c2 = select(0u, 1u, s2 < s1);
-      r[i] = s2;
-      carry = c1 + c2;
-    }
+    let d0 = r[0] - 977u; var pb: u32 = select(0u, 1u, r[0] < 977u); r[0] = d0;
+    let d1a = r[1] - 1u; let pb1 = select(0u, 1u, r[1] < 1u); let d1b = d1a - pb; pb = pb1 + select(0u, 1u, d1a < pb); r[1] = d1b;
+    let d2 = r[2] - pb; pb = select(0u, 1u, r[2] < pb); r[2] = d2;
+    let d3 = r[3] - pb; pb = select(0u, 1u, r[3] < pb); r[3] = d3;
+    let d4 = r[4] - pb; pb = select(0u, 1u, r[4] < pb); r[4] = d4;
+    let d5 = r[5] - pb; pb = select(0u, 1u, r[5] < pb); r[5] = d5;
+    let d6 = r[6] - pb; pb = select(0u, 1u, r[6] < pb); r[6] = d6;
+    r[7] = r[7] - pb;
   }
   return r;
-}
+}`);
 
-fn fe_add(a_in: array<u32, 8>, b_in: array<u32, 8>) -> array<u32, 8> {
-  var a = a_in;
-  var b = b_in;
+        // Compact fe_add: looped add + fast fe_sub_p
+        lines.push(`fn fe_add(a_in: array<u32, 8>, b_in: array<u32, 8>) -> array<u32, 8> {
+  var a = a_in; var b = b_in;
   var r: array<u32, 8>;
   var carry: u32 = 0u;
   for (var i: u32 = 0u; i < 8u; i = i + 1u) {
@@ -283,32 +320,26 @@ fn fe_add(a_in: array<u32, 8>, b_in: array<u32, 8>) -> array<u32, 8> {
     fe_sub_p(&r);
   }
   return r;
-}
+}`);
 
-fn mul32_977(a: u32) -> vec2<u32> {
+        lines.push(`fn mul32_977(a: u32) -> vec2<u32> {
   let lo = (a & 0xFFFFu) * 977u;
   let hi = (a >> 16u) * 977u + (lo >> 16u);
   return vec2<u32>((lo & 0xFFFFu) | (hi << 16u), hi >> 16u);
-}
+}`);
 
-fn mul32_64(a: u32, b: u32) -> vec2<u32> {
-  let a0 = a & 0xFFFFu;
-  let a1 = a >> 16u;
-  let b0 = b & 0xFFFFu;
-  let b1 = b >> 16u;
-  let p00 = a0 * b0;
-  let p01 = a0 * b1;
-  let p10 = a1 * b0;
-  let p11 = a1 * b1;
-  let mid1 = p01 + (p00 >> 16u);
-  let mid2 = mid1 + p10;
+        if (includeMul32_64) {
+            lines.push(`fn mul32_64(a: u32, b: u32) -> vec2<u32> {
+  let a0 = a & 0xFFFFu; let a1 = a >> 16u; let b0 = b & 0xFFFFu; let b1 = b >> 16u;
+  let p00 = a0 * b0; let p01 = a0 * b1; let p10 = a1 * b0; let p11 = a1 * b1;
+  let mid1 = p01 + (p00 >> 16u); let mid2 = mid1 + p10;
   let c_mid = select(0u, 1u, mid2 < mid1);
-  let lo = (p00 & 0xFFFFu) | (mid2 << 16u);
-  let hi = p11 + (mid2 >> 16u) + (c_mid << 16u);
-  return vec2<u32>(lo, hi);
-}
+  return vec2<u32>((p00 & 0xFFFFu) | (mid2 << 16u), p11 + (mid2 >> 16u) + (c_mid << 16u));
+}`);
+        }
 
-fn fe_reduce_512(t_in: array<u32, 16>) -> array<u32, 8> {
+        // Compact looped 512 -> 256 reduction
+        lines.push(`fn fe_reduce_512(t_in: array<u32, 16>) -> array<u32, 8> {
   var t = t_in;
   var r: array<u32, 8>;
   for (var i: u32 = 0u; i < 8u; i = i + 1u) { r[i] = t[i]; }
@@ -335,25 +366,13 @@ fn fe_reduce_512(t_in: array<u32, 16>) -> array<u32, 8> {
   let top = c977 + csh;
   let ft = mul32_977(top);
   let f15 = mul32_977(t[15]);
-
-  var s0 = r[0] + ft.x;
-  var cy0 = select(0u, 1u, s0 < r[0]);
-  let s0b = s0 + f15.x;
-  cy0 = cy0 + select(0u, 1u, s0b < s0);
-  r[0] = s0b;
-
-  var add1 = ft.y + cy0;
-  var cy1 = select(0u, 1u, add1 < ft.y);
-  let add1b = add1 + top;
-  cy1 = cy1 + select(0u, 1u, add1b < add1);
-  let add1c = add1b + f15.y;
-  cy1 = cy1 + select(0u, 1u, add1c < add1b);
-  let add1d = add1c + t[15];
-  cy1 = cy1 + select(0u, 1u, add1d < add1c);
-  let s1 = r[1] + add1d;
-  cy1 = cy1 + select(0u, 1u, s1 < r[1]);
-  r[1] = s1;
-
+  let s0 = r[0] + ft.x; var cy0 = select(0u, 1u, s0 < r[0]);
+  let s0b = s0 + f15.x; cy0 = cy0 + select(0u, 1u, s0b < s0); r[0] = s0b;
+  let add1 = ft.y + cy0; var cy1 = select(0u, 1u, add1 < ft.y);
+  let add1b = add1 + top; cy1 = cy1 + select(0u, 1u, add1b < add1);
+  let add1c = add1b + f15.y; cy1 = cy1 + select(0u, 1u, add1c < add1b);
+  let add1d = add1c + t[15]; cy1 = cy1 + select(0u, 1u, add1d < add1c);
+  let s1 = r[1] + add1d; cy1 = cy1 + select(0u, 1u, s1 < r[1]); r[1] = s1;
   var cy2 = cy1;
   for (var i: u32 = 2u; i < 8u; i = i + 1u) {
     let sn = r[i] + cy2;
@@ -362,16 +381,10 @@ fn fe_reduce_512(t_in: array<u32, 16>) -> array<u32, 8> {
   }
   if (cy2 != 0u) {
     let f2 = mul32_977(cy2);
-    let sn0 = r[0] + f2.x;
-    var c2b = select(0u, 1u, sn0 < r[0]);
-    r[0] = sn0;
-    let a1 = r[1] + f2.y;
-    var c1w = select(0u, 1u, a1 < r[1]);
-    let b1 = a1 + cy2;
-    c1w = c1w + select(0u, 1u, b1 < a1);
-    let d1 = b1 + c2b;
-    c1w = c1w + select(0u, 1u, d1 < b1);
-    r[1] = d1;
+    let sn0 = r[0] + f2.x; let c2b = select(0u, 1u, sn0 < r[0]); r[0] = sn0;
+    let a1 = r[1] + f2.y; var c1w = select(0u, 1u, a1 < r[1]);
+    let b1 = a1 + cy2; c1w = c1w + select(0u, 1u, b1 < a1);
+    let d1 = b1 + c2b; c1w = c1w + select(0u, 1u, d1 < b1); r[1] = d1;
     for (var i: u32 = 2u; i < 8u; i = i + 1u) {
       let sn = r[i] + c1w;
       c1w = select(0u, 1u, sn < r[i]);
@@ -380,45 +393,70 @@ fn fe_reduce_512(t_in: array<u32, 16>) -> array<u32, 8> {
   }
   if (fe_gte_p(&r)) { fe_sub_p(&r); }
   return r;
-}
+}`);
 
-fn fe_mul(a_in: array<u32, 8>, b_in: array<u32, 8>) -> array<u32, 8> {
-  var a = a_in;
-  var b = b_in;
+        // Compact hoisted-16-bit fe_mul (zero redundant shifts/masks inside inner loop!)
+        lines.push(`fn fe_mul(a_in: array<u32, 8>, b_in: array<u32, 8>) -> array<u32, 8> {
+  var a = a_in; var b = b_in;
+  var b0: array<u32, 8>; var b1: array<u32, 8>;
+  for (var j: u32 = 0u; j < 8u; j = j + 1u) {
+    let bj = b[j];
+    b0[j] = bj & 0xFFFFu;
+    b1[j] = bj >> 16u;
+  }
   var t: array<u32, 16>;
   for (var k: u32 = 0u; k < 16u; k = k + 1u) { t[k] = 0u; }
   for (var i: u32 = 0u; i < 8u; i = i + 1u) {
     var carry: u32 = 0u;
     let ai = a[i];
+    let a0 = ai & 0xFFFFu;
+    let a1 = ai >> 16u;
     for (var j: u32 = 0u; j < 8u; j = j + 1u) {
-      let p = mul32_64(ai, b[j]);
-      let s1 = t[i + j] + p.x;
+      let b0j = b0[j]; let b1j = b1[j];
+      let p00 = a0 * b0j; let p01 = a0 * b1j; let p10 = a1 * b0j; let p11 = a1 * b1j;
+      let mid1 = p01 + (p00 >> 16u); let mid2 = mid1 + p10;
+      let c_mid = select(0u, 1u, mid2 < mid1);
+      let px = (p00 & 0xFFFFu) | (mid2 << 16u);
+      let py = p11 + (mid2 >> 16u) + (c_mid << 16u);
+      let s1 = t[i + j] + px;
       let c1 = select(0u, 1u, s1 < t[i + j]);
       let s2 = s1 + carry;
       let c2 = select(0u, 1u, s2 < s1);
       t[i + j] = s2;
-      carry = p.y + c1 + c2;
+      carry = py + c1 + c2;
     }
     t[i + 8u] = t[i + 8u] + carry;
   }
   return fe_reduce_512(t);
-}
+}`);
 
-fn fe_sqr(a_in: array<u32, 8>) -> array<u32, 8> {
+        // Compact hoisted-16-bit symmetric fe_sqr (36x32 muls instead of 64; 3 muls on diagonal)
+        lines.push(`fn fe_sqr(a_in: array<u32, 8>) -> array<u32, 8> {
   var a = a_in;
+  var a0: array<u32, 8>; var a1: array<u32, 8>;
+  for (var k: u32 = 0u; k < 8u; k = k + 1u) {
+    let ak = a[k];
+    a0[k] = ak & 0xFFFFu;
+    a1[k] = ak >> 16u;
+  }
   var t: array<u32, 16>;
   for (var k: u32 = 0u; k < 16u; k = k + 1u) { t[k] = 0u; }
   for (var i: u32 = 0u; i < 7u; i = i + 1u) {
     var carry: u32 = 0u;
-    let ai = a[i];
+    let a0i = a0[i]; let a1i = a1[i];
     for (var j: u32 = i + 1u; j < 8u; j = j + 1u) {
-      let p = mul32_64(ai, a[j]);
-      let s1 = t[i + j] + p.x;
+      let a0j = a0[j]; let a1j = a1[j];
+      let p00 = a0i * a0j; let p01 = a0i * a1j; let p10 = a1i * a0j; let p11 = a1i * a1j;
+      let mid1 = p01 + (p00 >> 16u); let mid2 = mid1 + p10;
+      let c_mid = select(0u, 1u, mid2 < mid1);
+      let px = (p00 & 0xFFFFu) | (mid2 << 16u);
+      let py = p11 + (mid2 >> 16u) + (c_mid << 16u);
+      let s1 = t[i + j] + px;
       let c1 = select(0u, 1u, s1 < t[i + j]);
       let s2 = s1 + carry;
       let c2 = select(0u, 1u, s2 < s1);
       t[i + j] = s2;
-      carry = p.y + c1 + c2;
+      carry = py + c1 + c2;
     }
     var hc: u32 = carry;
     for (var k: u32 = i + 8u; k < 16u; k = k + 1u) {
@@ -435,14 +473,19 @@ fn fe_sqr(a_in: array<u32, 8>) -> array<u32, 8> {
   }
   var sq_c: u32 = 0u;
   for (var i: u32 = 0u; i < 8u; i = i + 1u) {
-    let p = mul32_64(a[i], a[i]);
+    let a0i = a0[i]; let a1i = a1[i];
+    let p00 = a0i * a0i; let p01 = a0i * a1i; let p11 = a1i * a1i;
+    let mid1 = p01 + (p00 >> 16u); let mid2 = mid1 + p01;
+    let c_mid = select(0u, 1u, mid2 < mid1);
+    let px = (p00 & 0xFFFFu) | (mid2 << 16u);
+    let py = p11 + (mid2 >> 16u) + (c_mid << 16u);
     let k0 = 2u * i;
-    let s0 = t[k0] + p.x;
+    let s0 = t[k0] + px;
     let c0 = select(0u, 1u, s0 < t[k0]);
     let s0b = s0 + sq_c;
     let c0b = select(0u, 1u, s0b < s0);
     t[k0] = s0b;
-    let s1 = t[k0 + 1u] + p.y;
+    let s1 = t[k0 + 1u] + py;
     let c1 = select(0u, 1u, s1 < t[k0 + 1u]);
     let s1b = s1 + c0 + c0b;
     let c1b = select(0u, 1u, s1b < s1);
@@ -450,9 +493,9 @@ fn fe_sqr(a_in: array<u32, 8>) -> array<u32, 8> {
     sq_c = c1 + c1b;
   }
   return fe_reduce_512(t);
-}
+}`);
 
-fn fe_inv(x: array<u32, 8>) -> array<u32, 8> {
+        lines.push(`fn fe_inv(x: array<u32, 8>) -> array<u32, 8> {
   var x2 = fe_mul(fe_sqr(x), x);
   var x3 = fe_mul(fe_sqr(x2), x);
   var x6 = x3;
@@ -494,6 +537,90 @@ fn fe_inv(x: array<u32, 8>) -> array<u32, 8> {
   t = fe_mul(t, x);
   return t;
 }
+
+fn fe_one() -> array<u32, 8> {
+  var r: array<u32, 8>;
+  r[0] = 1u; r[1] = 0u; r[2] = 0u; r[3] = 0u;
+  r[4] = 0u; r[5] = 0u; r[6] = 0u; r[7] = 0u;
+  return r;
+}`);
+        return lines.join('\n');
+    }
+
+    function buildWgslWorkgroupBatchInv8(prodVarName) {
+        return `  wgOrig[lid] = ${prodVarName};
+  wgProd[lid] = ${prodVarName};
+  workgroupBarrier();
+
+  if ((lid & 7u) == 0u) {
+    let base = lid;
+    var acc = wgProd[base];
+    for (var k: u32 = 1u; k < 8u; k = k + 1u) {
+      acc = fe_mul(acc, wgOrig[base + k]);
+      wgProd[base + k] = acc;
+    }
+    wgChunk[lid >> 3u] = acc;
+  }
+  workgroupBarrier();
+
+  if (lid == 0u) {
+    var cp: array<array<u32, 8>, 8>;
+    cp[0] = wgChunk[0];
+    for (var c: u32 = 1u; c < 8u; c = c + 1u) {
+      cp[c] = fe_mul(cp[c - 1u], wgChunk[c]);
+    }
+    var inv = fe_inv(cp[7]);
+    for (var cc: i32 = 7; cc >= 1; cc = cc - 1) {
+      let c = u32(cc);
+      let origC = wgChunk[c];
+      wgChunk[c] = fe_mul(inv, cp[c - 1u]);
+      inv = fe_mul(inv, origC);
+    }
+    wgChunk[0] = inv;
+  }
+  workgroupBarrier();
+
+  if ((lid & 7u) == 0u) {
+    let base = lid;
+    var inv = wgChunk[lid >> 3u];
+    for (var kk: i32 = 7; kk >= 1; kk = kk - 1) {
+      let k = u32(kk);
+      let origK = wgOrig[base + k];
+      wgProd[base + k] = fe_mul(inv, wgProd[base + k - 1u]);
+      inv = fe_mul(inv, origK);
+    }
+    wgProd[base] = inv;
+  }
+  workgroupBarrier();`;
+    }
+
+    const WGSL_COMMON_PARAMS_AND_BINDINGS = `
+struct Params {
+  target0: u32,
+  target1: u32,
+  target2: u32,
+  target3: u32,
+  target4: u32,
+  stepsPerThread: u32,
+  numThreads: u32,
+  dispatchIdx: u32,
+  bloomMask: u32,
+  useGlvSym: u32,
+  target0Adj: u32,
+  target2Adj: u32,
+};
+
+@group(0) @binding(0) var<uniform> params: Params;
+@group(0) @binding(1) var<storage, read_write> ptX: array<u32>;
+@group(0) @binding(2) var<storage, read_write> ptY: array<u32>;
+@group(0) @binding(3) var<storage, read> jumpX: array<u32>;
+@group(0) @binding(4) var<storage, read> jumpY: array<u32>;
+@group(0) @binding(5) var<storage, read_write> outHit: array<atomic<u32>>;
+`;
+
+    const WGSL_KERNEL = WGSL_COMMON_PARAMS_AND_BINDINGS + `@group(0) @binding(6) var<storage, read> bloom: array<u32>;
+
+` + buildWgslFieldOps(false) + `
 
 fn rotr(x: u32, n: u32) -> u32 { return (x >> n) | (x << (32u - n)); }
 fn rotl(x: u32, n: u32) -> u32 { return (x << n) | (x >> (32u - n)); }
@@ -562,18 +689,11 @@ fn check_point(pfx: u32, px: array<u32, 8>, tid: u32, stepVal: u32) {
   }
 }
 
-fn fe_one() -> array<u32, 8> {
-  var r: array<u32, 8>;
-  r[0] = 1u; r[1] = 0u; r[2] = 0u; r[3] = 0u;
-  r[4] = 0u; r[5] = 0u; r[6] = 0u; r[7] = 0u;
-  return r;
-}
-
-var<workgroup> wgJumpX: array<array<u32, 8>, 9>;
-var<workgroup> wgJumpY: array<array<u32, 8>, 9>;
+var<workgroup> wgJumpX: array<array<u32, 8>, 33>;
+var<workgroup> wgJumpY: array<array<u32, 8>, 33>;
 var<workgroup> wgProd: array<array<u32, 8>, 64>;
 var<workgroup> wgOrig: array<array<u32, 8>, 64>;
-var<workgroup> wgChunk: array<array<u32, 8>, 4>; // Toplam 4.800 byte paylaşımlı SRAM: 64 thread (1.088 anahtar) için TEK fe_inv!
+var<workgroup> wgChunk: array<array<u32, 8>, 8>; // Toplam 6.464 byte paylaşımlı SRAM: 64 thread (4.160 anahtar) için TEK fe_inv!
 
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation_id) lidVec: vec3<u32>) {
@@ -581,10 +701,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
   let lid = lidVec.x;
   let nThreads = params.numThreads;
   let isActive = tid < nThreads;
-  let H = params.stepsPerThread; // HALF_STEPS = 8
+  let H = params.stepsPerThread; // HALF_STEPS = 32
 
-  // 1. AŞAMA: 9 atlama noktasını (1G..8G + dispAdv) bir kez paylaşımlı SRAM'e yükle
-  if (lid < 9u) {
+  // 1. AŞAMA: 33 atlama noktasını (1G..32G + dispAdv) bir kez paylaşımlı SRAM'e yükle
+  if (lid < 33u) {
     let jb = lid * 8u;
     for (var i: u32 = 0u; i < 8u; i = i + 1u) {
       wgJumpX[lid][i] = jumpX[jb + i];
@@ -608,22 +728,27 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
       cy[i] = ptY[idxSoA];
     }
 
-    // Merkez nokta P = (anchorBase + tid*17 + 8)*G -> stepVal = H (8)
+    // Merkez nokta P = (anchorBase + tid*65 + 32)*G -> stepVal = H (32)
     check_point(select(2u, 3u, (cy[0] & 1u) == 1u), cx, tid, H);
 
-    // Tek geçişli ileri Montgomery çarpımı (2-seviyeli yeniden hesaplama kaldırıldı)
-    for (var s: u32 = 0u; s < 8u; s = s + 1u) {
-      var dx = fe_sub(wgJumpX[s], cx);
-      let dxZero = (dx[0] | dx[1] | dx[2] | dx[3] | dx[4] | dx[5] | dx[6] | dx[7]) == 0u;
-      if (dxZero) { dx[0] = 1u; }
-      if (s == 0u) {
-        cArr[0] = dx;
-      } else {
-        cArr[s] = fe_mul(cArr[s - 1u], dx);
+    // 2-Seviyeli Checkpoint ileri Montgomery çarpımı (8 blok x 4 adım -> sadece 8 VGPR cArr[8]!)
+    var runProd = fe_one();
+    for (var b: u32 = 0u; b < 8u; b = b + 1u) {
+      let s0 = b * 4u;
+      for (var k: u32 = 0u; k < 4u; k = k + 1u) {
+        var dx = fe_sub(wgJumpX[s0 + k], cx);
+        let dxZero = (dx[0] | dx[1] | dx[2] | dx[3] | dx[4] | dx[5] | dx[6] | dx[7]) == 0u;
+        if (dxZero) { dx[0] = 1u; }
+        if (b == 0u && k == 0u) {
+          runProd = dx;
+        } else {
+          runProd = fe_mul(runProd, dx);
+        }
       }
+      cArr[b] = runProd;
     }
 
-    dxH = fe_sub(wgJumpX[8], cx);
+    dxH = fe_sub(wgJumpX[32], cx);
     dxHZero = (dxH[0] | dxH[1] | dxH[2] | dxH[3] | dxH[4] | dxH[5] | dxH[6] | dxH[7]) == 0u;
     totalProd = cArr[7];
     if (!dxHZero) {
@@ -631,70 +756,24 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
     }
   }
 
-  // 2. AŞAMA: 64-Thread İşbirlikçi Batch Inversion (4 parça x 16 thread -> 1.088 anahtar için TEK fe_inv!)
-  wgOrig[lid] = totalProd;
-  wgProd[lid] = totalProd;
-  workgroupBarrier();
-
-  if ((lid & 15u) == 0u) {
-    let base = lid;
-    var acc = wgProd[base];
-    for (var k: u32 = 1u; k < 16u; k = k + 1u) {
-      acc = fe_mul(acc, wgOrig[base + k]);
-      wgProd[base + k] = acc;
-    }
-    wgChunk[lid >> 4u] = acc;
-  }
-  workgroupBarrier();
-
-  if (lid == 0u) {
-    let p01 = fe_mul(wgChunk[0], wgChunk[1]);
-    let p012 = fe_mul(p01, wgChunk[2]);
-    let pAll = fe_mul(p012, wgChunk[3]);
-    var inv = fe_inv(pAll);
-    let inv3 = fe_mul(inv, p012);
-    inv = fe_mul(inv, wgChunk[3]);
-    let inv2 = fe_mul(inv, p01);
-    inv = fe_mul(inv, wgChunk[2]);
-    let inv1 = fe_mul(inv, wgChunk[0]);
-    let inv0 = fe_mul(inv, wgChunk[1]);
-    wgChunk[0] = inv0;
-    wgChunk[1] = inv1;
-    wgChunk[2] = inv2;
-    wgChunk[3] = inv3;
-  }
-  workgroupBarrier();
-
-  if ((lid & 15u) == 0u) {
-    let base = lid;
-    var inv = wgChunk[lid >> 4u];
-    for (var kk: i32 = 15; kk >= 1; kk = kk - 1) {
-      let k = u32(kk);
-      let origK = wgOrig[base + k];
-      wgProd[base + k] = fe_mul(inv, wgProd[base + k - 1u]);
-      inv = fe_mul(inv, origK);
-    }
-    wgProd[base] = inv;
-  }
-  workgroupBarrier();
+  // 2. AŞAMA: 64-Thread İşbirlikçi Batch Inversion (8 parça x 8 thread -> 4.160 anahtar için TEK fe_inv!)
+` + buildWgslWorkgroupBatchInv8('totalProd') + `
 
   if (!isActive) { return; }
 
   var invAll = wgProd[lid];
   var nextX: array<u32, 8>;
   var nextY: array<u32, 8>;
-  let jxH = wgJumpX[8];
-  let jyH = wgJumpY[8];
+  let jxH = wgJumpX[32];
+  let jyH = wgJumpY[32];
 
   if (dxHZero) {
     let sameY = (cy[0] == jyH[0] && cy[1] == jyH[1] && cy[2] == jyH[2] && cy[3] == jyH[3] && cy[4] == jyH[4] && cy[5] == jyH[5] && cy[6] == jyH[6] && cy[7] == jyH[7]);
     if (sameY) {
-      var pMod: array<u32, 8>;
-      for (var i: u32 = 0u; i < 8u; i = i + 1u) { pMod[i] = getP(i); }
-      let twoY = fe_sub(cy, fe_sub(pMod, cy));
+      let twoY = fe_add(cy, cy);
       let x2 = fe_sqr(cx);
-      let twoX2 = fe_sub(x2, fe_sub(pMod, x2));
-      let threeX2 = fe_sub(twoX2, fe_sub(pMod, x2));
+      let twoX2 = fe_add(x2, x2);
+      let threeX2 = fe_add(twoX2, x2);
       let lamD = fe_mul(threeX2, fe_inv(twoY));
       nextX = fe_sub(fe_sub(fe_sqr(lamD), cx), cx);
       nextY = fe_sub(fe_mul(lamD, fe_sub(cx, nextX)), cy);
@@ -710,56 +789,74 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
     nextY = fe_sub(fe_mul(lamH, fe_sub(cx, nextX)), cy);
   }
 
-  // 3. AŞAMA: Tek geriye doğru döngü (s = 7..0) — sıfır yeniden hesaplama, simetrik P ± (s+1)G
-  for (var sIdx: i32 = 7; sIdx >= 0; sIdx = sIdx - 1) {
-    let s = u32(sIdx);
-    let jx = wgJumpX[s];
-    let jy = wgJumpY[s];
-    let dx = fe_sub(jx, cx);
-    let dxZero = (dx[0] | dx[1] | dx[2] | dx[3] | dx[4] | dx[5] | dx[6] | dx[7]) == 0u;
-    var invDx: array<u32, 8>;
-    if (s == 0u) {
-      invDx = invAll;
-    } else {
-      invDx = fe_mul(invAll, cArr[s - 1u]);
-      if (!dxZero) {
-        invAll = fe_mul(invAll, dx);
-      }
-    }
-    if (dxZero) {
-      continue;
-    }
-
-    let cxPlusJx = fe_add(cx, jx);
-
-    // 1) P + (s+1)G
-    let dyP = fe_sub(jy, cy);
-    let lamP = fe_mul(dyP, invDx);
-    let nxP = fe_sub(fe_sqr(lamP), cxPlusJx);
-    let nyP = fe_sub(fe_mul(lamP, fe_sub(cx, nxP)), cy);
-    check_point(select(2u, 3u, (nyP[0] & 1u) == 1u), nxP, tid, H + s + 1u);
-
-    // 2) Çift yönlü simetrik P - (s+1)G: AYNI invDx, sıfır ekstra fe_inv ve sıfır fe_sub(p, jy)!
-    let dyM = fe_add(jy, cy);
-    let lamM = fe_mul(dyM, invDx);
-    let nxM = fe_sub(fe_sqr(lamM), cxPlusJx);
-    let negNyM = fe_add(fe_mul(lamM, fe_sub(cx, nxM)), cy);
-    check_point(select(3u, 2u, (negNyM[0] & 1u) == 1u), nxM, tid, H - 1u - s);
-  }
-
+  // Erken ptX/ptY yazımı: geriye dönük hash döngüsü öncesi 16 VGPR serbest bırakır
   for (var i: u32 = 0u; i < 8u; i = i + 1u) {
     let idxSoA = i * nThreads + tid;
     ptX[idxSoA] = nextX[i];
     ptY[idxSoA] = nextY[i];
   }
+
+  // 3. AŞAMA: Kompakt 2-Seviyeli Checkpointed geriye doğru çözme (b = 7..0, k = 3..0) — simetrik P ± (s+1)G
+  for (var bIdx: i32 = 7; bIdx >= 0; bIdx = bIdx - 1) {
+    let b = u32(bIdx);
+    let s0 = b * 4u;
+    var dArr: array<array<u32, 8>, 4>;
+    var mArr: array<array<u32, 8>, 4>;
+    var zArr: array<bool, 4>;
+    for (var k: u32 = 0u; k < 4u; k = k + 1u) {
+      var dk = fe_sub(wgJumpX[s0 + k], cx);
+      let zk = (dk[0] | dk[1] | dk[2] | dk[3] | dk[4] | dk[5] | dk[6] | dk[7]) == 0u;
+      zArr[k] = zk;
+      if (zk) { dk[0] = 1u; }
+      dArr[k] = dk;
+      if (k == 0u) { mArr[0] = dk; } else { mArr[k] = fe_mul(mArr[k - 1u], dk); }
+    }
+    var blockInv: array<u32, 8>;
+    if (b == 0u) {
+      blockInv = invAll;
+    } else {
+      blockInv = fe_mul(invAll, cArr[b - 1u]);
+      invAll = fe_mul(invAll, mArr[3]);
+    }
+    for (var kIdx: i32 = 3; kIdx >= 0; kIdx = kIdx - 1) {
+      let k = u32(kIdx);
+      let s = s0 + k;
+      var invDx: array<u32, 8>;
+      if (k == 0u) {
+        invDx = blockInv;
+      } else {
+        invDx = fe_mul(blockInv, mArr[k - 1u]);
+        blockInv = fe_mul(blockInv, dArr[k]);
+      }
+      if (zArr[k]) { continue; }
+      let jx = wgJumpX[s];
+      let jy = wgJumpY[s];
+      let cxPlusJx = fe_add(cx, jx);
+
+      let dyP = fe_sub(jy, cy);
+      let lamP = fe_mul(dyP, invDx);
+      let nxP = fe_sub(fe_sqr(lamP), cxPlusJx);
+      let nyP = fe_sub(fe_mul(lamP, fe_sub(cx, nxP)), cy);
+      check_point(select(2u, 3u, (nyP[0] & 1u) == 1u), nxP, tid, H + s + 1u);
+
+      let dyM = fe_add(jy, cy);
+      let lamM = fe_mul(dyM, invDx);
+      let nxM = fe_sub(fe_sqr(lamM), cxPlusJx);
+      let negNyM = fe_add(fe_mul(lamM, fe_sub(cx, nxM)), cy);
+      check_point(select(3u, 2u, (negNyM[0] & 1u) == 1u), nxM, tid, H - 1u - s);
+    }
+  }
 }
 `;
 
-    // AMD Radeon RX 550 (GCN 4.0) & Tek-Hedef (#71+) Hızlı Yol Çekirdeği:
-    // - Sadece 1 fe_inv (VGPR baskısı minimum -> CU başına daha yüksek wavefront doluluğu)
-    // - Bloom, GLV-6x, getBeta, dxZero ve point-doubling dalları tamamen çıkarıldı
-    const wgslHeadSplit = WGSL_KERNEL.slice(WGSL_COMMON_PARAMS_AND_BINDINGS.length + '@group(0) @binding(6) var<storage, read> bloom: array<u32>;'.length, WGSL_KERNEL.indexOf('fn rotr('));
-    const WGSL_KERNEL_FAST = WGSL_COMMON_PARAMS_AND_BINDINGS + wgslHeadSplit + `
+    // AMD Radeon RX 550 (GCN 4.0 Wave64) & Tek-Hedef (#71+) Kompakt Hızlı Yol Çekirdeği v151:
+    // - 2-seviyeli checkpoint Montgomery (4.160 anahtar / fe_inv), sıfır VGPR artışı
+    // - 8-chunk x 8-thread işbirlikçi indirgeme + 16-bit hoist fe_mul/simetrik fe_sqr
+    // - RIPEMD-160 round-76 (out2) early-abort + SHA-256 t=0..2 folding, kompakt 3-çağrı-noktalı şader (~48 KB)
+    const WGSL_KERNEL_FAST = WGSL_COMMON_PARAMS_AND_BINDINGS + `
+
+` + buildWgslFieldOps(false) + `
+
 fn rotr(x: u32, n: u32) -> u32 { return (x >> n) | (x << (32u - n)); }
 fn rotl(x: u32, n: u32) -> u32 { return (x << n) | (x >> (32u - n)); }
 fn bswap32(v: u32) -> u32 {
@@ -768,18 +865,11 @@ fn bswap32(v: u32) -> u32 {
 
 ` + buildWgslSha256_33() + '\n\n' + buildWgslRipemd160(true) + `
 
-fn fe_one() -> array<u32, 8> {
-  var r: array<u32, 8>;
-  r[0] = 1u; r[1] = 0u; r[2] = 0u; r[3] = 0u;
-  r[4] = 0u; r[5] = 0u; r[6] = 0u; r[7] = 0u;
-  return r;
-}
-
-var<workgroup> wgJumpX: array<array<u32, 8>, 9>;
-var<workgroup> wgJumpY: array<array<u32, 8>, 9>;
+var<workgroup> wgJumpX: array<array<u32, 8>, 33>;
+var<workgroup> wgJumpY: array<array<u32, 8>, 33>;
 var<workgroup> wgProd: array<array<u32, 8>, 64>;
 var<workgroup> wgOrig: array<array<u32, 8>, 64>;
-var<workgroup> wgChunk: array<array<u32, 8>, 4>;
+var<workgroup> wgChunk: array<array<u32, 8>, 8>;
 
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation_id) lidVec: vec3<u32>) {
@@ -789,7 +879,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
   let isActive = tid < nThreads;
   let H = params.stepsPerThread;
 
-  if (lid < 9u) {
+  if (lid < 33u) {
     let jb = lid * 8u;
     for (var i: u32 = 0u; i < 8u; i = i + 1u) {
       wgJumpX[lid][i] = jumpX[jb + i];
@@ -813,109 +903,87 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
 
     ripemd160_fast(sha256_33(select(2u, 3u, (cy[0] & 1u) == 1u), cx), tid, H);
 
-    for (var s: u32 = 0u; s < 8u; s = s + 1u) {
-      let dx = fe_sub(wgJumpX[s], cx);
-      if (s == 0u) {
-        cArr[0] = dx;
-      } else {
-        cArr[s] = fe_mul(cArr[s - 1u], dx);
+    var runProd = fe_one();
+    for (var b: u32 = 0u; b < 8u; b = b + 1u) {
+      let s0 = b * 4u;
+      for (var k: u32 = 0u; k < 4u; k = k + 1u) {
+        let dx = fe_sub(wgJumpX[s0 + k], cx);
+        if (b == 0u && k == 0u) {
+          runProd = dx;
+        } else {
+          runProd = fe_mul(runProd, dx);
+        }
       }
+      cArr[b] = runProd;
     }
 
-    dxH = fe_sub(wgJumpX[8], cx);
+    dxH = fe_sub(wgJumpX[32], cx);
     totalProd = fe_mul(cArr[7], dxH);
   }
 
-  wgOrig[lid] = totalProd;
-  wgProd[lid] = totalProd;
-  workgroupBarrier();
-
-  if ((lid & 15u) == 0u) {
-    let base = lid;
-    var acc = wgProd[base];
-    for (var k: u32 = 1u; k < 16u; k = k + 1u) {
-      acc = fe_mul(acc, wgOrig[base + k]);
-      wgProd[base + k] = acc;
-    }
-    wgChunk[lid >> 4u] = acc;
-  }
-  workgroupBarrier();
-
-  if (lid == 0u) {
-    let p01 = fe_mul(wgChunk[0], wgChunk[1]);
-    let p012 = fe_mul(p01, wgChunk[2]);
-    let pAll = fe_mul(p012, wgChunk[3]);
-    var inv = fe_inv(pAll);
-    let inv3 = fe_mul(inv, p012);
-    inv = fe_mul(inv, wgChunk[3]);
-    let inv2 = fe_mul(inv, p01);
-    inv = fe_mul(inv, wgChunk[2]);
-    let inv1 = fe_mul(inv, wgChunk[0]);
-    let inv0 = fe_mul(inv, wgChunk[1]);
-    wgChunk[0] = inv0;
-    wgChunk[1] = inv1;
-    wgChunk[2] = inv2;
-    wgChunk[3] = inv3;
-  }
-  workgroupBarrier();
-
-  if ((lid & 15u) == 0u) {
-    let base = lid;
-    var inv = wgChunk[lid >> 4u];
-    for (var kk: i32 = 15; kk >= 1; kk = kk - 1) {
-      let k = u32(kk);
-      let origK = wgOrig[base + k];
-      wgProd[base + k] = fe_mul(inv, wgProd[base + k - 1u]);
-      inv = fe_mul(inv, origK);
-    }
-    wgProd[base] = inv;
-  }
-  workgroupBarrier();
+` + buildWgslWorkgroupBatchInv8('totalProd') + `
 
   if (!isActive) { return; }
 
   var invAll = wgProd[lid];
-  let jxH = wgJumpX[8];
-  let jyH = wgJumpY[8];
+  let jxH = wgJumpX[32];
+  let jyH = wgJumpY[32];
   let invDxH = fe_mul(invAll, cArr[7]);
   invAll = fe_mul(invAll, dxH);
   let dyH = fe_sub(jyH, cy);
   let lamH = fe_mul(dyH, invDxH);
-  var nextX = fe_sub(fe_sub(fe_sqr(lamH), cx), jxH);
-  var nextY = fe_sub(fe_mul(lamH, fe_sub(cx, nextX)), cy);
-
-  for (var sIdx: i32 = 7; sIdx >= 0; sIdx = sIdx - 1) {
-    let s = u32(sIdx);
-    let jx = wgJumpX[s];
-    let jy = wgJumpY[s];
-    let dx = fe_sub(jx, cx);
-    var invDx: array<u32, 8>;
-    if (s == 0u) {
-      invDx = invAll;
-    } else {
-      invDx = fe_mul(invAll, cArr[s - 1u]);
-      invAll = fe_mul(invAll, dx);
-    }
-
-    let cxPlusJx = fe_add(cx, jx);
-
-    let dyP = fe_sub(jy, cy);
-    let lamP = fe_mul(dyP, invDx);
-    let nxP = fe_sub(fe_sqr(lamP), cxPlusJx);
-    let nyP = fe_sub(fe_mul(lamP, fe_sub(cx, nxP)), cy);
-    ripemd160_fast(sha256_33(select(2u, 3u, (nyP[0] & 1u) == 1u), nxP), tid, H + s + 1u);
-
-    let dyM = fe_add(jy, cy);
-    let lamM = fe_mul(dyM, invDx);
-    let nxM = fe_sub(fe_sqr(lamM), cxPlusJx);
-    let negNyM = fe_add(fe_mul(lamM, fe_sub(cx, nxM)), cy);
-    ripemd160_fast(sha256_33(select(3u, 2u, (negNyM[0] & 1u) == 1u), nxM), tid, H - 1u - s);
-  }
+  let nextX = fe_sub(fe_sub(fe_sqr(lamH), cx), jxH);
+  let nextY = fe_sub(fe_mul(lamH, fe_sub(cx, nextX)), cy);
 
   for (var i: u32 = 0u; i < 8u; i = i + 1u) {
     let idxSoA = i * nThreads + tid;
     ptX[idxSoA] = nextX[i];
     ptY[idxSoA] = nextY[i];
+  }
+
+  for (var bIdx: i32 = 7; bIdx >= 0; bIdx = bIdx - 1) {
+    let b = u32(bIdx);
+    let s0 = b * 4u;
+    var dArr: array<array<u32, 8>, 4>;
+    var mArr: array<array<u32, 8>, 4>;
+    for (var k: u32 = 0u; k < 4u; k = k + 1u) {
+      let dk = fe_sub(wgJumpX[s0 + k], cx);
+      dArr[k] = dk;
+      if (k == 0u) { mArr[0] = dk; } else { mArr[k] = fe_mul(mArr[k - 1u], dk); }
+    }
+    var blockInv: array<u32, 8>;
+    if (b == 0u) {
+      blockInv = invAll;
+    } else {
+      blockInv = fe_mul(invAll, cArr[b - 1u]);
+      invAll = fe_mul(invAll, mArr[3]);
+    }
+    for (var kIdx: i32 = 3; kIdx >= 0; kIdx = kIdx - 1) {
+      let k = u32(kIdx);
+      let s = s0 + k;
+      var invDx: array<u32, 8>;
+      if (k == 0u) {
+        invDx = blockInv;
+      } else {
+        invDx = fe_mul(blockInv, mArr[k - 1u]);
+        blockInv = fe_mul(blockInv, dArr[k]);
+      }
+      let jx = wgJumpX[s];
+      let jy = wgJumpY[s];
+      let cxPlusJx = fe_add(cx, jx);
+
+      let dyP = fe_sub(jy, cy);
+      let lamP = fe_mul(dyP, invDx);
+      let nxP = fe_sub(fe_sqr(lamP), cxPlusJx);
+      let nyP = fe_sub(fe_mul(lamP, fe_sub(cx, nxP)), cy);
+      ripemd160_fast(sha256_33(select(2u, 3u, (nyP[0] & 1u) == 1u), nxP), tid, H + s + 1u);
+
+      let dyM = fe_add(jy, cy);
+      let lamM = fe_mul(dyM, invDx);
+      let nxM = fe_sub(fe_sqr(lamM), cxPlusJx);
+      let negNyM = fe_add(fe_mul(lamM, fe_sub(cx, nxM)), cy);
+      ripemd160_fast(sha256_33(select(3u, 2u, (negNyM[0] & 1u) == 1u), nxM), tid, H - 1u - s);
+    }
   }
 }
 `;
@@ -942,210 +1010,13 @@ struct KangParams {
 @group(0) @binding(7) var<storage, read> kJumpDist: array<u32>;
 @group(0) @binding(8) var<storage, read_write> dpOut: array<atomic<u32>>;
 
-fn getP(i: u32) -> u32 {
-  if (i == 0u) { return 0xFFFFFC2Fu; }
-  if (i == 1u) { return 0xFFFFFFFEu; }
-  return 0xFFFFFFFFu;
-}
-fn fe_gte_p(a: ptr<function, array<u32, 8>>) -> bool {
-  let hiAll = ((*a)[7] & (*a)[6] & (*a)[5] & (*a)[4] & (*a)[3] & (*a)[2]) == 0xFFFFFFFFu;
-  let a1 = (*a)[1];
-  return hiAll && (a1 == 0xFFFFFFFFu || (a1 == 0xFFFFFFFEu && (*a)[0] >= 0xFFFFFC2Fu));
-}
-fn fe_sub_p(a: ptr<function, array<u32, 8>>) {
-  var borrow: u32 = 0u;
-  for (var i: u32 = 0u; i < 8u; i = i + 1u) {
-    let ai = (*a)[i]; let pi = getP(i);
-    let sub1 = ai - pi; let b1 = select(0u, 1u, ai < pi);
-    let sub2 = sub1 - borrow; let b2 = select(0u, 1u, sub1 < borrow);
-    (*a)[i] = sub2; borrow = b1 + b2;
-  }
-}
-fn fe_sub(a_in: array<u32, 8>, b_in: array<u32, 8>) -> array<u32, 8> {
-  var a = a_in; var b = b_in;
-  var r: array<u32, 8>; var borrow: u32 = 0u;
-  for (var i: u32 = 0u; i < 8u; i = i + 1u) {
-    let s1 = a[i] - b[i]; let b1 = select(0u, 1u, a[i] < b[i]);
-    let s2 = s1 - borrow; let b2 = select(0u, 1u, s1 < borrow);
-    r[i] = s2; borrow = b1 + b2;
-  }
-  if (borrow != 0u) {
-    var carry: u32 = 0u;
-    for (var i: u32 = 0u; i < 8u; i = i + 1u) {
-      let pi = getP(i);
-      let s1 = r[i] + pi; let c1 = select(0u, 1u, s1 < r[i]);
-      let s2 = s1 + carry; let c2 = select(0u, 1u, s2 < s1);
-      r[i] = s2; carry = c1 + c2;
-    }
-  }
-  return r;
-}
-fn fe_add(a_in: array<u32, 8>, b_in: array<u32, 8>) -> array<u32, 8> {
-  var a = a_in; var b = b_in;
-  var r: array<u32, 8>;
-  var carry: u32 = 0u;
-  for (var i: u32 = 0u; i < 8u; i = i + 1u) {
-    let s1 = a[i] + b[i];
-    let c1 = select(0u, 1u, s1 < a[i]);
-    let s2 = s1 + carry;
-    let c2 = select(0u, 1u, s2 < s1);
-    r[i] = s2;
-    carry = c1 + c2;
-  }
-  if (carry != 0u || fe_gte_p(&r)) {
-    fe_sub_p(&r);
-  }
-  return r;
-}
-
-fn mul32_977(a: u32) -> vec2<u32> {
-  let lo = (a & 0xFFFFu) * 977u;
-  let hi = (a >> 16u) * 977u + (lo >> 16u);
-  return vec2<u32>((lo & 0xFFFFu) | (hi << 16u), hi >> 16u);
-}
-
-fn mul32_64(a: u32, b: u32) -> vec2<u32> {
-  let a0 = a & 0xFFFFu; let a1 = a >> 16u; let b0 = b & 0xFFFFu; let b1 = b >> 16u;
-  let p00 = a0 * b0; let p01 = a0 * b1; let p10 = a1 * b0; let p11 = a1 * b1;
-  let mid1 = p01 + (p00 >> 16u); let mid2 = mid1 + p10;
-  let c_mid = select(0u, 1u, mid2 < mid1);
-  return vec2<u32>((p00 & 0xFFFFu) | (mid2 << 16u), p11 + (mid2 >> 16u) + (c_mid << 16u));
-}
-fn fe_reduce_512(t_in: array<u32, 16>) -> array<u32, 8> {
-  var t = t_in; var r: array<u32, 8>;
-  for (var i: u32 = 0u; i < 8u; i = i + 1u) { r[i] = t[i]; }
-  var c977: u32 = 0u;
-  for (var i: u32 = 0u; i < 8u; i = i + 1u) {
-    let p = mul32_977(t[8u + i]);
-    let s1 = r[i] + p.x; let c1 = select(0u, 1u, s1 < r[i]);
-    let s2 = s1 + c977; let c2 = select(0u, 1u, s2 < s1);
-    r[i] = s2; c977 = p.y + c1 + c2;
-  }
-  var csh: u32 = 0u;
-  for (var i: u32 = 1u; i < 8u; i = i + 1u) {
-    let v = t[7u + i];
-    let s1 = r[i] + v; let c1 = select(0u, 1u, s1 < r[i]);
-    let s2 = s1 + csh; let c2 = select(0u, 1u, s2 < s1);
-    r[i] = s2; csh = c1 + c2;
-  }
-  let top = c977 + csh; let ft = mul32_977(top); let f15 = mul32_977(t[15]);
-  let s0 = r[0] + ft.x; var cy0 = select(0u, 1u, s0 < r[0]);
-  let s0b = s0 + f15.x; cy0 = cy0 + select(0u, 1u, s0b < s0); r[0] = s0b;
-  let add1 = ft.y + cy0; var cy1 = select(0u, 1u, add1 < ft.y);
-  let add1b = add1 + top; cy1 = cy1 + select(0u, 1u, add1b < add1);
-  let add1c = add1b + f15.y; cy1 = cy1 + select(0u, 1u, add1c < add1b);
-  let add1d = add1c + t[15]; cy1 = cy1 + select(0u, 1u, add1d < add1c);
-  let s1 = r[1] + add1d; cy1 = cy1 + select(0u, 1u, s1 < r[1]); r[1] = s1;
-  var cy2 = cy1;
-  for (var i: u32 = 2u; i < 8u; i = i + 1u) {
-    let sn = r[i] + cy2; cy2 = select(0u, 1u, sn < r[i]); r[i] = sn;
-  }
-  if (cy2 != 0u) {
-    let f2 = mul32_977(cy2); let sn0 = r[0] + f2.x; let c2b = select(0u, 1u, sn0 < r[0]); r[0] = sn0;
-    let a1 = r[1] + f2.y; var c1w = select(0u, 1u, a1 < r[1]);
-    let b1 = a1 + cy2; c1w = c1w + select(0u, 1u, b1 < a1);
-    let d1 = b1 + c2b; c1w = c1w + select(0u, 1u, d1 < b1); r[1] = d1;
-    for (var i: u32 = 2u; i < 8u; i = i + 1u) {
-      let sn = r[i] + c1w; c1w = select(0u, 1u, sn < r[i]); r[i] = sn;
-    }
-  }
-  if (fe_gte_p(&r)) { fe_sub_p(&r); }
-  return r;
-}
-fn fe_mul(a_in: array<u32, 8>, b_in: array<u32, 8>) -> array<u32, 8> {
-  var a = a_in; var b = b_in;
-  var t: array<u32, 16>;
-  for (var k: u32 = 0u; k < 16u; k = k + 1u) { t[k] = 0u; }
-  for (var i: u32 = 0u; i < 8u; i = i + 1u) {
-    var carry: u32 = 0u; let ai = a[i];
-    for (var j: u32 = 0u; j < 8u; j = j + 1u) {
-      let p = mul32_64(ai, b[j]);
-      let s1 = t[i + j] + p.x; let c1 = select(0u, 1u, s1 < t[i + j]);
-      let s2 = s1 + carry; let c2 = select(0u, 1u, s2 < s1);
-      t[i + j] = s2; carry = p.y + c1 + c2;
-    }
-    t[i + 8u] = t[i + 8u] + carry;
-  }
-  return fe_reduce_512(t);
-}
-fn fe_sqr(a_in: array<u32, 8>) -> array<u32, 8> {
-  var a = a_in;
-  var t: array<u32, 16>;
-  for (var k: u32 = 0u; k < 16u; k = k + 1u) { t[k] = 0u; }
-  for (var i: u32 = 0u; i < 7u; i = i + 1u) {
-    var carry: u32 = 0u;
-    let ai = a[i];
-    for (var j: u32 = i + 1u; j < 8u; j = j + 1u) {
-      let p = mul32_64(ai, a[j]);
-      let s1 = t[i + j] + p.x;
-      let c1 = select(0u, 1u, s1 < t[i + j]);
-      let s2 = s1 + carry;
-      let c2 = select(0u, 1u, s2 < s1);
-      t[i + j] = s2;
-      carry = p.y + c1 + c2;
-    }
-    var hc: u32 = carry;
-    for (var k: u32 = i + 8u; k < 16u; k = k + 1u) {
-      let sk = t[k] + hc;
-      hc = select(0u, 1u, sk < t[k]);
-      t[k] = sk;
-    }
-  }
-  var dbl_c: u32 = 0u;
-  for (var k: u32 = 1u; k < 16u; k = k + 1u) {
-    let tk = t[k];
-    t[k] = (tk << 1u) | dbl_c;
-    dbl_c = tk >> 31u;
-  }
-  var sq_c: u32 = 0u;
-  for (var i: u32 = 0u; i < 8u; i = i + 1u) {
-    let p = mul32_64(a[i], a[i]);
-    let k0 = 2u * i;
-    let s0 = t[k0] + p.x;
-    let c0 = select(0u, 1u, s0 < t[k0]);
-    let s0b = s0 + sq_c;
-    let c0b = select(0u, 1u, s0b < s0);
-    t[k0] = s0b;
-    let s1 = t[k0 + 1u] + p.y;
-    let c1 = select(0u, 1u, s1 < t[k0 + 1u]);
-    let s1b = s1 + c0 + c0b;
-    let c1b = select(0u, 1u, s1b < s1);
-    t[k0 + 1u] = s1b;
-    sq_c = c1 + c1b;
-  }
-  return fe_reduce_512(t);
-}
-fn fe_inv(x: array<u32, 8>) -> array<u32, 8> {
-  var x2 = fe_mul(fe_sqr(x), x); var x3 = fe_mul(fe_sqr(x2), x);
-  var x6 = x3; for (var i: u32 = 0u; i < 3u; i = i + 1u) { x6 = fe_sqr(x6); } x6 = fe_mul(x6, x3);
-  var x9 = x6; for (var i: u32 = 0u; i < 3u; i = i + 1u) { x9 = fe_sqr(x9); } x9 = fe_mul(x9, x3);
-  var x11 = x9; for (var i: u32 = 0u; i < 2u; i = i + 1u) { x11 = fe_sqr(x11); } x11 = fe_mul(x11, x2);
-  var x22 = x11; for (var i: u32 = 0u; i < 11u; i = i + 1u) { x22 = fe_sqr(x22); } x22 = fe_mul(x22, x11);
-  var x44 = x22; for (var i: u32 = 0u; i < 22u; i = i + 1u) { x44 = fe_sqr(x44); } x44 = fe_mul(x44, x22);
-  var x88 = x44; for (var i: u32 = 0u; i < 44u; i = i + 1u) { x88 = fe_sqr(x88); } x88 = fe_mul(x88, x44);
-  var x176 = x88; for (var i: u32 = 0u; i < 88u; i = i + 1u) { x176 = fe_sqr(x176); } x176 = fe_mul(x176, x88);
-  var x220 = x176; for (var i: u32 = 0u; i < 44u; i = i + 1u) { x220 = fe_sqr(x220); } x220 = fe_mul(x220, x44);
-  var x223 = x220; for (var i: u32 = 0u; i < 3u; i = i + 1u) { x223 = fe_sqr(x223); } x223 = fe_mul(x223, x3);
-  var t = x223;
-  for (var i: u32 = 0u; i < 23u; i = i + 1u) { t = fe_sqr(t); } t = fe_mul(t, x22);
-  for (var i: u32 = 0u; i < 5u; i = i + 1u) { t = fe_sqr(t); } t = fe_mul(t, x);
-  for (var i: u32 = 0u; i < 3u; i = i + 1u) { t = fe_sqr(t); } t = fe_mul(t, x2);
-  for (var i: u32 = 0u; i < 2u; i = i + 1u) { t = fe_sqr(t); } t = fe_mul(t, x);
-  return t;
-}
-
-fn fe_one() -> array<u32, 8> {
-  var r: array<u32, 8>;
-  r[0] = 1u; r[1] = 0u; r[2] = 0u; r[3] = 0u;
-  r[4] = 0u; r[5] = 0u; r[6] = 0u; r[7] = 0u;
-  return r;
-}
+` + buildWgslFieldOps(true) + `
 
 var<workgroup> wgJumpX: array<array<u32, 8>, 64>;
 var<workgroup> wgJumpY: array<array<u32, 8>, 64>;
 var<workgroup> wgProd: array<array<u32, 8>, 64>;
 var<workgroup> wgOrig: array<array<u32, 8>, 64>;
-var<workgroup> wgChunk: array<array<u32, 8>, 4>; // Toplam 8.320 byte paylaşımlı SRAM: 512 kanguru için TEK fe_inv!
+var<workgroup> wgChunk: array<array<u32, 8>, 8>; // Toplam 8.448 byte paylaşımlı SRAM: 512 kanguru için TEK fe_inv!
 
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation_id) lidVec: vec3<u32>) {
@@ -1209,52 +1080,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
       prodThread = cArr[${KANG_PER_THREAD - 1}];
     }
 
-    // 64-Thread İşbirlikçi Batch Inversion: 512 kanguru için TEK fe_inv!
-    wgOrig[lid] = prodThread;
-    wgProd[lid] = prodThread;
-    workgroupBarrier();
-
-    if ((lid & 15u) == 0u) {
-      let base = lid;
-      var acc = wgProd[base];
-      for (var m: u32 = 1u; m < 16u; m = m + 1u) {
-        acc = fe_mul(acc, wgOrig[base + m]);
-        wgProd[base + m] = acc;
-      }
-      wgChunk[lid >> 4u] = acc;
-    }
-    workgroupBarrier();
-
-    if (lid == 0u) {
-      let p01 = fe_mul(wgChunk[0], wgChunk[1]);
-      let p012 = fe_mul(p01, wgChunk[2]);
-      let pAll = fe_mul(p012, wgChunk[3]);
-      var inv = fe_inv(pAll);
-      let inv3 = fe_mul(inv, p012);
-      inv = fe_mul(inv, wgChunk[3]);
-      let inv2 = fe_mul(inv, p01);
-      inv = fe_mul(inv, wgChunk[2]);
-      let inv1 = fe_mul(inv, wgChunk[0]);
-      let inv0 = fe_mul(inv, wgChunk[1]);
-      wgChunk[0] = inv0;
-      wgChunk[1] = inv1;
-      wgChunk[2] = inv2;
-      wgChunk[3] = inv3;
-    }
-    workgroupBarrier();
-
-    if ((lid & 15u) == 0u) {
-      let base = lid;
-      var inv = wgChunk[lid >> 4u];
-      for (var mm: i32 = 15; mm >= 1; mm = mm - 1) {
-        let m = u32(mm);
-        let origM = wgOrig[base + m];
-        wgProd[base + m] = fe_mul(inv, wgProd[base + m - 1u]);
-        inv = fe_mul(inv, origM);
-      }
-      wgProd[base] = inv;
-    }
-    workgroupBarrier();
+    // 64-Thread İşbirlikçi Batch Inversion (8 parça x 8 thread -> 512 kanguru için TEK fe_inv!)
+` + buildWgslWorkgroupBatchInv8('prodThread') + `
 
     if (isActive) {
       var invAll = wgProd[lid];
@@ -1281,8 +1108,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
           let ajx = wgJumpX[altJi];
           var ajy = wgJumpY[altJi];
           if (jNeg[k] != 0u) {
-            var zp: array<u32, 8>;
-            for (var i: u32 = 0u; i < 8u; i = i + 1u) { zp[i] = getP(i); }
+            let zp = array<u32, 8>(0xFFFFFC2Fu, 0xFFFFFFFEu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu);
             ajy = fe_sub(zp, ajy);
           }
           let adx = fe_sub(ajx, kx[k]);
@@ -1312,8 +1138,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
         } else {
         var jy = wgJumpY[ji];
         if (jNeg[k] != 0u) {
-          var zp: array<u32, 8>;
-          for (var i: u32 = 0u; i < 8u; i = i + 1u) { zp[i] = getP(i); }
+          let zp = array<u32, 8>(0xFFFFFC2Fu, 0xFFFFFFFEu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu);
           jy = fe_sub(zp, jy);
         }
         let dy = fe_sub(jy, ky[k]);
@@ -1329,8 +1154,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
           let ejx = wgJumpX[escJi];
           var ejy = wgJumpY[escJi];
           if (jNeg[k] != 0u) {
-            var zp: array<u32, 8>;
-            for (var i: u32 = 0u; i < 8u; i = i + 1u) { zp[i] = getP(i); }
+            let zp = array<u32, 8>(0xFFFFFC2Fu, 0xFFFFFFFEu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu);
             ejy = fe_sub(zp, ejy);
           }
           let edx = fe_sub(ejx, nx);
@@ -1816,6 +1640,52 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
         });
     }
 
+    function resolveWebGpuScanPlan(cfg) {
+        const customList = (cfg && Array.isArray(cfg.customHash160List)) ? cfg.customHash160List : [];
+        const hasCustomBloom = customList.length > 0;
+        let targets = [];
+        if (cfg && cfg.isCircularMode && Array.isArray(cfg.unsolvedList) && cfg.unsolvedList.length > 0) {
+            targets = cfg.unsolvedList.filter(p => !p.isUncompressed && (p.targetHash160 || hasCustomBloom));
+        } else if (cfg && cfg.activeTarget && !cfg.activeTarget.isUncompressed && (cfg.activeTarget.targetHash160 || hasCustomBloom)) {
+            targets = [cfg.activeTarget];
+        }
+        const unsolvedBloom = [];
+        if (targets.length > 0 && cfg && Array.isArray(cfg.unsolvedList) && cfg.unsolvedList.length > 1) {
+            const singleTargetOnly = (!cfg.isCircularMode && targets.length === 1);
+            const activeTgt = singleTargetOnly ? targets[0] : null;
+            const activeTgtH160 = activeTgt ? String(activeTgt.targetHash160 || '').toLowerCase() : '';
+            const activeMin = activeTgt ? BigInt('0x' + (activeTgt.start || '1').replace(/^0x/i, '')) : 0n;
+            const activeMax = activeTgt ? BigInt('0x' + (activeTgt.end || '1').replace(/^0x/i, '')) : SECP_N;
+            for (let ui = 0; ui < cfg.unsolvedList.length; ui++) {
+                const up = cfg.unsolvedList[ui];
+                if (!up || up.isUncompressed || !up.targetHash160) continue;
+                if (singleTargetOnly) {
+                    if (String(up.targetHash160).toLowerCase() === activeTgtH160) continue;
+                    try {
+                        const uStart = BigInt('0x' + (up.start || '1').replace(/^0x/i, ''));
+                        const uEnd = BigInt('0x' + (up.end || '1').replace(/^0x/i, ''));
+                        if (uEnd < activeMin || uStart > activeMax) continue;
+                    } catch (_) {}
+                }
+                unsolvedBloom.push(up.targetHash160);
+            }
+        }
+        const combinedBloomList = hasCustomBloom
+            ? (unsolvedBloom.length > 0 ? customList.concat(unsolvedBloom) : customList)
+            : unsolvedBloom;
+        return { targets, customList, hasCustomBloom, unsolvedBloom, combinedBloomList };
+    }
+
+    function decodeWebGpuGlvSubKey(baseKey, subKind) {
+        const baseMod = baseKey % SECP_N;
+        if (subKind === 1) return baseMod === 0n ? 0n : (SECP_N - baseMod);
+        if (subKind === 2) return (SECP_LAMBDA * baseMod) % SECP_N;
+        if (subKind === 3) return SECP_N - ((SECP_LAMBDA * baseMod) % SECP_N);
+        if (subKind === 4) return (SECP_LAMBDA2 * baseMod) % SECP_N;
+        if (subKind === 5) return SECP_N - ((SECP_LAMBDA2 * baseMod) % SECP_N);
+        return baseKey;
+    }
+
     class SiriusWebGpuScanner {
         constructor() {
             this.device = null;
@@ -2011,7 +1881,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                         this.pipeFast = null;
                     }
 
-                    // Precompute 1G .. 8G (HALF_STEPS), and slot 8 = (NUM_THREADS * STEPS_PER_THREAD) * G to advance to next dispatch
+                    // Precompute 1G .. 32G (HALF_STEPS), and slot 32 = (NUM_THREADS * STEPS_PER_THREAD) * G to advance to next dispatch
                     const jumpXArr = new Uint32Array(JUMP_SLOTS * 8);
                     const jumpYArr = new Uint32Array(JUMP_SLOTS * 8);
                     let cur = [GX, GY];
@@ -2223,46 +2093,16 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                     const ok = await this.init();
                     if (!ok || !this.running || mySession !== this._sessionId) return;
 
-                    // Build target list (filter compressed targets with valid hash160)
-                    let targets = [];
-                    if (cfg && cfg.isCircularMode && Array.isArray(cfg.unsolvedList) && cfg.unsolvedList.length > 0) {
-                        targets = cfg.unsolvedList.filter(p => !p.isUncompressed && p.targetHash160);
-                    } else if (cfg && cfg.activeTarget && !cfg.activeTarget.isUncompressed && cfg.activeTarget.targetHash160) {
-                        targets = [cfg.activeTarget];
-                    }
+                    // Build target list (supports compressed Hash160 targets AND Bloom-only #ilave custom pools)
+                    const plan = resolveWebGpuScanPlan(cfg);
+                    const targets = plan.targets;
                     if (targets.length === 0) {
                         return;
                     }
 
                     // Çoklu-Hedef Bloom: Özel havuz + çözülmemiş tüm bulmacalar (O(N/K) sıfır ekstra EC/Hash maliyeti!)
-                    const customList = (cfg && Array.isArray(cfg.customHash160List)) ? cfg.customHash160List : [];
-                    const hasCustomBloom = customList.length > 0;
-                    const unsolvedBloom = [];
-                    if (cfg && Array.isArray(cfg.unsolvedList) && cfg.unsolvedList.length > 1) {
-                        // Yalnızca aktif hedef aralığıyla gerçekten kesişen diğer çözülmemiş bulmacaları Bloom'a al!
-                        // Böylece tek hedef (ör. #71) taramasında gereksiz 2 MB VRAM Bloom okumaları kalkar ve RIPEMD-160 Early-Abort aktifleşir.
-                        const singleTargetOnly = (!cfg.isCircularMode && targets.length === 1);
-                        const activeTgt = singleTargetOnly ? targets[0] : null;
-                        const activeTgtH160 = activeTgt ? String(activeTgt.targetHash160 || '').toLowerCase() : '';
-                        const activeMin = activeTgt ? BigInt('0x' + (activeTgt.start || '1').replace(/^0x/i, '')) : 0n;
-                        const activeMax = activeTgt ? BigInt('0x' + (activeTgt.end || '1').replace(/^0x/i, '')) : SECP_N;
-                        for (let ui = 0; ui < cfg.unsolvedList.length; ui++) {
-                            const up = cfg.unsolvedList[ui];
-                            if (!up || up.isUncompressed || !up.targetHash160) continue;
-                            if (singleTargetOnly) {
-                                if (String(up.targetHash160).toLowerCase() === activeTgtH160) continue;
-                                try {
-                                    const uStart = BigInt('0x' + (up.start || '1').replace(/^0x/i, ''));
-                                    const uEnd = BigInt('0x' + (up.end || '1').replace(/^0x/i, ''));
-                                    if (uEnd < activeMin || uStart > activeMax) continue;
-                                } catch (_) {}
-                            }
-                            unsolvedBloom.push(up.targetHash160);
-                        }
-                    }
-                    const combinedBloomList = hasCustomBloom
-                        ? (unsolvedBloom.length > 0 ? customList.concat(unsolvedBloom) : customList)
-                        : unsolvedBloom;
+                    const hasCustomBloom = plan.hasCustomBloom;
+                    const combinedBloomList = plan.combinedBloomList;
                     const hasBloom = Boolean(combinedBloomList.length > 0 && this._uploadBloom(combinedBloomList));
                     const bloomMaskVal = hasBloom ? BLOOM_MASK : 0;
                     const useGlvSymVal = hasCustomBloom ? 1 : 0;
@@ -2311,7 +2151,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                             return;
                         }
                         this._tinySkipCount = 0;
-                        const hWords = hash160HexToU32x5(tgt.targetHash160);
+                        const hasExactTarget = Boolean(tgt.targetHash160 && String(tgt.targetHash160).trim().length === 40);
+                        const hWords = hasExactTarget ? hash160HexToU32x5(tgt.targetHash160) : new Uint32Array([0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF]);
 
                         // Disjoint WebGPU anchor synchronized with CPU focus/seeding (never overlaps worker #0 at minK)
                         const isSmallRange = rangeLen <= 268435456n;
@@ -2362,6 +2203,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
 
                         const bswap32 = (v) => (((v & 0xFF) << 24) | ((v & 0xFF00) << 8) | ((v >>> 8) & 0xFF00) | (v >>> 24)) >>> 0;
                         const target0Adj = (bswap32(hWords[0]) - 0xEFCDAB89) >>> 0;
+                        const target2Adj = (bswap32(hWords[2]) - 0x10325476) >>> 0;
                         const activePipe = (!hasBloom && !useGlvSymVal && minK >= 16777216n && maxK < (SECP_N - 16777216n) && this.pipeFast) ? this.pipeFast : this.pipe;
 
                         const submitGpuBatch = (bufIdx, bAnchor, bDispatches) => {
@@ -2380,7 +2222,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                                 paramBatchArr[base + 8] = bloomMaskVal;
                                 paramBatchArr[base + 9] = useGlvSymVal;
                                 paramBatchArr[base + 10] = target0Adj;
-                                paramBatchArr[base + 11] = 0;
+                                paramBatchArr[base + 11] = target2Adj;
                             }
                             // Tek writeBuffer + Tek CommandEncoder + Tek queue.submit (16x sürücü ek yükünü ortadan kaldırır)
                             this.device.queue.writeBuffer(this.pBuf, 0, paramBatchArr, 0, bDispatches * 64);
@@ -2465,17 +2307,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                                 const stepVal = hPacked & 0xFFFF;
                                 const subKind = (hPacked >>> 16) & 0xFFFF;
                                 const baseKey = batchAnchor + BigInt(hDisp) * BigInt(keysPerDisp) + BigInt(hTid) * BigInt(STEPS_PER_THREAD) + BigInt(stepVal);
-                                const baseMod = baseKey % SECP_N;
-                                let foundKey = baseKey;
-                                if (subKind === 1) foundKey = baseMod === 0n ? 0n : (SECP_N - baseMod);
-                                else if (subKind === 2) foundKey = (SECP_LAMBDA * baseMod) % SECP_N;
-                                else if (subKind === 3) foundKey = SECP_N - ((SECP_LAMBDA * baseMod) % SECP_N);
-                                else if (subKind === 4) foundKey = (SECP_LAMBDA2 * baseMod) % SECP_N;
-                                else if (subKind === 5) foundKey = SECP_N - ((SECP_LAMBDA2 * baseMod) % SECP_N);
-                                return { foundKey, subKind };
+                                return { foundKey: decodeWebGpuGlvSubKey(baseKey, subKind), subKind };
                             };
 
-                            if (hit[0] === 1) {
+                            if (hit[0] === 1 && hasExactTarget) {
                                 const { foundKey, subKind } = decodeHitKey(hit[1], hit[2], hit[3]);
                                 if (foundKey >= 1n && foundKey < SECP_N && (subKind !== 0 || (foundKey >= minK && foundKey <= maxK))) {
                                     if (nextPending) { inflightNext = null; try { await nextPending.mapPromise; readBufs[nextPending.bufIdx].unmap(); } catch (_) {} }
@@ -2916,6 +2751,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
 
     global.SiriusWebGpuSeedHelper = {
         computeWebGpuAnchorBase, gpuVanDerCorput32, resolveWebGpuTargetCursor, saveWebGpuTargetCursor,
+        resolveWebGpuScanPlan, decodeWebGpuGlvSubKey,
         batchAdvancePoints, pointAddAffine, scalarMul, modInv,
         HALF_STEPS, STEPS_PER_THREAD, MAX_THREADS, INTENSITY_MAP,
         hash160HexToU32x5,
