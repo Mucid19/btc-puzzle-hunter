@@ -19,6 +19,10 @@
     const SECP_N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141n;
     const GX = 0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798n;
     const GY = 0x483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8n;
+    const SECP_BETA = 0x7ae96a2b657c07106e64479eac3434e99cf0497512f58995c1396c28719501een;
+    const SECP_BETA2 = (SECP_BETA * SECP_BETA) % SECP_P;
+    const SECP_LAMBDA = 0x5363ad4cc05c30e0a5261c028812645a122e22ea20816678df02967c1b23bd72n;
+    const SECP_LAMBDA2 = (SECP_LAMBDA * SECP_LAMBDA) % SECP_N;
 
     const M26 = 0x3FFFFFF;
     const M22 = 0x03FFFFF;
@@ -229,7 +233,7 @@
     const PACK_LO_HI_SHUFFLE = [0, 1, 2, 3, 8, 9, 10, 11, 16, 17, 18, 19, 24, 25, 26, 27];
     const BSWAP32_SHUFFLE = [3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12];
 
-    function getMemoryLayout(batchB, multiTarget = false) {
+    function getMemoryLayout(batchB, multiTarget = false, orbitD6 = false) {
         ensure(batchB >= 16 && batchB <= 1024 && (batchB & (batchB - 1)) === 0, 'batchB must be power of 2 in [16..1024]');
         const FE4 = 160;
         const FE4_9 = 144;
@@ -286,14 +290,19 @@
         const GY_TABLE = alloc(batchB * 36);
         const DX_BUF = alloc((batchB + 1) * FE4_9);
         const PROD_BUF = alloc((batchB + 1) * FE4_9);
+        const SCR_NX_B1 = orbitD6 ? alloc(FE4_9) : 0;
+        const SCR_NX_B2 = orbitD6 ? alloc(FE4_9) : 0;
+        const CONST_BETA = orbitD6 ? alloc(FE4_9) : 0;
+        const CONST_BETA2 = orbitD6 ? alloc(FE4_9) : 0;
         const TOTAL_BYTES = off;
 
         return {
-            batchB, FE4, FE4_9, multiTarget: Boolean(multiTarget), MAX_MATCHES, BLOOM_BUF, BLOOM_BYTES,
+            batchB, FE4, FE4_9, multiTarget: Boolean(multiTarget), orbitD6: Boolean(orbitD6),
+            MAX_MATCHES, BLOOM_BUF, BLOOM_BYTES,
             ANCHOR_X, ANCHOR_Y, ADV_X, ADV_Y,
             SCR_DY, SCR_LAM, SCR_NX, SCR_NY, SCR_DX_ADV, SCR_ACC_INV,
             SCR_INV_DX, SCR_ADV_INV, SCR_DY_M, SCR_LAM_M, SCR_NX_M, SCR_NY_M,
-            SCR_TMP0, SCR_TMP1,
+            SCR_TMP0, SCR_TMP1, SCR_NX_B1, SCR_NX_B2, CONST_BETA, CONST_BETA2,
             INV_X2, INV_X3, INV_X6, INV_X9, INV_X11, INV_X22, INV_X44,
             INV_X88, INV_X176, INV_X220, INV_X223, INV_ACC,
             UT_A, UT_B, UT_OUT, UT_PFX,
@@ -861,12 +870,13 @@
             }
         };
 
-        const emitRmdOneSide = (j, isRight) => {
+        const emitRmdOneSide = (j, isRight, hoistedPhase = -1) => {
             const [a, b, c, d, e] = rmdRegs;
-            const fnId = isRight ? (4 - Math.floor(j / 16)) : Math.floor(j / 16);
+            const phase = Math.floor(j / 16);
+            const fnId = isRight ? (4 - phase) : phase;
             const zIdx = isRight ? RMD_ZR[j] : RMD_ZL[j];
             const s = isRight ? RMD_SR[j] : RMD_SL[j];
-            const kVal = isRight ? RMD_KR[Math.floor(j / 16)] : RMD_KL[Math.floor(j / 16)];
+            const kVal = isRight ? RMD_KR[phase] : RMD_KL[phase];
             const xConst = X_CONST[zIdx];
 
             fb.localGet(a);
@@ -883,7 +893,8 @@
                 fb.localGet(X[zIdx]);
                 fb.i32x4Add();
                 if (kVal !== 0) {
-                    fb.vSplat32(kVal | 0);
+                    if (hoistedPhase === phase) fb.localGet(tmp1);
+                    else fb.vSplat32(kVal | 0);
                     fb.i32x4Add();
                 }
             }
@@ -902,12 +913,34 @@
 
         const saveLeftAndRunRightAndFinish = () => {
             initRmdSide();
-            for (let j = 0; j < 77; j++) emitRmdOneSide(j, false);
+            let curPhaseL = -1;
+            for (let j = 0; j < 77; j++) {
+                const ph = j >> 4;
+                if (ph !== curPhaseL) {
+                    curPhaseL = ph;
+                    if (RMD_KL[ph] !== 0) {
+                        fb.vSplat32(RMD_KL[ph] | 0);
+                        fb.localSet(tmp1);
+                    }
+                }
+                emitRmdOneSide(j, false, RMD_KL[ph] !== 0 ? ph : -1);
+            }
             emitRol32Vec(fb, rmdRegs[1], 10);
             fb.localSet(eLeftSave);
 
             initRmdSide();
-            for (let j = 0; j < 76; j++) emitRmdOneSide(j, true);
+            let curPhaseR = -1;
+            for (let j = 0; j < 76; j++) {
+                const ph = j >> 4;
+                if (ph !== curPhaseR) {
+                    curPhaseR = ph;
+                    if (RMD_KR[ph] !== 0) {
+                        fb.vSplat32(RMD_KR[ph] | 0);
+                        fb.localSet(tmp1);
+                    }
+                }
+                emitRmdOneSide(j, true, RMD_KR[ph] !== 0 ? ph : -1);
+            }
 
             fb.localGet(eLeftSave);
             emitRol32Vec(fb, rmdRegs[1], 10);
@@ -948,7 +981,22 @@
                     fb.i32Shl();
                     fb.i32And();
                     fb.ifVoid();
+                    fb.localGet(wLoc); fb.i32Const(7); fb.i32ShrU();
+                    fb.localGet(wLoc); fb.i32Const(0x85EBCA6B | 0); fb.i32Mul();
+                    fb.i32Xor();
+                    fb.i32Const(0x3FFFFF); fb.i32And();
+                    fb.localTee(idxLoc);
+                    fb.i32Const(5); fb.i32ShrU();
+                    fb.i32Const(2); fb.i32Shl();
+                    fb.i32Const(mem.BLOOM_BUF); fb.i32Add();
+                    fb.i32Load(0);
+                    fb.i32Const(1);
+                    fb.localGet(idxLoc); fb.i32Const(31); fb.i32And();
+                    fb.i32Shl();
+                    fb.i32And();
+                    fb.ifVoid();
                     fb.localGet(outMask); fb.i32Const(1 << ln); fb.i32Or(); fb.localSet(outMask);
+                    fb.end();
                     fb.end();
                     fb.end();
                 }
@@ -1304,9 +1352,9 @@
         fb.localSet(limbs[2]);
     }
 
-    function emitCanon9Limbs(fb, limbs, t, cLocal, tmp, m29, m24, onlyLimb0 = false) {
+    function emitCanon9Limbs(fb, limbs, t, cLocal, tmp, m29, m24, onlyLimb0 = false, oneFold = false) {
         emitFold9Limbs(fb, limbs, cLocal, tmp, m29, m24);
-        emitFold9Limbs(fb, limbs, cLocal, tmp, m29, m24);
+        if (!oneFold) emitFold9Limbs(fb, limbs, cLocal, tmp, m29, m24);
 
         fb.localGet(limbs[0]); fb.vSplat32(977); fb.i32x4Add();
         fb.localTee(tmp); fb.localGet(m29); fb.vAnd(); fb.localSet(t[0]);
@@ -1385,7 +1433,7 @@
         for (let i = 0; i < 9; i++) {
             fb.localGet(0); fb.vLoad(i * 16); fb.localSet(a[i]);
         }
-        emitCanon9Limbs(fb, a, t, c, tmp, m29, m24, false);
+        emitCanon9Limbs(fb, a, t, c, tmp, m29, m24, false, true);
         for (let i = 0; i < 9; i++) {
             fb.localGet(1); fb.localGet(a[i]); fb.vStore(i * 16);
         }
@@ -1478,7 +1526,7 @@
             fb.i32x4Sub();
             fb.localSet(a[i]);
         }
-        emitCanon9Limbs(fb, a, t, c, tmp, m29, m24, false);
+        emitCanon9Limbs(fb, a, t, c, tmp, m29, m24, false, true);
         for (let i = 0; i < 9; i++) {
             fb.localGet(2); fb.localGet(a[i]); fb.vStore(i * 16);
         }
@@ -2057,10 +2105,209 @@
         return fb.buildBody();
     }
 
-    function compileNovaModule({ batchB = 256, dualStream = false, multiTarget = false } = {}) {
+    function buildSweepBatchesD6(mem, fnIdx) {
+        const B = mem.batchB;
+        const FE4 = mem.FE4_9;
+        const fb = new WasmFuncBuilder(2);
+
+        const batch = fb.allocLocal(VALTYPE.i32);
+        const i = fb.allocLocal(VALTYPE.i32);
+        const k = fb.allocLocal(VALTYPE.i32);
+        const mCount = fb.allocLocal(VALTYPE.i32);
+        const gxPtr = fb.allocLocal(VALTYPE.i32);
+        const gyPtr = fb.allocLocal(VALTYPE.i32);
+        const dxPtr = fb.allocLocal(VALTYPE.i32);
+        const prodPtr = fb.allocLocal(VALTYPE.i32);
+        const prevProdPtr = fb.allocLocal(VALTYPE.i32);
+        const mask = fb.allocLocal(VALTYPE.i32);
+        const lane = fb.allocLocal(VALTYPE.i32);
+
+        const pfxV = fb.allocLocal(VALTYPE.v128);
+        const pfxMV = fb.allocLocal(VALTYPE.v128);
+        const pfxFlipV = fb.allocLocal(VALTYPE.v128);
+        const oneV = fb.allocLocal(VALTYPE.v128);
+
+        const emitRec = (stepExpr, isConst, orbitCode) => {
+            for (let ln = 0; ln < 4; ln++) {
+                fb.localGet(mask); fb.i32Const(1 << ln); fb.i32And();
+                fb.ifVoid();
+                fb.localGet(mCount); fb.i32Const(mem.MAX_MATCHES); fb.i32LtU();
+                fb.ifVoid();
+                fb.localGet(mCount); fb.i32Const(4); fb.i32Shl(); fb.i32Const(mem.MATCH_BUF); fb.i32Add();
+                fb.localTee(lane);
+                fb.localGet(batch); fb.i32Store(0);
+                fb.localGet(lane);
+                if (isConst) fb.i32Const(stepExpr);
+                else fb.localGet(stepExpr);
+                fb.i32Store(4);
+                fb.localGet(lane); fb.i32Const(ln); fb.i32Store(8);
+                fb.localGet(lane); fb.i32Const(orbitCode); fb.i32Store(12);
+                fb.localGet(mCount); fb.i32Const(1); fb.i32Add(); fb.localSet(mCount);
+                fb.end();
+                fb.end();
+            }
+        };
+
+        const emitHash6Orbit = (nxPtr, pfxLoc, stepExpr, isConst, baseOrbitCode) => {
+            fb.i32Const(nxPtr); fb.localGet(pfxLoc); fb.localGet(1);
+            fb.call(fnIdx.hash9_check4);
+            fb.localTee(mask);
+            fb.ifVoid(); emitRec(stepExpr, isConst, baseOrbitCode); fb.end();
+
+            fb.localGet(pfxLoc); fb.localGet(oneV); fb.vXor(); fb.localSet(pfxFlipV);
+            fb.i32Const(nxPtr); fb.localGet(pfxFlipV); fb.localGet(1);
+            fb.call(fnIdx.hash9_check4);
+            fb.localTee(mask);
+            fb.ifVoid(); emitRec(stepExpr, isConst, baseOrbitCode + 1); fb.end();
+
+            fb.i32Const(nxPtr); fb.i32Const(mem.CONST_BETA); fb.i32Const(mem.SCR_NX_B1); fb.call(fnIdx.fe9_mul4);
+            fb.i32Const(mem.SCR_NX_B1); fb.i32Const(mem.SCR_NX_B1); fb.call(fnIdx.fe9_norm4);
+            fb.i32Const(mem.SCR_NX_B1); fb.localGet(pfxLoc); fb.localGet(1);
+            fb.call(fnIdx.hash9_check4);
+            fb.localTee(mask);
+            fb.ifVoid(); emitRec(stepExpr, isConst, baseOrbitCode + 2); fb.end();
+
+            fb.i32Const(mem.SCR_NX_B1); fb.localGet(pfxFlipV); fb.localGet(1);
+            fb.call(fnIdx.hash9_check4);
+            fb.localTee(mask);
+            fb.ifVoid(); emitRec(stepExpr, isConst, baseOrbitCode + 3); fb.end();
+
+            fb.i32Const(nxPtr); fb.i32Const(mem.SCR_NX_B1); fb.i32Const(mem.SCR_TMP1); fb.call(fnIdx.fe9_add4);
+            fb.i32Const(mem.CONST_BETA2); fb.i32Const(mem.SCR_TMP1); fb.i32Const(mem.SCR_NX_B2); fb.call(fnIdx.fe9_sub_norm4);
+            fb.i32Const(mem.SCR_NX_B2); fb.localGet(pfxLoc); fb.localGet(1);
+            fb.call(fnIdx.hash9_check4);
+            fb.localTee(mask);
+            fb.ifVoid(); emitRec(stepExpr, isConst, baseOrbitCode + 4); fb.end();
+
+            fb.i32Const(mem.SCR_NX_B2); fb.localGet(pfxFlipV); fb.localGet(1);
+            fb.call(fnIdx.hash9_check4);
+            fb.localTee(mask);
+            fb.ifVoid(); emitRec(stepExpr, isConst, baseOrbitCode + 5); fb.end();
+        };
+
+        fb.vSplat32(1); fb.localSet(oneV);
+        fb.i32Const(0); fb.localSet(mCount);
+        fb.i32Const(0); fb.localSet(batch);
+
+        fb.blockVoid();
+        fb.localGet(0); fb.i32Const(0); fb.i32GeS(); fb.i32Eqz(); fb.brIf(0);
+        fb.localGet(0); fb.i32Eqz(); fb.brIf(0);
+
+        fb.loopVoid();
+        fb.vSplat32(2); fb.i32Const(mem.ANCHOR_Y); fb.vLoad(0); fb.localGet(oneV); fb.vAnd(); fb.i32x4Add();
+        fb.localSet(pfxV);
+        emitHash6Orbit(mem.ANCHOR_X, pfxV, 0, true, 1);
+
+        fb.i32Const(0); fb.localSet(i);
+        fb.i32Const(mem.GX_TABLE); fb.localSet(gxPtr);
+        fb.i32Const(mem.DX_BUF); fb.localSet(dxPtr);
+        fb.loopVoid();
+        fb.localGet(gxPtr); fb.i32Const(mem.ANCHOR_X); fb.localGet(dxPtr);
+        fb.call(fnIdx.fe9_sub_s_dx4);
+
+        fb.localGet(i); fb.i32Eqz();
+        fb.ifVoid();
+        for (let limb = 0; limb < 9; limb++) {
+            fb.i32Const(mem.PROD_BUF); fb.localGet(dxPtr); fb.vLoad(limb * 16); fb.vStore(limb * 16);
+        }
+        fb.elseOp();
+        fb.localGet(i); fb.i32Const(FE4); fb.i32Mul(); fb.i32Const(mem.PROD_BUF); fb.i32Add();
+        fb.localTee(prodPtr); fb.i32Const(FE4); fb.i32Sub(); fb.localSet(prevProdPtr);
+        fb.localGet(prevProdPtr); fb.localGet(dxPtr); fb.localGet(prodPtr);
+        fb.call(fnIdx.fe9_mul4);
+        fb.end();
+
+        fb.localGet(gxPtr); fb.i32Const(36); fb.i32Add(); fb.localSet(gxPtr);
+        fb.localGet(dxPtr); fb.i32Const(FE4); fb.i32Add(); fb.localSet(dxPtr);
+        fb.localGet(i); fb.i32Const(1); fb.i32Add(); fb.localTee(i);
+        fb.i32Const(B); fb.i32LtU();
+        fb.brIf(0);
+        fb.end();
+
+        const DX_B = mem.DX_BUF + B * FE4;
+        const PROD_Bm1 = mem.PROD_BUF + (B - 1) * FE4;
+        const PROD_B = mem.PROD_BUF + B * FE4;
+        fb.i32Const(mem.ADV_X); fb.i32Const(mem.ANCHOR_X); fb.i32Const(DX_B); fb.call(fnIdx.fe9_sub_norm4);
+        fb.i32Const(PROD_Bm1); fb.i32Const(DX_B); fb.i32Const(PROD_B); fb.call(fnIdx.fe9_mul4);
+
+        fb.i32Const(PROD_B); fb.i32Const(mem.SCR_ACC_INV); fb.call(fnIdx.fe9_inv4);
+        fb.i32Const(mem.SCR_ACC_INV); fb.i32Const(PROD_Bm1); fb.i32Const(mem.SCR_ADV_INV); fb.call(fnIdx.fe9_mul4);
+        fb.i32Const(mem.SCR_ACC_INV); fb.i32Const(DX_B); fb.i32Const(mem.SCR_ACC_INV); fb.call(fnIdx.fe9_mul4);
+
+        fb.i32Const(B - 1); fb.localSet(i);
+        fb.loopVoid();
+        fb.localGet(i); fb.i32Const(36); fb.i32Mul();
+        fb.localTee(lane);
+        fb.i32Const(mem.GX_TABLE); fb.i32Add(); fb.localSet(gxPtr);
+        fb.localGet(lane); fb.i32Const(mem.GY_TABLE); fb.i32Add(); fb.localSet(gyPtr);
+
+        fb.localGet(i);
+        fb.ifVoid();
+        fb.i32Const(mem.SCR_ACC_INV);
+        fb.localGet(i); fb.i32Const(1); fb.i32Sub(); fb.i32Const(FE4); fb.i32Mul(); fb.i32Const(mem.PROD_BUF); fb.i32Add();
+        fb.i32Const(mem.SCR_INV_DX); fb.call(fnIdx.fe9_mul4);
+        fb.i32Const(mem.SCR_ACC_INV);
+        fb.localGet(i); fb.i32Const(FE4); fb.i32Mul(); fb.i32Const(mem.DX_BUF); fb.i32Add();
+        fb.i32Const(mem.SCR_ACC_INV); fb.call(fnIdx.fe9_mul4);
+        fb.elseOp();
+        for (let limb = 0; limb < 9; limb++) {
+            fb.i32Const(mem.SCR_INV_DX); fb.i32Const(mem.SCR_ACC_INV); fb.vLoad(limb * 16); fb.vStore(limb * 16);
+        }
+        fb.end();
+
+        fb.localGet(gyPtr); fb.i32Const(mem.ANCHOR_Y); fb.i32Const(mem.SCR_DY); fb.call(fnIdx.fe9_sub_s4);
+        fb.i32Const(mem.SCR_DY); fb.i32Const(mem.SCR_INV_DX); fb.i32Const(mem.SCR_LAM); fb.call(fnIdx.fe9_mul4);
+        fb.localGet(gxPtr); fb.i32Const(mem.ANCHOR_X); fb.i32Const(mem.SCR_TMP0); fb.call(fnIdx.fe9_add_s4);
+        fb.i32Const(mem.SCR_LAM); fb.i32Const(mem.SCR_NX); fb.call(fnIdx.fe9_sqr4);
+        fb.i32Const(mem.SCR_NX); fb.i32Const(mem.SCR_TMP0); fb.i32Const(mem.SCR_NX); fb.call(fnIdx.fe9_sub_norm4);
+        fb.i32Const(mem.ANCHOR_X); fb.i32Const(mem.SCR_NX); fb.i32Const(mem.SCR_NY); fb.call(fnIdx.fe9_sub4);
+        fb.i32Const(mem.SCR_NY); fb.i32Const(mem.SCR_LAM); fb.i32Const(mem.SCR_NY); fb.call(fnIdx.fe9_mul4);
+        fb.i32Const(mem.SCR_NY); fb.i32Const(mem.ANCHOR_Y); fb.call(fnIdx.fe9_sub_parity4); fb.localSet(pfxV);
+
+        fb.localGet(gyPtr); fb.i32Const(mem.ANCHOR_Y); fb.i32Const(mem.SCR_DY_M); fb.call(fnIdx.fe9_add_s4);
+        fb.i32Const(mem.SCR_DY_M); fb.i32Const(mem.SCR_INV_DX); fb.i32Const(mem.SCR_LAM_M); fb.call(fnIdx.fe9_mul4);
+        fb.i32Const(mem.SCR_LAM_M); fb.i32Const(mem.SCR_NX_M); fb.call(fnIdx.fe9_sqr4);
+        fb.i32Const(mem.SCR_NX_M); fb.i32Const(mem.SCR_TMP0); fb.i32Const(mem.SCR_NX_M); fb.call(fnIdx.fe9_sub_norm4);
+        fb.i32Const(mem.ANCHOR_X); fb.i32Const(mem.SCR_NX_M); fb.i32Const(mem.SCR_NY_M); fb.call(fnIdx.fe9_sub4);
+        fb.i32Const(mem.SCR_NY_M); fb.i32Const(mem.SCR_LAM_M); fb.i32Const(mem.SCR_NY_M); fb.call(fnIdx.fe9_mul4);
+        fb.i32Const(mem.SCR_NY_M); fb.i32Const(mem.ANCHOR_Y); fb.call(fnIdx.fe9_add_parity4); fb.localSet(pfxMV);
+
+        fb.localGet(i); fb.i32Const(1); fb.i32Add(); fb.localSet(k);
+        emitHash6Orbit(mem.SCR_NX, pfxV, k, false, 1);
+        emitHash6Orbit(mem.SCR_NX_M, pfxMV, k, false, 7);
+
+        fb.localGet(i); fb.i32Const(1); fb.i32Sub(); fb.localTee(i);
+        fb.i32Const(0); fb.i32GeS();
+        fb.brIf(0);
+        fb.end();
+
+        fb.i32Const(mem.ADV_Y); fb.i32Const(mem.ANCHOR_Y); fb.i32Const(mem.SCR_DY); fb.call(fnIdx.fe9_sub4);
+        fb.i32Const(mem.SCR_DY); fb.i32Const(mem.SCR_ADV_INV); fb.i32Const(mem.SCR_LAM); fb.call(fnIdx.fe9_mul4);
+        fb.i32Const(mem.SCR_LAM); fb.i32Const(mem.SCR_NX); fb.call(fnIdx.fe9_sqr4);
+        fb.i32Const(mem.ANCHOR_X); fb.i32Const(mem.ADV_X); fb.i32Const(mem.SCR_TMP0); fb.call(fnIdx.fe9_add4);
+        fb.i32Const(mem.SCR_NX); fb.i32Const(mem.SCR_TMP0); fb.i32Const(mem.SCR_NX); fb.call(fnIdx.fe9_sub_norm4);
+        fb.i32Const(mem.ANCHOR_X); fb.i32Const(mem.SCR_NX); fb.i32Const(mem.SCR_NY); fb.call(fnIdx.fe9_sub4);
+        fb.i32Const(mem.SCR_NY); fb.i32Const(mem.SCR_LAM); fb.i32Const(mem.SCR_NY); fb.call(fnIdx.fe9_mul4);
+        fb.i32Const(mem.SCR_NY); fb.i32Const(mem.ANCHOR_Y); fb.i32Const(mem.SCR_NY); fb.call(fnIdx.fe9_sub_norm4);
+        for (let limb = 0; limb < 9; limb++) {
+            fb.i32Const(mem.ANCHOR_X); fb.i32Const(mem.SCR_NX); fb.vLoad(limb * 16); fb.vStore(limb * 16);
+            fb.i32Const(mem.ANCHOR_Y); fb.i32Const(mem.SCR_NY); fb.vLoad(limb * 16); fb.vStore(limb * 16);
+        }
+
+        fb.localGet(batch); fb.i32Const(1); fb.i32Add(); fb.localTee(batch);
+        fb.localGet(0); fb.i32LtU();
+        fb.brIf(0);
+        fb.end();
+        fb.end();
+
+        fb.localGet(mCount);
+        return fb.buildBody();
+    }
+
+    function compileNovaModule({ batchB = 256, dualStream = false, multiTarget = false, orbitD6 = false } = {}) {
         const cache = global.__NOVA_WASM_MODULE_CACHE || (global.__NOVA_WASM_MODULE_CACHE = new Map());
-        const cacheKey = `${batchB}|${dualStream ? 1 : 0}|${multiTarget ? 1 : 0}`;
-        const mem = getMemoryLayout(batchB, multiTarget);
+        const cacheKey = `${batchB}|${dualStream ? 1 : 0}|${multiTarget ? 1 : 0}|${orbitD6 ? 1 : 0}`;
+        const mem = getMemoryLayout(batchB, multiTarget, orbitD6);
         if (cache.has(cacheKey)) {
             const cached = cache.get(cacheKey);
             return { module: cached.module, mem, wasmByteLength: cached.wasmByteLength };
@@ -2116,7 +2363,7 @@
             buildFe9Parity(true),
             buildHash9Check4(mem),
             buildHash9Check8(mem),
-            buildSweepBatches9(mem, fnIdx, dualStream),
+            orbitD6 ? buildSweepBatchesD6(mem, fnIdx) : buildSweepBatches9(mem, fnIdx, dualStream),
             (() => {
                 const fb = new WasmFuncBuilder(3);
                 fb.localGet(0); fb.localGet(1); fb.vLoad(0); fb.localGet(2);
@@ -2577,8 +2824,8 @@
         }
     }
 
-    function createNovaRunner({ batchB = 256, dualStream = false, multiTarget = false } = {}) {
-        const compiled = compileNovaModule({ batchB, dualStream, multiTarget });
+    function createNovaRunner({ batchB = 256, dualStream = false, multiTarget = false, orbitD6 = false } = {}) {
+        const compiled = compileNovaModule({ batchB, dualStream, multiTarget, orbitD6 });
         const inst = new WebAssembly.Instance(compiled.module);
         const ex = inst.exports;
         const mem = compiled.mem;
@@ -2609,6 +2856,10 @@
         const advPt = scalarMul(BigInt(batchStride));
         write9x29Splat(m32, mem.ADV_X, advPt[0]);
         write9x29Splat(m32, mem.ADV_Y, advPt[1]);
+        if (mem.orbitD6) {
+            write9x29Splat(m32, mem.CONST_BETA, SECP_BETA);
+            write9x29Splat(m32, mem.CONST_BETA2, 0n);
+        }
 
         let targetHex = null;
         let targetW2Adj = 0;
@@ -2619,8 +2870,10 @@
             batchB,
             dualStream,
             multiTarget: Boolean(multiTarget),
+            orbitD6: Boolean(orbitD6),
             laneStride,
             batchStride,
+            keysPerBatch: orbitD6 ? (batchStride * 6) : batchStride,
             wasmByteLength: compiled.wasmByteLength,
             ex,
             mem,
@@ -2656,8 +2909,10 @@
                         const w = (w2 - RMD_H0[3]) >>> 0;
                         const h1 = w & 0x3FFFFF;
                         const h2 = ((w >>> 10) ^ Math.imul(w, 0x9E3779B1 | 0)) & 0x3FFFFF;
+                        const h3 = ((w >>> 7) ^ Math.imul(w, 0x85EBCA6B | 0)) & 0x3FFFFF;
                         m32[bloomStart32 + (h1 >>> 5)] |= (1 << (h1 & 31));
                         m32[bloomStart32 + (h2 >>> 5)] |= (1 << (h2 & 31));
+                        m32[bloomStart32 + (h3 >>> 5)] |= (1 << (h3 & 31));
                     }
                 }
                 targetSet = nextSet;
@@ -2678,6 +2933,7 @@
             },
             scanBatches(nBatches, minK = 1n, maxK = SECP_N - 1n) {
                 const isMulti = Boolean(mem.multiTarget);
+                const isD6 = Boolean(mem.orbitD6);
                 if (isMulti) {
                     ensure(targetSet !== null && targetSet.size > 0, 'initTargetSet must be called before scanBatches');
                 } else {
@@ -2701,10 +2957,25 @@
                         const signCode = m32[base + 3];
                         const centerK = baseBatchStart + BigInt(batchIdx) * bsBig + bBig + BigInt(laneIdx) * lsBig;
                         let candK = centerK;
-                        if (signCode === 1) candK = centerK + BigInt(stepIdx);
-                        else if (signCode === 2) candK = centerK - BigInt(stepIdx);
+                        let subSlot = 0;
+                        if (isD6) {
+                            const baseP = (signCode <= 6) ? (centerK + BigInt(stepIdx)) : (centerK - BigInt(stepIdx));
+                            subSlot = (signCode - 1) % 6;
+                            if (subSlot === 0) candK = baseP;
+                            else if (subSlot === 1) candK = SECP_N - baseP;
+                            else if (subSlot === 2) candK = (SECP_LAMBDA * baseP) % SECP_N;
+                            else if (subSlot === 3) candK = SECP_N - ((SECP_LAMBDA * baseP) % SECP_N);
+                            else if (subSlot === 4) candK = (SECP_LAMBDA2 * baseP) % SECP_N;
+                            else candK = SECP_N - ((SECP_LAMBDA2 * baseP) % SECP_N);
+                        } else {
+                            if (signCode === 1) candK = centerK + BigInt(stepIdx);
+                            else if (signCode === 2) candK = centerK - BigInt(stepIdx);
+                        }
 
-                        if (candK >= minK && candK <= maxK) {
+                        const inBounds = (subSlot === 0 || !isMulti)
+                            ? (candK >= minK && candK <= maxK)
+                            : (candK >= 1n && candK < SECP_N);
+                        if (inBounds) {
                             const h160 = computeHash160Hex(candK);
                             if (isMulti ? targetSet.has(h160) : (h160 === targetHex)) {
                                 solvedKey = candK;
@@ -2715,7 +2986,8 @@
                     }
                 }
                 return {
-                    keysChecked: nBatches * batchStride,
+                    keysChecked: nBatches * batchStride * (isD6 ? 6 : 1),
+                    pointsChecked: nBatches * batchStride,
                     solvedKey,
                     matchedH160,
                     matchCount,
@@ -3503,6 +3775,7 @@
             this.baseMax = this.rangeMax;
             this.span = (this.rangeMax >= this.rangeMin) ? (this.rangeMax - this.rangeMin + 1n) : 1n;
             this.sumBounds = this.rangeMin + this.rangeMax;
+            this.mid = (this.rangeMin + this.rangeMax) >> 1n;
             this.role = (opts.role || 'DUAL').toUpperCase();
             this.options = opts;
             this.baseStrategy = opts.baseStrategy || 'START_0';
@@ -3515,6 +3788,7 @@
             this.isSolved = false;
             this.solvedKey = null;
             this._d4BoundsHistory = [];
+            this._midHistory = [];
             this._lockedNumGroups = Boolean(opts.numGroups);
             this.numGroups = 0;
             this.M = 0;
@@ -3586,7 +3860,7 @@
             const raw = new Array(J);
             let sumW = 0;
             for (let j = 0; j < J; j++) {
-                const baseW = Math.pow(2.0, (j / (J - 1)) * 5.0 - 2.0);
+                const baseW = Math.pow(2.0, (j / (J - 1)) * 3.0 - 1.5);
                 const w = isKron
                     ? baseW * (0.75 + 0.5 * (Number((BigInt(j + 1) * KRON32[j & 7]) & 0xFFFFn) / 65536.0))
                     : baseW;
@@ -3598,8 +3872,8 @@
             const jumpJac = new Array(J);
             for (let j = 0; j < J; j++) {
                 let d = (meanJump * BigInt(Math.max(1, Math.round((raw[j] / avgW) * 1024)))) / 1024n;
-                if (d < 1n) d = 1n;
-                d = d + BigInt(j * 2 + 1);
+                d = (d & ~1n) + BigInt(j * 2 + 2);
+                if (d < 2n) d = 2n;
                 this.jumpDists[j] = d;
                 jumpJac[j] = scalarMulJacBase(d);
             }
@@ -3645,9 +3919,16 @@
             }
             this._resetCount = (this._resetCount || 0) + 1;
             this.sumBounds = this.rangeMin + this.rangeMax;
+            this.mid = (this.rangeMin + this.rangeMax) >> 1n;
 
-            const [sumX, sumY] = scalarMul(this.sumBounds);
-            const [qReflX, qReflY] = pointAddAffine(sumX, sumY, this.targetX, SECP_P - this.targetY);
+            const [midX, midY] = scalarMul(this.mid);
+            if (this.targetX === midX && this.targetY === midY) {
+                this.isSolved = true;
+                this.solvedKey = this.mid;
+                return;
+            }
+            const [qShiftX, qShiftY] = pointAddAffine(this.targetX, this.targetY, midX, SECP_P - midY);
+            const [qReflX, qReflY] = [qShiftX, SECP_P - qShiftY];
 
             const wId = Number((this.options && this.options.workerId) || 0) | 0;
             const tabIdx = Number((this.options && this.options.tabIndex) || 0) | 0;
@@ -3676,7 +3957,7 @@
             const jitterSpan = (this.span / (tameCountBig * 4n)) > 1n ? (this.span / (tameCountBig * 4n)) : 1n;
             const seedMix = (BigInt(seed) * 0x9E3779B97F4A7C15n) + (BigInt(wId + tabIdx * 64 + 1) * 0x517CC1B727220A95n);
 
-            let W_wild = this.span > 64n ? (this.span / 8n) : 1n;
+            let W_wild = this.span > 64n ? (this.span / 16n) : 1n;
             if (W_wild < 1n) W_wild = 1n;
             const twoW = 2n * W_wild;
 
@@ -3721,8 +4002,14 @@
                     }
                     if (dist <= this.rangeMin) dist = this.rangeMin + 1n;
                     if (dist >= this.rangeMax) dist = this.rangeMax - 1n;
-                    this.initDist[k] = dist;
-                    initJac[k] = scalarMulJacBase(dist);
+                    let offT = dist - this.mid;
+                    const wantParity = BigInt(k & 1);
+                    if ((offT & 1n) !== wantParity) offT += 1n;
+                    if (offT === 0n) offT = 2n;
+                    this.initDist[k] = offT;
+                    const absOffT = offT > 0n ? offT : -offT;
+                    const pJacT = scalarMulJacBase(absOffT);
+                    initJac[k] = offT > 0n ? pJacT : [pJacT[0], SECP_P - pJacT[1], pJacT[2]];
                 } else {
                     const wIdx = k - tameCount;
                     const isRefl = wIdx >= w1Count;
@@ -3730,8 +4017,8 @@
                     const localIdx = isRefl ? (wIdx - w1Count) : wIdx;
                     const perm = isRefl ? w2Perm : w1Perm;
                     const subCountBig = isRefl ? w2CountBig : w1CountBig;
-                    const baseX = isRefl ? qReflX : this.targetX;
-                    const baseY = isRefl ? qReflY : this.targetY;
+                    const baseX = isRefl ? qReflX : qShiftX;
+                    const baseY = isRefl ? qReflY : qShiftY;
                     let off;
                     if (isKron) {
                         const nIdx = BigInt(localIdx + 1 + wId * this.M + tabIdx * 4096 + this._resetCount * 131);
@@ -3748,9 +4035,10 @@
                     }
                     if (off < -W_wild) off = -W_wild;
                     if (off > W_wild) off = W_wild;
-                    if (off === 0n) off = 1n;
+                    off = off & ~1n;
+                    if (off === 0n) off = isRefl ? -2n : 2n;
                     for (let retry = 0; retry < 4; retry++) {
-                        if (off === 0n) off += 1n;
+                        if (off === 0n) off += 2n;
                         const absOff = off > 0n ? off : -off;
                         const oJac = scalarMulJacBase(absOff);
                         const oySigned = off > 0n ? oJac[1] : modP(SECP_P - oJac[1]);
@@ -3760,7 +4048,7 @@
                             initJac[k] = jPt;
                             break;
                         }
-                        off += 1n;
+                        off += 2n;
                     }
                     if (!initJac[k]) {
                         this.initDist[k] = 0n;
@@ -3791,6 +4079,11 @@
                     this._d4BoundsHistory.push(prevSum);
                     if (this._d4BoundsHistory.length > 8) this._d4BoundsHistory.shift();
                 }
+                const prevMid = (this.rangeMin + this.rangeMax) >> 1n;
+                if (!this._midHistory.includes(prevMid)) {
+                    this._midHistory.push(prevMid);
+                    if (this._midHistory.length > 8) this._midHistory.shift();
+                }
             }
 
             this.rangeMin = s;
@@ -3799,6 +4092,7 @@
             if (e > this.baseMax) this.baseMax = e;
             this.span = (e >= s) ? (e - s + 1n) : 1n;
             this.sumBounds = this.rangeMin + this.rangeMax;
+            this.mid = (this.rangeMin + this.rangeMax) >> 1n;
             if (this.options && this.options.baseStrategy) {
                 this.baseStrategy = this.options.baseStrategy;
             }
@@ -3852,37 +4146,45 @@
             return false;
         }
 
-        _getSumBoundsList() {
-            const list = [this.sumBounds];
-            for (let i = this._d4BoundsHistory.length - 1; i >= 0; i--) {
-                const sb = this._d4BoundsHistory[i];
-                if (sb !== this.sumBounds) list.push(sb);
+        _getMidList() {
+            const list = [this.mid];
+            for (let i = this._midHistory.length - 1; i >= 0; i--) {
+                const m = this._midHistory[i];
+                if (m !== this.mid) list.push(m);
             }
             return list;
         }
 
-        _checkTameWild(tDist, wDistModN, wKind) {
-            if (wKind === 1 || wKind === 3) {
-                if (this._tryKey(tDist - wDistModN)) return true;
-                if (this._tryKey(-tDist - wDistModN)) return true;
-            }
-            if (wKind === 2 || wKind === 3) {
-                const sbs = this._getSumBoundsList();
-                for (let i = 0; i < sbs.length; i++) {
-                    const sb = sbs[i];
-                    if (this._tryKey(sb - tDist + wDistModN)) return true;
-                    if (this._tryKey(sb + tDist + wDistModN)) return true;
+        _checkTameWild(tDistModN, wDistModN, wKind) {
+            const mids = this._getMidList();
+            for (let i = 0; i < mids.length; i++) {
+                const m = mids[i];
+                if (wKind === 1 || wKind === 3) {
+                    if (this._tryKey(m + tDistModN - wDistModN)) return true;
+                    if (this._tryKey(m - tDistModN - wDistModN)) return true;
+                }
+                if (wKind === 2 || wKind === 3) {
+                    if (this._tryKey(m + wDistModN - tDistModN)) return true;
+                    if (this._tryKey(m + wDistModN + tDistModN)) return true;
                 }
             }
             return false;
         }
 
-        _checkWildWild(wADistModN, wBDistModN) {
-            const sbs = this._getSumBoundsList();
-            for (let i = 0; i < sbs.length; i++) {
-                const sb = sbs[i];
-                if (this._tryKey(modHalfN(sb + wBDistModN - wADistModN))) return true;
-                if (this._tryKey(modHalfN(sb + wADistModN - wBDistModN))) return true;
+        _checkWildWild(wADistModN, wBDistModN, kindA = 3, kindB = 3) {
+            const mids = this._getMidList();
+            for (let i = 0; i < mids.length; i++) {
+                const m = mids[i];
+                if (kindA !== kindB || kindA === 3 || kindB === 3) {
+                    if (this._tryKey(m + modHalfN(wBDistModN - wADistModN))) return true;
+                    if (this._tryKey(m + modHalfN(wADistModN - wBDistModN))) return true;
+                }
+                if ((kindA === 1 && kindB === 1) || kindA === 3 || kindB === 3) {
+                    if (this._tryKey(m + modHalfN(-wADistModN - wBDistModN))) return true;
+                }
+                if ((kindA === 2 && kindB === 2) || kindA === 3 || kindB === 3) {
+                    if (this._tryKey(m + modHalfN(wADistModN + wBDistModN))) return true;
+                }
             }
             return false;
         }
@@ -3911,9 +4213,7 @@
             if (prevW !== undefined) {
                 const pwDist = typeof prevW === 'object' ? prevW.dist : prevW;
                 const pwKind = typeof prevW === 'object' ? (prevW.kind || 3) : 3;
-                if (pwKind !== kind || kind === 3 || pwKind === 3) {
-                    if (this._checkWildWild(storedDist, pwDist)) return true;
-                }
+                if (this._checkWildWild(storedDist, pwDist, kind, pwKind)) return true;
                 return false;
             }
             this._pruneTraps(this.wildTraps);
@@ -3940,7 +4240,7 @@
             }
             const dpKey = keyBig & 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFn;
             if (herd === 'TAME') {
-                return this._handleTrap(dpKey, 0, distBig) === true;
+                return this._handleTrap(dpKey, 0, modN(distBig)) === true;
             } else if (herd === 'WILD') {
                 const effKind = (Number(branch) === 2) ? 2 : ((Number(branch) === 1) ? 1 : 3);
                 return this._handleTrap(dpKey, effKind, modN(distBig)) === true;
@@ -3998,7 +4298,7 @@
                     const dpKey = x & 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFn;
                     const kind = this.isWild[kIdx];
                     const actualDist = this.initDist[kIdx] + walked;
-                    const storedDist = (kind === 0) ? actualDist : modN(actualDist);
+                    const storedDist = modN(actualDist);
 
                     const res = this._handleTrap(dpKey, kind, storedDist);
                     if (res === true) {
@@ -4028,7 +4328,7 @@
 
             this._foldAccumulatorsIfNeeded();
             const w0 = this.m64[this.mem.KD_LO >> 3] | (this.m64[this.mem.KD_HI >> 3] << 64n);
-            const curD0 = modN(this.initDist[0] + w0);
+            const curD0 = modN(this.mid + this.initDist[0] + w0);
             const candidateKey = this.rangeMin + (curD0 % (this.span > 0n ? this.span : 1n));
 
             return {
@@ -4047,6 +4347,10 @@
         SECP_N,
         GX,
         GY,
+        SECP_BETA,
+        SECP_BETA2,
+        SECP_LAMBDA,
+        SECP_LAMBDA2,
         RMD_H0,
         compileNovaModule,
         createNovaRunner,

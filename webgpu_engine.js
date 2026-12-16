@@ -219,13 +219,9 @@ fn getP(i: u32) -> u32 {
 }
 
 fn fe_gte_p(a: ptr<function, array<u32, 8>>) -> bool {
-  for (var idx: i32 = 7; idx >= 0; idx = idx - 1) {
-    let i = u32(idx);
-    let pi = getP(i);
-    if ((*a)[i] > pi) { return true; }
-    if ((*a)[i] < pi) { return false; }
-  }
-  return true;
+  let hiAll = ((*a)[7] & (*a)[6] & (*a)[5] & (*a)[4] & (*a)[3] & (*a)[2]) == 0xFFFFFFFFu;
+  let a1 = (*a)[1];
+  return hiAll && (a1 == 0xFFFFFFFFu || (a1 == 0xFFFFFFFEu && (*a)[0] >= 0xFFFFFC2Fu));
 }
 
 fn fe_sub_p(a: ptr<function, array<u32, 8>>) {
@@ -242,7 +238,9 @@ fn fe_sub_p(a: ptr<function, array<u32, 8>>) {
   }
 }
 
-fn fe_sub(a: array<u32, 8>, b: array<u32, 8>) -> array<u32, 8> {
+fn fe_sub(a_in: array<u32, 8>, b_in: array<u32, 8>) -> array<u32, 8> {
+  var a = a_in;
+  var b = b_in;
   var r: array<u32, 8>;
   var borrow: u32 = 0u;
   for (var i: u32 = 0u; i < 8u; i = i + 1u) {
@@ -268,7 +266,9 @@ fn fe_sub(a: array<u32, 8>, b: array<u32, 8>) -> array<u32, 8> {
   return r;
 }
 
-fn fe_add(a: array<u32, 8>, b: array<u32, 8>) -> array<u32, 8> {
+fn fe_add(a_in: array<u32, 8>, b_in: array<u32, 8>) -> array<u32, 8> {
+  var a = a_in;
+  var b = b_in;
   var r: array<u32, 8>;
   var carry: u32 = 0u;
   for (var i: u32 = 0u; i < 8u; i = i + 1u) {
@@ -356,7 +356,6 @@ fn fe_reduce_512(t_in: array<u32, 16>) -> array<u32, 8> {
 
   var cy2 = cy1;
   for (var i: u32 = 2u; i < 8u; i = i + 1u) {
-    if (cy2 == 0u) { break; }
     let sn = r[i] + cy2;
     cy2 = select(0u, 1u, sn < r[i]);
     r[i] = sn;
@@ -374,7 +373,6 @@ fn fe_reduce_512(t_in: array<u32, 16>) -> array<u32, 8> {
     c1w = c1w + select(0u, 1u, d1 < b1);
     r[1] = d1;
     for (var i: u32 = 2u; i < 8u; i = i + 1u) {
-      if (c1w == 0u) { break; }
       let sn = r[i] + c1w;
       c1w = select(0u, 1u, sn < r[i]);
       r[i] = sn;
@@ -384,7 +382,9 @@ fn fe_reduce_512(t_in: array<u32, 16>) -> array<u32, 8> {
   return r;
 }
 
-fn fe_mul(a: array<u32, 8>, b: array<u32, 8>) -> array<u32, 8> {
+fn fe_mul(a_in: array<u32, 8>, b_in: array<u32, 8>) -> array<u32, 8> {
+  var a = a_in;
+  var b = b_in;
   var t: array<u32, 16>;
   for (var k: u32 = 0u; k < 16u; k = k + 1u) { t[k] = 0u; }
   for (var i: u32 = 0u; i < 8u; i = i + 1u) {
@@ -404,7 +404,8 @@ fn fe_mul(a: array<u32, 8>, b: array<u32, 8>) -> array<u32, 8> {
   return fe_reduce_512(t);
 }
 
-fn fe_sqr(a: array<u32, 8>) -> array<u32, 8> {
+fn fe_sqr(a_in: array<u32, 8>) -> array<u32, 8> {
+  var a = a_in;
   var t: array<u32, 16>;
   for (var k: u32 = 0u; k < 16u; k = k + 1u) { t[k] = 0u; }
   for (var i: u32 = 0u; i < 7u; i = i + 1u) {
@@ -419,13 +420,11 @@ fn fe_sqr(a: array<u32, 8>) -> array<u32, 8> {
       t[i + j] = s2;
       carry = p.y + c1 + c2;
     }
-    var k: u32 = i + 8u;
     var hc: u32 = carry;
-    while (hc != 0u && k < 16u) {
+    for (var k: u32 = i + 8u; k < 16u; k = k + 1u) {
       let sk = t[k] + hc;
       hc = select(0u, 1u, sk < t[k]);
       t[k] = sk;
-      k = k + 1u;
     }
   }
   var dbl_c: u32 = 0u;
@@ -882,8 +881,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
   invAll = fe_mul(invAll, dxH);
   let dyH = fe_sub(jyH, cy);
   let lamH = fe_mul(dyH, invDxH);
-  let nextX = fe_sub(fe_sub(fe_sqr(lamH), cx), jxH);
-  let nextY = fe_sub(fe_mul(lamH, fe_sub(cx, nextX)), cy);
+  var nextX = fe_sub(fe_sub(fe_sqr(lamH), cx), jxH);
+  var nextY = fe_sub(fe_mul(lamH, fe_sub(cx, nextX)), cy);
 
   for (var sIdx: i32 = 7; sIdx >= 0; sIdx = sIdx - 1) {
     let s = u32(sIdx);
@@ -949,12 +948,9 @@ fn getP(i: u32) -> u32 {
   return 0xFFFFFFFFu;
 }
 fn fe_gte_p(a: ptr<function, array<u32, 8>>) -> bool {
-  for (var idx: i32 = 7; idx >= 0; idx = idx - 1) {
-    let i = u32(idx); let pi = getP(i);
-    if ((*a)[i] > pi) { return true; }
-    if ((*a)[i] < pi) { return false; }
-  }
-  return true;
+  let hiAll = ((*a)[7] & (*a)[6] & (*a)[5] & (*a)[4] & (*a)[3] & (*a)[2]) == 0xFFFFFFFFu;
+  let a1 = (*a)[1];
+  return hiAll && (a1 == 0xFFFFFFFFu || (a1 == 0xFFFFFFFEu && (*a)[0] >= 0xFFFFFC2Fu));
 }
 fn fe_sub_p(a: ptr<function, array<u32, 8>>) {
   var borrow: u32 = 0u;
@@ -965,7 +961,8 @@ fn fe_sub_p(a: ptr<function, array<u32, 8>>) {
     (*a)[i] = sub2; borrow = b1 + b2;
   }
 }
-fn fe_sub(a: array<u32, 8>, b: array<u32, 8>) -> array<u32, 8> {
+fn fe_sub(a_in: array<u32, 8>, b_in: array<u32, 8>) -> array<u32, 8> {
+  var a = a_in; var b = b_in;
   var r: array<u32, 8>; var borrow: u32 = 0u;
   for (var i: u32 = 0u; i < 8u; i = i + 1u) {
     let s1 = a[i] - b[i]; let b1 = select(0u, 1u, a[i] < b[i]);
@@ -983,7 +980,8 @@ fn fe_sub(a: array<u32, 8>, b: array<u32, 8>) -> array<u32, 8> {
   }
   return r;
 }
-fn fe_add(a: array<u32, 8>, b: array<u32, 8>) -> array<u32, 8> {
+fn fe_add(a_in: array<u32, 8>, b_in: array<u32, 8>) -> array<u32, 8> {
+  var a = a_in; var b = b_in;
   var r: array<u32, 8>;
   var carry: u32 = 0u;
   for (var i: u32 = 0u; i < 8u; i = i + 1u) {
@@ -1040,7 +1038,6 @@ fn fe_reduce_512(t_in: array<u32, 16>) -> array<u32, 8> {
   let s1 = r[1] + add1d; cy1 = cy1 + select(0u, 1u, s1 < r[1]); r[1] = s1;
   var cy2 = cy1;
   for (var i: u32 = 2u; i < 8u; i = i + 1u) {
-    if (cy2 == 0u) { break; }
     let sn = r[i] + cy2; cy2 = select(0u, 1u, sn < r[i]); r[i] = sn;
   }
   if (cy2 != 0u) {
@@ -1049,14 +1046,14 @@ fn fe_reduce_512(t_in: array<u32, 16>) -> array<u32, 8> {
     let b1 = a1 + cy2; c1w = c1w + select(0u, 1u, b1 < a1);
     let d1 = b1 + c2b; c1w = c1w + select(0u, 1u, d1 < b1); r[1] = d1;
     for (var i: u32 = 2u; i < 8u; i = i + 1u) {
-      if (c1w == 0u) { break; }
       let sn = r[i] + c1w; c1w = select(0u, 1u, sn < r[i]); r[i] = sn;
     }
   }
   if (fe_gte_p(&r)) { fe_sub_p(&r); }
   return r;
 }
-fn fe_mul(a: array<u32, 8>, b: array<u32, 8>) -> array<u32, 8> {
+fn fe_mul(a_in: array<u32, 8>, b_in: array<u32, 8>) -> array<u32, 8> {
+  var a = a_in; var b = b_in;
   var t: array<u32, 16>;
   for (var k: u32 = 0u; k < 16u; k = k + 1u) { t[k] = 0u; }
   for (var i: u32 = 0u; i < 8u; i = i + 1u) {
@@ -1071,7 +1068,8 @@ fn fe_mul(a: array<u32, 8>, b: array<u32, 8>) -> array<u32, 8> {
   }
   return fe_reduce_512(t);
 }
-fn fe_sqr(a: array<u32, 8>) -> array<u32, 8> {
+fn fe_sqr(a_in: array<u32, 8>) -> array<u32, 8> {
+  var a = a_in;
   var t: array<u32, 16>;
   for (var k: u32 = 0u; k < 16u; k = k + 1u) { t[k] = 0u; }
   for (var i: u32 = 0u; i < 7u; i = i + 1u) {
@@ -1086,13 +1084,11 @@ fn fe_sqr(a: array<u32, 8>) -> array<u32, 8> {
       t[i + j] = s2;
       carry = p.y + c1 + c2;
     }
-    var k: u32 = i + 8u;
     var hc: u32 = carry;
-    while (hc != 0u && k < 16u) {
+    for (var k: u32 = i + 8u; k < 16u; k = k + 1u) {
       let sk = t[k] + hc;
       hc = select(0u, 1u, sk < t[k]);
       t[k] = sk;
-      k = k + 1u;
     }
   }
   var dbl_c: u32 = 0u;
@@ -1964,11 +1960,13 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                     const info = await mod.getCompilationInfo();
                     const errs = info.messages.filter(m => m.type === 'error');
                     if (errs.length > 0) {
+                        const wgslLines = WGSL_KERNEL.split('\n');
                         const errMsg = errs.map(m => `${m.lineNum}:${m.linePos} ${m.message}`).join(' | ');
-                        console.error('[WebGPU] WGSL Compilation Error:', errMsg);
+                        const firstLn = errs[0] && errs[0].lineNum > 0 ? (wgslLines[errs[0].lineNum - 1] || '').trim() : '';
+                        console.error('[WebGPU] WGSL Compilation Error:', errMsg, firstLn ? `| Line: ${firstLn}` : '');
                         this.unavailable = true;
                         this.statusText = 'Shader Hatası';
-                        this.lastError = 'WGSL Derleme Hatası: ' + errMsg;
+                        this.lastError = 'WGSL Derleme Hatası: ' + errMsg + (firstLn ? ` [${firstLn}]` : '');
                         return false;
                     }
 
@@ -2051,7 +2049,9 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                     const kInfo = await kMod.getCompilationInfo();
                     const kErrs = kInfo.messages.filter(m => m.type === 'error');
                     if (kErrs.length > 0) {
-                        console.error('[WebGPU Kangaroo] WGSL Compilation Error:', kErrs.map(m => `${m.lineNum}:${m.linePos} ${m.message}`).join(' | '));
+                        const kErrMsg = kErrs.map(m => `${m.lineNum}:${m.linePos} ${m.message}`).join(' | ');
+                        console.error('[WebGPU Kangaroo] WGSL Compilation Error:', kErrMsg);
+                        this.lastKangarooError = 'WGSL Kangaroo Derleme Hatası: ' + kErrMsg;
                     } else {
                         this.kangPipe = await device.createComputePipelineAsync({
                             layout: 'auto',
