@@ -4469,7 +4469,9 @@
             for (let j = 0; j < J; j++) {
                 let d = (meanJump * BigInt(Math.max(1, Math.round((raw[j] / avgW) * 1024)))) / 1024n;
                 if (d < 1n) d = 1n;
-                d = d + BigInt(j * 2 + 1);
+                d = d + BigInt(j * 2); // per-slot offset for uniqueness, kept even so parity is preserved
+                d = d & ~1n; // force even: required by Tame/Wild Te/To parity-split invariant
+                if (d < 2n) d = 2n;
                 this.jumpDists[j] = d;
                 jumpJac[j] = scalarMulJacBase(d);
             }
@@ -4655,7 +4657,8 @@
                     }
                     if (off < -W_wild) off = -W_wild;
                     if (off > W_wild) off = W_wild;
-                    if (off === 0n) off = 1n;
+                    if (off % 2n !== 0n) off += (off > 0n ? -1n : 1n); // force even: required by Wild-even parity invariant
+                    if (off === 0n) off = 2n;
                     for (let retry = 0; retry < 4; retry++) {
                         if (off === 0n) off += 2n;
                         const absOff = off > 0n ? off : -off;

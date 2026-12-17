@@ -1746,6 +1746,81 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
             return this.activeThreads;
         }
 
+        // Uyarlanır batch eşikleri (ms): batch süresi lowMs altındaysa dispatch sayısı artar, highMs üstündeyse yarıya iner.
+        // Hızlı GPU'da lowMs'yi 30-40'a çıkarmak CPU-GPU eşitleme yükünü azaltabilir; çok yükseği ekranı kilitleyebilir (TDR).
+        setBatchThresholds(lowMs, highMs) {
+            let lo = Number(lowMs), hi = Number(highMs);
+            if (!isFinite(lo) || !isFinite(hi)) return { low: this.batchLowMs || 22, high: this.batchHighMs || 55 };
+            lo = Math.max(1, Math.min(120, lo));
+            hi = Math.max(lo * 1.5, Math.min(250, hi));
+            this.batchLowMs = lo;
+            this.batchHighMs = hi;
+            return { low: lo, high: hi };
+        }
+
+        // GPU zaman damgası ölçümü (varsayılan kapalı). Açmak için: siriusWebGpu.setTimestamps(true) ve sayfayı yenile.
+        setTimestamps(on) {
+            try {
+                if (on) localStorage.setItem('sirius_gpu_ts', '1'); else localStorage.removeItem('sirius_gpu_ts');
+            } catch (_) {}
+            return on ? 'Zaman damgası açıldı: sayfayı yenileyin (örnekleme her 32 batch).' : 'Zaman damgası kapatıldı: sayfayı yenileyin.';
+        }
+
+        // Tanılama: arayüz rozetinde ve konsolda siriusWebGpu.getDiagnostics() ile görülebilir.
+        getDiagnostics() {
+            return {
+                yogunluk: this.intensity || 'MEDIUM',
+                thread: this.activeThreads,
+                dispatchBasinaAnahtar: this.activeThreads * STEPS_PER_THREAD,
+                uyarlanirBatch: this._adaptiveBatch || 0,
+                esikMs: { alt: this.batchLowMs || 22, ust: this.batchHighMs || 55 },
+                gpuHizAnahtarSn: this.gpuSpeed || 0,
+                zamanDamgasiAcik: !!this._tsEnabled,
+                zamanDamgasiDestegi: !!this._tsSupported,
+                gpuBatchMs: this.gpuBatchMs || null,
+                gpuDispatchBasinaMs: this.gpuMsPerDispatch || null,
+                duvarSaatiBatchMs: this._lastWallDt || null,
+                tahminiGpuMesgulYuzde: this.gpuBusyPct || null
+            };
+        }
+
+        _tsPassWrites(isFirst, isLast) {
+            if (!this._tsActive || !this._tsQuerySet) return undefined;
+            const w = { querySet: this._tsQuerySet };
+            if (isFirst) w.beginningOfPassWriteIndex = 0;
+            if (isLast) w.endOfPassWriteIndex = 1;
+            return (isFirst || isLast) ? w : undefined;
+        }
+
+        _tsResolve(enc) {
+            if (!this._tsActive) return;
+            try {
+                enc.resolveQuerySet(this._tsQuerySet, 0, 2, this._tsResolveBuf, 0);
+                enc.copyBufferToBuffer(this._tsResolveBuf, 0, this._tsReadBuf, 0, 16);
+            } catch (_) { this._tsActive = false; this._tsSupported = false; }
+        }
+
+        _tsCollect(batchDispatches) {
+            if (!this._tsActive) return;
+            this._tsActive = false;
+            this._tsBusy = true;
+            try {
+                this._tsReadBuf.mapAsync(GPUMapMode.READ).then(() => {
+                    try {
+                        const a = new BigUint64Array(this._tsReadBuf.getMappedRange().slice(0));
+                        this._tsReadBuf.unmap();
+                        const ms = Number(a[1] - a[0]) / 1e6;
+                        if (isFinite(ms) && ms > 0 && ms < 5000) {
+                            this.gpuBatchMs = ms;
+                            this.gpuMsPerDispatch = ms / Math.max(1, batchDispatches);
+                            this._lastBatchGpuMs = ms;
+                        }
+                    } catch (_) {}
+                    this._tsBusy = false;
+                }).catch(() => { this._tsBusy = false; this._tsSupported = false; });
+            } catch (_) { this._tsBusy = false; this._tsSupported = false; }
+        }
+
         _syncDispAdv() {
             const kpd = this.activeThreads * STEPS_PER_THREAD;
             if (!this.device || !this.jXBuf || !this.jYBuf || this._lastKeysPerDisp === kpd) return;
@@ -1789,7 +1864,17 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                         this.lastError = 'WebGPU adaptörü alınamadı (Tarayıcıda Donanım Hızlandırma kapalı veya GPU sürücüsü desteklemiyor).';
                         return false;
                     }
-                    const device = await adapter.requestDevice();
+                    let device = null;
+                    this._tsSupported = false;
+                    this._tsEnabled = false;
+                    try { this._tsEnabled = !!(typeof localStorage !== 'undefined' && localStorage.getItem('sirius_gpu_ts') === '1') || (typeof window !== 'undefined' && window.SIRIUS_GPU_TS === true); } catch (_) {}
+                    try {
+                        if (this._tsEnabled && adapter.features && adapter.features.has && adapter.features.has('timestamp-query')) {
+                            device = await adapter.requestDevice({ requiredFeatures: ['timestamp-query'] });
+                            this._tsSupported = true;
+                        }
+                    } catch (_) { device = null; this._tsSupported = false; }
+                    if (!device) device = await adapter.requestDevice();
                     this.device = device;
                     this._intentionalDestroy = false;
                     device.lost.then((info) => {
@@ -1904,6 +1989,14 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                         if (j < 127) sCur = pointAddAffine(sCur[0], sCur[1], stride1[0], stride1[1]);
                     }
 
+                    this._tsBusy = false; this._tsActive = false; this._tsQuerySet = null;
+                    if (this._tsSupported) {
+                        try {
+                            this._tsQuerySet = device.createQuerySet({ type: 'timestamp', count: 2 });
+                            this._tsResolveBuf = device.createBuffer({ size: 16, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC });
+                            this._tsReadBuf = device.createBuffer({ size: 16, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+                        } catch (_) { this._tsSupported = false; this._tsQuerySet = null; }
+                    }
                     this.pBuf = device.createBuffer({ size: MAX_BATCH_DISPATCHES * 256, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
                     this.ptXBuf = device.createBuffer({ size: MAX_THREADS * 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
                     this.ptYBuf = device.createBuffer({ size: MAX_THREADS * 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
@@ -2227,15 +2320,21 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                             // Tek writeBuffer + Tek CommandEncoder + Tek queue.submit (16x sürücü ek yükünü ortadan kaldırır)
                             this.device.queue.writeBuffer(this.pBuf, 0, paramBatchArr, 0, bDispatches * 64);
                             const enc = this.device.createCommandEncoder();
+                            // Zaman damgası: varsayılan KAPALI (ek yük); açıksa her 32 batch'te bir örneklenir
+                            this._tsCounter = ((this._tsCounter | 0) + 1) | 0;
+                            this._tsActive = !!(this._tsEnabled && this._tsSupported && this._tsQuerySet && !this._tsBusy && (this._tsCounter % 32 === 0));
                             for (let d = 0; d < bDispatches; d++) {
-                                const pass = enc.beginComputePass();
+                                const tsw = this._tsPassWrites(d === 0, d === bDispatches - 1);
+                                const pass = tsw ? enc.beginComputePass({ timestampWrites: tsw }) : enc.beginComputePass();
                                 pass.setPipeline(activePipe);
                                 pass.setBindGroup(0, this.bg, [d * 256]);
                                 pass.dispatchWorkgroups(wgCount);
                                 pass.end();
                             }
                             enc.copyBufferToBuffer(this.outBuf, 0, readBufs[bufIdx], 0, OUT_HIT_BYTES);
+                            this._tsResolve(enc);
                             this.device.queue.submit([enc.finish()]);
+                            this._tsCollect(bDispatches);
                             const mapPromise = readBufs[bufIdx].mapAsync(GPUMapMode.READ);
                             return { bufIdx, mapPromise, batchAnchor: bAnchor, batchDispatches: bDispatches, batchKeys: bDispatches * keysPerDisp, t0 };
                         };
@@ -2294,10 +2393,13 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                             const effCheckedKeys = useGlvSymVal ? (batchKeys * 6) : batchKeys;
                             if (dt > 0) {
                                 this.gpuSpeed = Math.round(effCheckedKeys / (dt / 1000));
+                                this._lastWallDt = dt;
+                                if (this._lastBatchGpuMs) this.gpuBusyPct = Math.min(100, Math.round(100 * this._lastBatchGpuMs / dt));
                                 if (!isSmallRange) {
-                                    if (dt < 22 && this._adaptiveBatch < MAX_BATCH_DISPATCHES) {
+                                    const _lowMs = this.batchLowMs || 22, _highMs = this.batchHighMs || 55;
+                                    if (dt < _lowMs && this._adaptiveBatch < MAX_BATCH_DISPATCHES) {
                                         this._adaptiveBatch = Math.min(MAX_BATCH_DISPATCHES, this._adaptiveBatch + 1);
-                                    } else if (dt > 55 && this._adaptiveBatch > 1) {
+                                    } else if (dt > _highMs && this._adaptiveBatch > 1) {
                                         this._adaptiveBatch = Math.max(1, this._adaptiveBatch >> 1);
                                     }
                                 }

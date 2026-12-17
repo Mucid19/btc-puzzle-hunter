@@ -38,10 +38,10 @@
     </script>
     <!-- Pollard's Kangaroo Engine — gerçek eliptik eğri nokta çarpışma motoru O(√N) -->
     <script src="kangaroo_engine.js?v=v43"></script>
-    <script src="webgpu_engine.js?v=v147"></script>
+    <script src="webgpu_engine.js?v=v149"></script>
     <script src="alt_engines.js?v=v8"></script>
     <script src="feistel_bayesian_engine.js?v=v5"></script>
-    <script src="nova_wasm_engine.js?v=v10"></script>
+    <script src="nova_wasm_engine.js?v=v11"></script>
     <style>
         :root {
             --bg-color: #0b0f19;
@@ -15209,6 +15209,16 @@ function updateWebGpuBadge() {
         b.style.color = '#4ade80';
         const spd = window.siriusWebGpu.gpuSpeed || 0;
         b.innerText = spd > 0 ? ('GPU: ' + (spd >= 1000000 ? (spd / 1000000).toFixed(2) + 'M/s' : Math.round(spd / 1000) + 'k/s')) : 'GPU: Aktif';
+        try {
+            const dg = window.siriusWebGpu.getDiagnostics ? window.siriusWebGpu.getDiagnostics() : null;
+            if (dg) {
+                b.title = 'WebGPU GPU Hızlandırma — Açmak/Kapatmak İçin Tıklayın\n' +
+                    'Yoğunluk: ' + dg.yogunluk + ' (' + dg.thread + ' thread, ' + dg.dispatchBasinaAnahtar + ' anahtar/dispatch)\n' +
+                    'Batch: ' + dg.uyarlanirBatch + ' dispatch (eşik ' + dg.esikMs.alt + '–' + dg.esikMs.ust + ' ms)\n' +
+                    (dg.zamanDamgasiDestegi && dg.gpuBatchMs ? ('GPU süresi: ' + dg.gpuBatchMs.toFixed(1) + ' ms/batch (' + dg.gpuDispatchBasinaMs.toFixed(2) + ' ms/dispatch), tahmini meşgul %' + (dg.tahminiGpuMesgulYuzde || '?')) : (dg.zamanDamgasiAcik ? 'GPU zaman damgası: ölçülüyor (her 32 batch)' : 'GPU zaman damgası: kapalı (siriusWebGpu.setTimestamps(true) + yenile)')) +
+                    '\nKonsol: siriusWebGpu.setBatchThresholds(alt, ust)';
+            }
+        } catch (_) {}
     } else {
         b.style.borderColor = '#06b6d4';
         b.style.color = '#38bdf8';
