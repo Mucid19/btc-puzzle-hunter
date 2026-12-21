@@ -9,10 +9,10 @@ Zero-dependency, browser-native **Bitcoin Puzzle Transaction** scanner powered b
 ## Key Features
 
 ### 1. High-Throughput WebGPU Engine (`webgpu_engine.js`)
-- **Symmetric `P ± iG` Batching:** 17 keys per thread (`HALF_STEPS = 8`) with **64-thread 4-chunk cooperative shared-SRAM Montgomery Batch Inversion** (single `fe_inv` per 64 threads, zero register spill).
+- **Symmetric `P ± iG` Batching:** 65 keys per thread (`HALF_STEPS = 32`) with **64-thread 2-level checkpoint cooperative shared-SRAM Montgomery Batch Inversion** (single `fe_inv` per 64 threads / 4,160 keys, zero register spill).
 - **Unrolled WGSL `SHA-256` & `RIPEMD-160`:** Compile-time constant folding for SHA-256 rounds 16–22 (`w9..w14 = 0`, `w15 = 264`) and specialized 2-multiply `mul32_977` secp256k1 field reduction.
 - **Bloom Overlap Auto-Prune & RIPEMD-160 Early-Abort:** Automatically skips 2 MB VRAM Bloom lookups when scanning a disjoint single target (e.g. Puzzle `#71`), activating single-target RIPEMD-160 Early-Abort on >99.999999% of keys.
-- **GLV-6x Endomorphism (`±k, ±λk, ±λ²k`):** Automatically engages for custom multi-address / wide-space scans.
+- **GLV-6x Endomorphism (`±k, ±λk, ±λ²k`):** Engages for custom multi-address / wide-space Bloom scans and when `GLV_6X_BIDIR` is selected in standard single-target mode.
 - **Live GPU Auto-Tuner:** Built-in 5-level benchmark (`LOW / MEDIUM / HIGH / ULTRA / MAX` up to 65,536 threads) to measure and lock the fastest stable thread intensity on your GPU.
 
 ### 1b. `NOVA-V2` Custom WebAssembly `v128` SIMD Engine (`nova_wasm_engine.js`)
@@ -81,7 +81,7 @@ If you ever discover a private key for an active Bitcoin Puzzle, **do not broadc
 | `safe_sweep.html` | Standalone offline Anti-Bot Safe Sweep tool (RFC 6979 / BIP-66 DER → MARA Slipstream) |
 | `all_160_puzzles.json` | All 160 Bitcoin Puzzle addresses, bit ranges, and 2026 solved status (`#1–#70`, `#75–#135`) |
 | `solved_puzzles_data.json` | Verified private keys & positions for 54 solved puzzles |
-| `sw.js` / `manifest.json` | Offline PWA Service Worker (`btc-puzzle-v155`, `no-store` network-first) |
+| `sw.js` / `manifest.json` | Offline PWA Service Worker (`btc-puzzle-v169`, `no-store` network-first) |
 | `BASLAT.bat` | One-click Windows local server launcher |
 
 ---

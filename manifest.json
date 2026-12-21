@@ -1,6 +1,6 @@
 {
-  "name": "BTC puzzle",
-  "short_name": "BTC puzzle",
+  "name": "BTC puzzle v169",
+  "short_name": "BTC puzzle v169",
   "description": "High-Performance Multi-threaded Secp256k1 Puzzle Hunter",
   "start_url": "./",
   "scope": "./",

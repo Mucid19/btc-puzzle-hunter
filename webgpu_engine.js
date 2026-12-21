@@ -139,6 +139,82 @@
         return lines.join('\n');
     }
 
+    function buildWgslSha256_65() {
+        const K = [
+            0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+            0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+            0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+            0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+            0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+            0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+            0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+            0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+        ];
+        const kList = K.map(u => '0x' + (u >>> 0).toString(16) + 'u').join(', ');
+        return `var<private> SHA256_K65: array<u32, 64> = array<u32, 64>(${kList});
+
+fn sha256_compress_blk(st: array<u32, 8>, wIn: array<u32, 16>) -> array<u32, 8> {
+  var w: array<u32, 16> = wIn;
+  var a: u32 = st[0]; var b: u32 = st[1]; var c: u32 = st[2]; var d: u32 = st[3];
+  var e: u32 = st[4]; var f: u32 = st[5]; var g: u32 = st[6]; var h: u32 = st[7];
+  for (var i: u32 = 0u; i < 64u; i = i + 1u) {
+    let slot = i & 15u;
+    var wi: u32 = w[slot];
+    if (i >= 16u) {
+      let u15 = w[(slot + 1u) & 15u];
+      let u7 = w[(slot + 9u) & 15u];
+      let u2 = w[(slot + 14u) & 15u];
+      let s0 = rotr(u15, 7u) ^ rotr(u15, 18u) ^ (u15 >> 3u);
+      let s1 = rotr(u2, 17u) ^ rotr(u2, 19u) ^ (u2 >> 10u);
+      wi = wi + s0 + u7 + s1;
+      w[slot] = wi;
+    }
+    let S1 = rotr(e, 6u) ^ rotr(e, 11u) ^ rotr(e, 25u);
+    let ch = (e & f) ^ ((~e) & g);
+    let t1 = h + S1 + ch + SHA256_K65[i] + wi;
+    let S0 = rotr(a, 2u) ^ rotr(a, 13u) ^ rotr(a, 22u);
+    let maj = (a & b) ^ (a & c) ^ (b & c);
+    let t2 = S0 + maj;
+    h = g; g = f; f = e; e = d + t1;
+    d = c; c = b; b = a; a = t1 + t2;
+  }
+  var out: array<u32, 8>;
+  out[0] = st[0] + a; out[1] = st[1] + b; out[2] = st[2] + c; out[3] = st[3] + d;
+  out[4] = st[4] + e; out[5] = st[5] + f; out[6] = st[6] + g; out[7] = st[7] + h;
+  return out;
+}
+
+fn sha256_65(x: array<u32, 8>, y: array<u32, 8>) -> array<u32, 8> {
+  let h0 = array<u32, 8>(
+    0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au,
+    0x510e527fu, 0x9b05688cu, 0x1f83d9abu, 0x5be0cd19u
+  );
+  var b1: array<u32, 16>;
+  b1[0]  = 0x04000000u | (x[7] >> 8u);
+  b1[1]  = ((x[7] & 0xFFu) << 24u) | (x[6] >> 8u);
+  b1[2]  = ((x[6] & 0xFFu) << 24u) | (x[5] >> 8u);
+  b1[3]  = ((x[5] & 0xFFu) << 24u) | (x[4] >> 8u);
+  b1[4]  = ((x[4] & 0xFFu) << 24u) | (x[3] >> 8u);
+  b1[5]  = ((x[3] & 0xFFu) << 24u) | (x[2] >> 8u);
+  b1[6]  = ((x[2] & 0xFFu) << 24u) | (x[1] >> 8u);
+  b1[7]  = ((x[1] & 0xFFu) << 24u) | (x[0] >> 8u);
+  b1[8]  = ((x[0] & 0xFFu) << 24u) | (y[7] >> 8u);
+  b1[9]  = ((y[7] & 0xFFu) << 24u) | (y[6] >> 8u);
+  b1[10] = ((y[6] & 0xFFu) << 24u) | (y[5] >> 8u);
+  b1[11] = ((y[5] & 0xFFu) << 24u) | (y[4] >> 8u);
+  b1[12] = ((y[4] & 0xFFu) << 24u) | (y[3] >> 8u);
+  b1[13] = ((y[3] & 0xFFu) << 24u) | (y[2] >> 8u);
+  b1[14] = ((y[2] & 0xFFu) << 24u) | (y[1] >> 8u);
+  b1[15] = ((y[1] & 0xFFu) << 24u) | (y[0] >> 8u);
+  let mid = sha256_compress_blk(h0, b1);
+  var b2: array<u32, 16>;
+  b2[0] = ((y[0] & 0xFFu) << 24u) | 0x00800000u;
+  for (var i: u32 = 1u; i < 15u; i = i + 1u) { b2[i] = 0u; }
+  b2[15] = 520u;
+  return sha256_compress_blk(mid, b2);
+}`;
+    }
+
     function buildWgslRipemd160(fastSingle = false) {
         const RL = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,7,4,13,1,10,6,15,3,12,0,9,5,2,14,11,8,3,10,14,4,9,15,8,1,2,7,0,6,13,11,5,12,1,9,11,10,0,8,12,4,13,3,7,15,14,5,6,2,4,0,5,9,7,12,2,10,14,1,3,8,11,6,15,13];
         const RR = [5,14,7,0,9,2,11,4,13,6,15,8,1,10,3,12,6,11,3,7,0,13,5,10,14,15,8,12,4,9,1,2,15,5,1,3,7,14,6,9,11,8,12,2,10,0,4,13,8,6,4,1,3,11,15,0,5,12,2,13,9,7,10,14,12,15,10,4,1,5,8,7,6,2,13,14,0,3,9,11];
@@ -849,6 +925,384 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
 }
 `;
 
+    // Sıkıştırılmamış (65-bayt 0x04||X||Y) Hedefler İçin İzole Lazy Çekirdek (v167):
+    // Ana WGSL_KERNEL'dan tamamen ayrı tutulduğundan sıkıştırılmış taramada 0 derleme / 0 VGPR ek yükü oluşturur.
+    const WGSL_KERNEL_UNCOMPRESSED = WGSL_COMMON_PARAMS_AND_BINDINGS + `@group(0) @binding(6) var<storage, read> bloom: array<u32>;
+
+` + buildWgslFieldOps(false) + `
+
+fn rotr(x: u32, n: u32) -> u32 { return (x >> n) | (x << (32u - n)); }
+fn rotl(x: u32, n: u32) -> u32 { return (x << n) | (x >> (32u - n)); }
+fn bswap32(v: u32) -> u32 {
+  return ((v & 0xFFu) << 24u) | ((v & 0xFF00u) << 8u) | ((v >> 8u) & 0xFF00u) | (v >> 24u);
+}
+
+` + buildWgslSha256_65() + '\n\n' + buildWgslRipemd160(false) + `
+
+fn check_h160(h160: array<u32, 5>, tid: u32, stepVal: u32, subKind: u32) {
+  if (h160[0] == params.target0 && h160[1] == params.target1 && h160[2] == params.target2 && h160[3] == params.target3 && h160[4] == params.target4) {
+    if (atomicExchange(&outHit[0], 1u) == 0u) {
+      atomicStore(&outHit[1], tid);
+      atomicStore(&outHit[2], (subKind << 16u) | stepVal);
+      atomicStore(&outHit[3], params.dispatchIdx);
+    }
+    return;
+  }
+  if (params.bloomMask != 0u) {
+    let b0 = (h160[0] ^ (h160[3] * 0x9E3779B1u)) & params.bloomMask;
+    if ((bloom[b0 >> 5u] & (1u << (b0 & 31u))) != 0u) {
+      let b1 = (h160[1] ^ (h160[4] * 0x85EBCA77u)) & params.bloomMask;
+      if ((bloom[b1 >> 5u] & (1u << (b1 & 31u))) != 0u) {
+        let b2 = ((h160[2] ^ h160[0]) * 0xC2B2AE3Du) & params.bloomMask;
+        if ((bloom[b2 >> 5u] & (1u << (b2 & 31u))) != 0u) {
+          let b3 = ((h160[3] ^ h160[1] ^ h160[4]) * 0x27D4EB2Fu) & params.bloomMask;
+          if ((bloom[b3 >> 5u] & (1u << (b3 & 31u))) != 0u) {
+            let bSlot = atomicAdd(&outHit[4], 1u);
+            if (bSlot < ${MAX_BLOOM_HITS}u) {
+              let ob = 5u + bSlot * 3u;
+              atomicStore(&outHit[ob], tid);
+              atomicStore(&outHit[ob + 1u], (subKind << 16u) | stepVal);
+              atomicStore(&outHit[ob + 2u], params.dispatchIdx);
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+fn fe_neg_y(y: array<u32, 8>) -> array<u32, 8> {
+  let zp = array<u32, 8>(0xFFFFFC2Fu, 0xFFFFFFFEu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu);
+  return fe_sub(zp, y);
+}
+
+var<workgroup> wgJumpX: array<array<u32, 8>, 33>;
+var<workgroup> wgJumpY: array<array<u32, 8>, 33>;
+var<workgroup> wgProd: array<array<u32, 8>, 64>;
+var<workgroup> wgOrig: array<array<u32, 8>, 64>;
+var<workgroup> wgChunk: array<array<u32, 8>, 8>;
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation_id) lidVec: vec3<u32>) {
+  let tid = gid.x;
+  let lid = lidVec.x;
+  let nThreads = params.numThreads;
+  let isActive = tid < nThreads;
+  let H = params.stepsPerThread;
+
+  if (lid < 33u) {
+    let jb = lid * 8u;
+    for (var i: u32 = 0u; i < 8u; i = i + 1u) {
+      wgJumpX[lid][i] = jumpX[jb + i];
+      wgJumpY[lid][i] = jumpY[jb + i];
+    }
+  }
+  workgroupBarrier();
+
+  var cx: array<u32, 8>;
+  var cy: array<u32, 8>;
+  var cArr: array<array<u32, 8>, 8>;
+  var dxH: array<u32, 8>;
+  var dxHZero: bool = false;
+  var totalProd = fe_one();
+
+  if (isActive) {
+    for (var i: u32 = 0u; i < 8u; i = i + 1u) {
+      let idxSoA = i * nThreads + tid;
+      cx[i] = ptX[idxSoA];
+      cy[i] = ptY[idxSoA];
+    }
+    ripemd160_check(sha256_65(cx, cy), tid, H, 0u);
+
+    var runProd = fe_one();
+    for (var b: u32 = 0u; b < 8u; b = b + 1u) {
+      let s0 = b * 4u;
+      for (var k: u32 = 0u; k < 4u; k = k + 1u) {
+        var dk = fe_sub(wgJumpX[s0 + k], cx);
+        let zk = (dk[0] | dk[1] | dk[2] | dk[3] | dk[4] | dk[5] | dk[6] | dk[7]) == 0u;
+        if (zk) { dk[0] = 1u; }
+        runProd = fe_mul(runProd, dk);
+      }
+      cArr[b] = runProd;
+    }
+    dxH = fe_sub(wgJumpX[32], cx);
+    dxHZero = (dxH[0] | dxH[1] | dxH[2] | dxH[3] | dxH[4] | dxH[5] | dxH[6] | dxH[7]) == 0u;
+    if (dxHZero) { dxH[0] = 1u; }
+    totalProd = fe_mul(runProd, dxH);
+  }
+
+` + buildWgslWorkgroupBatchInv8('totalProd') + `
+
+  if (!isActive) { return; }
+
+  let jxH = wgJumpX[32];
+  let jyH = wgJumpY[32];
+  var nextX: array<u32, 8>;
+  var nextY: array<u32, 8>;
+  if (dxHZero) {
+    let sameY = (cy[0] == jyH[0] && cy[1] == jyH[1] && cy[2] == jyH[2] && cy[3] == jyH[3] && cy[4] == jyH[4] && cy[5] == jyH[5] && cy[6] == jyH[6] && cy[7] == jyH[7]);
+    if (sameY) {
+      let twoY = fe_add(cy, cy);
+      let x2 = fe_sqr(cx);
+      let twoX2 = fe_add(x2, x2);
+      let threeX2 = fe_add(twoX2, x2);
+      let lamD = fe_mul(threeX2, fe_inv(twoY));
+      nextX = fe_sub(fe_sub(fe_sqr(lamD), cx), cx);
+      nextY = fe_sub(fe_mul(lamD, fe_sub(cx, nextX)), cy);
+    } else {
+      nextX = cx; nextY = cy;
+    }
+  } else {
+    let invDxH = fe_mul(invAll, cArr[7]);
+    invAll = fe_mul(invAll, dxH);
+    let dyH = fe_sub(jyH, cy);
+    let lamH = fe_mul(dyH, invDxH);
+    nextX = fe_sub(fe_sub(fe_sqr(lamH), cx), jxH);
+    nextY = fe_sub(fe_mul(lamH, fe_sub(cx, nextX)), cy);
+  }
+
+  for (var i: u32 = 0u; i < 8u; i = i + 1u) {
+    let idxSoA = i * nThreads + tid;
+    ptX[idxSoA] = nextX[i];
+    ptY[idxSoA] = nextY[i];
+  }
+
+  for (var bIdx: i32 = 7; bIdx >= 0; bIdx = bIdx - 1) {
+    let b = u32(bIdx);
+    let s0 = b * 4u;
+    var dArr: array<array<u32, 8>, 4>;
+    var mArr: array<array<u32, 8>, 4>;
+    var zArr: array<bool, 4>;
+    for (var k: u32 = 0u; k < 4u; k = k + 1u) {
+      var dk = fe_sub(wgJumpX[s0 + k], cx);
+      let zk = (dk[0] | dk[1] | dk[2] | dk[3] | dk[4] | dk[5] | dk[6] | dk[7]) == 0u;
+      zArr[k] = zk;
+      if (zk) { dk[0] = 1u; }
+      dArr[k] = dk;
+      if (k == 0u) { mArr[0] = dk; } else { mArr[k] = fe_mul(mArr[k - 1u], dk); }
+    }
+    var blockInv: array<u32, 8>;
+    if (b == 0u) {
+      blockInv = invAll;
+    } else {
+      blockInv = fe_mul(invAll, cArr[b - 1u]);
+      invAll = fe_mul(invAll, mArr[3]);
+    }
+    for (var kIdx: i32 = 3; kIdx >= 0; kIdx = kIdx - 1) {
+      let k = u32(kIdx);
+      let s = s0 + k;
+      var invDx: array<u32, 8>;
+      if (k == 0u) {
+        invDx = blockInv;
+      } else {
+        invDx = fe_mul(blockInv, mArr[k - 1u]);
+        blockInv = fe_mul(blockInv, dArr[k]);
+      }
+      if (zArr[k]) { continue; }
+      let jx = wgJumpX[s];
+      let jy = wgJumpY[s];
+      let cxPlusJx = fe_add(cx, jx);
+
+      let dyP = fe_sub(jy, cy);
+      let lamP = fe_mul(dyP, invDx);
+      let nxP = fe_sub(fe_sqr(lamP), cxPlusJx);
+      let nyP = fe_sub(fe_mul(lamP, fe_sub(cx, nxP)), cy);
+      ripemd160_check(sha256_65(nxP, nyP), tid, H + s + 1u, 0u);
+
+      let dyM = fe_add(jy, cy);
+      let lamM = fe_mul(dyM, invDx);
+      let nxM = fe_sub(fe_sqr(lamM), cxPlusJx);
+      let negNyM = fe_add(fe_mul(lamM, fe_sub(cx, nxM)), cy);
+      ripemd160_check(sha256_65(nxM, fe_neg_y(negNyM)), tid, H - 1u - s, 0u);
+    }
+  }
+}
+`;
+
+    // Hibrit BSGS Giant-Step Çekirdeği (v165):
+    // - SHA-256 ve RIPEMD-160 YOK! Sadece EC P ± i·(S·G) + 256 KB L1 Bloom (3 hash, 0x1FFFFF mask)
+    // - Aynı 64-thread 2-seviyeli checkpoint Montgomery (4.160 giant-step / fe_inv), aynı BindGroup düzeni
+    const WGSL_BSGS_KERNEL = WGSL_COMMON_PARAMS_AND_BINDINGS + `@group(0) @binding(6) var<storage, read> bloom: array<u32>;
+
+` + buildWgslFieldOps(false) + `
+
+fn bsgs_emit_hit(tid: u32, stepVal: u32) {
+  let bSlot = atomicAdd(&outHit[4], 1u);
+  if (bSlot < ${MAX_BLOOM_HITS}u) {
+    let ob = 5u + bSlot * 3u;
+    atomicStore(&outHit[ob], tid);
+    atomicStore(&outHit[ob + 1u], stepVal);
+    atomicStore(&outHit[ob + 2u], params.dispatchIdx);
+  }
+}
+
+fn bsgs_check_x(px: array<u32, 8>, tid: u32, stepVal: u32) {
+  let lo32 = px[0];
+  let hi32 = px[1];
+  let isZero = (px[0] | px[1] | px[2] | px[3] | px[4] | px[5] | px[6] | px[7]) == 0u;
+  if (isZero) {
+    bsgs_emit_hit(tid, stepVal);
+    return;
+  }
+  let h1 = lo32 & 0x1FFFFFu;
+  if ((bloom[h1 >> 5u] & (1u << (h1 & 31u))) != 0u) {
+    let h2 = ((lo32 >> 11u) ^ (hi32 << 5u)) & 0x1FFFFFu;
+    if ((bloom[h2 >> 5u] & (1u << (h2 & 31u))) != 0u) {
+      let h3 = (((lo32 ^ hi32) * 0x9E3779B1u) >> 11u) & 0x1FFFFFu;
+      if ((bloom[h3 >> 5u] & (1u << (h3 & 31u))) != 0u) {
+        bsgs_emit_hit(tid, stepVal);
+      }
+    }
+  }
+}
+
+var<workgroup> wgJumpX: array<array<u32, 8>, 33>;
+var<workgroup> wgJumpY: array<array<u32, 8>, 33>;
+var<workgroup> wgProd: array<array<u32, 8>, 64>;
+var<workgroup> wgOrig: array<array<u32, 8>, 64>;
+var<workgroup> wgChunk: array<array<u32, 8>, 8>;
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation_id) lidVec: vec3<u32>) {
+  let tid = gid.x;
+  let lid = lidVec.x;
+  let nThreads = params.numThreads;
+  let isActive = tid < nThreads;
+  let H = params.stepsPerThread;
+
+  if (lid < 33u) {
+    let jb = lid * 8u;
+    for (var i: u32 = 0u; i < 8u; i = i + 1u) {
+      wgJumpX[lid][i] = jumpX[jb + i];
+      wgJumpY[lid][i] = jumpY[jb + i];
+    }
+  }
+  workgroupBarrier();
+
+  var cx: array<u32, 8>;
+  var cy: array<u32, 8>;
+  var cArr: array<array<u32, 8>, 8>;
+  var dxH: array<u32, 8>;
+  var dxHZero: bool = false;
+  var totalProd = fe_one();
+
+  if (isActive) {
+    for (var i: u32 = 0u; i < 8u; i = i + 1u) {
+      let idxSoA = i * nThreads + tid;
+      cx[i] = ptX[idxSoA];
+      cy[i] = ptY[idxSoA];
+    }
+    bsgs_check_x(cx, tid, H);
+
+    var runProd = fe_one();
+    for (var b: u32 = 0u; b < 8u; b = b + 1u) {
+      let s0 = b * 4u;
+      for (var k: u32 = 0u; k < 4u; k = k + 1u) {
+        var dk = fe_sub(wgJumpX[s0 + k], cx);
+        let zk = (dk[0] | dk[1] | dk[2] | dk[3] | dk[4] | dk[5] | dk[6] | dk[7]) == 0u;
+        if (zk) { dk[0] = 1u; }
+        runProd = fe_mul(runProd, dk);
+      }
+      cArr[b] = runProd;
+    }
+    dxH = fe_sub(wgJumpX[32], cx);
+    dxHZero = (dxH[0] | dxH[1] | dxH[2] | dxH[3] | dxH[4] | dxH[5] | dxH[6] | dxH[7]) == 0u;
+    if (dxHZero) { dxH[0] = 1u; }
+    totalProd = fe_mul(runProd, dxH);
+  }
+
+` + buildWgslWorkgroupBatchInv8('totalProd') + `
+
+  if (!isActive) { return; }
+
+  let jxH = wgJumpX[32];
+  let jyH = wgJumpY[32];
+  var nextX: array<u32, 8>;
+  var nextY: array<u32, 8>;
+  if (dxHZero) {
+    let sameY = (cy[0] == jyH[0] && cy[1] == jyH[1] && cy[2] == jyH[2] && cy[3] == jyH[3] && cy[4] == jyH[4] && cy[5] == jyH[5] && cy[6] == jyH[6] && cy[7] == jyH[7]);
+    if (sameY) {
+      let twoY = fe_add(cy, cy);
+      let x2 = fe_sqr(cx);
+      let twoX2 = fe_add(x2, x2);
+      let threeX2 = fe_add(twoX2, x2);
+      let lamD = fe_mul(threeX2, fe_inv(twoY));
+      nextX = fe_sub(fe_sub(fe_sqr(lamD), cx), cx);
+      nextY = fe_sub(fe_mul(lamD, fe_sub(cx, nextX)), cy);
+    } else {
+      nextX = array<u32, 8>(0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u);
+      nextY = array<u32, 8>(0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u);
+    }
+  } else {
+    let invDxH = fe_mul(invAll, cArr[7]);
+    invAll = fe_mul(invAll, dxH);
+    let dyH = fe_sub(jyH, cy);
+    let lamH = fe_mul(dyH, invDxH);
+    nextX = fe_sub(fe_sub(fe_sqr(lamH), cx), jxH);
+    nextY = fe_sub(fe_mul(lamH, fe_sub(cx, nextX)), cy);
+  }
+
+  for (var i: u32 = 0u; i < 8u; i = i + 1u) {
+    let idxSoA = i * nThreads + tid;
+    ptX[idxSoA] = nextX[i];
+    ptY[idxSoA] = nextY[i];
+  }
+
+  for (var bIdx: i32 = 7; bIdx >= 0; bIdx = bIdx - 1) {
+    let b = u32(bIdx);
+    let s0 = b * 4u;
+    var dArr: array<array<u32, 8>, 4>;
+    var mArr: array<array<u32, 8>, 4>;
+    var zArr: array<bool, 4>;
+    for (var k: u32 = 0u; k < 4u; k = k + 1u) {
+      var dk = fe_sub(wgJumpX[s0 + k], cx);
+      let zk = (dk[0] | dk[1] | dk[2] | dk[3] | dk[4] | dk[5] | dk[6] | dk[7]) == 0u;
+      zArr[k] = zk;
+      if (zk) { dk[0] = 1u; }
+      dArr[k] = dk;
+      if (k == 0u) { mArr[0] = dk; } else { mArr[k] = fe_mul(mArr[k - 1u], dk); }
+    }
+    var blockInv: array<u32, 8>;
+    if (b == 0u) {
+      blockInv = invAll;
+    } else {
+      blockInv = fe_mul(invAll, cArr[b - 1u]);
+      invAll = fe_mul(invAll, mArr[3]);
+    }
+    for (var kIdx: i32 = 3; kIdx >= 0; kIdx = kIdx - 1) {
+      let k = u32(kIdx);
+      let s = s0 + k;
+      var invDx: array<u32, 8>;
+      if (k == 0u) {
+        invDx = blockInv;
+      } else {
+        invDx = fe_mul(blockInv, mArr[k - 1u]);
+        blockInv = fe_mul(blockInv, dArr[k]);
+      }
+      if (zArr[k]) {
+        // P.x == jump[s].x => P + jump[s] == O veya P - jump[s] == O (j = 0 tam eşleşme adayı!)
+        bsgs_emit_hit(tid, H + s + 1u);
+        bsgs_emit_hit(tid, H - 1u - s);
+        continue;
+      }
+      let jx = wgJumpX[s];
+      let jy = wgJumpY[s];
+      let cxPlusJx = fe_add(cx, jx);
+
+      let dyP = fe_sub(jy, cy);
+      let lamP = fe_mul(dyP, invDx);
+      let nxP = fe_sub(fe_sqr(lamP), cxPlusJx);
+      bsgs_check_x(nxP, tid, H + s + 1u);
+
+      let dyM = fe_add(jy, cy);
+      let lamM = fe_mul(dyM, invDx);
+      let nxM = fe_sub(fe_sqr(lamM), cxPlusJx);
+      bsgs_check_x(nxM, tid, H - 1u - s);
+    }
+  }
+}
+`;
+
     // AMD Radeon RX 550 (GCN 4.0 Wave64) & Tek-Hedef (#71+) Kompakt Hızlı Yol Çekirdeği v151:
     // - 2-seviyeli checkpoint Montgomery (4.160 anahtar / fe_inv), sıfır VGPR artışı
     // - 8-chunk x 8-thread işbirlikçi indirgeme + 16-bit hoist fe_mul/simetrik fe_sqr
@@ -1453,13 +1907,48 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
         }
 
         let candidate = null;
-        if ((stdStrat === 'SEQ_BLOCK_PERM' || stdRatio === -8.0 || (cfg && cfg.selectedAlgorithm === 'FEISTEL_PRP')) && !isSmallRange) {
-            // 🔐⚡ WebGPU BLOK ARDIŞIK BİİJEKSİYON (FEISTEL-PRP): Blok içi tamamen ardışık (+G), bloklar arası 4-tur Feistel permütasyonu (%0 tekrar)
+        const selAlgo = (cfg && cfg.selectedAlgorithm) ? String(cfg.selectedAlgorithm) : '';
+        const isDefaultStartStrat = (stdStrat === 'START_0' || stdStrat === 'PURE_POS' || stdStrat === 'AUTO' || !stdStrat);
+        if ((stdStrat === 'SEQ_BLOCK_PERM' || stdRatio === -8.0 || selAlgo === 'FEISTEL_PRP' || (isDefaultStartStrat && selAlgo === 'NOVA_V2_FEISTEL')) && !isSmallRange) {
+            // 🔐⚡ WebGPU BLOK ARDIŞIK BİİJEKSİYON (FEISTEL-PRP / NOVA_V2_FEISTEL): Bloklar arası 4-tur Feistel permütasyonu (%0 tekrar)
             const blockSz = BigInt(Math.max(1, keysPerDisp)) * 16n;
             const numBlocks = rangeLen / blockSz;
             if (numBlocks >= 2n) {
                 const idx = (epoch * totalTabs * totalSlots) + (tabIdx * totalSlots) + gpuSlot + BigInt(Math.max(0, Number(dynStepOpt) || 0));
                 const permB = gpuFeistelPermute(idx, numBlocks, seed64 ^ (minK & 0xFFFFFFFFFFFFFFFFn));
+                candidate = minK + permB * blockSz;
+            }
+        } else if (isDefaultStartStrat && !isSmallRange && (
+            selAlgo === 'STEINHAUS_PRIME_HILBERT' || selAlgo === 'ROBERTS_R_SEQUENCE' ||
+            selAlgo === 'HULL_DOBELL_LCG' || selAlgo === 'ALIGNED_PERM' ||
+            selAlgo === 'SEQ_BLOCK_JUMP' || selAlgo === 'NOVA_ORBIT_D6'
+        )) {
+            const blockSz = BigInt(Math.max(1, keysPerDisp)) * 16n;
+            const numBlocks = rangeLen / blockSz;
+            if (numBlocks >= 2n) {
+                const bIdx = (epoch * totalTabs * totalSlots) + (tabIdx * totalSlots) + gpuSlot + BigInt(Math.max(0, Number(dynStepOpt) || 0));
+                let permB = 0n;
+                if (selAlgo === 'STEINHAUS_PRIME_HILBERT' || selAlgo === 'NOVA_ORBIT_D6') {
+                    // Steinhaus Altın-Oran Weyl dizisi (3-Mesafe Teoremi: minimum kör nokta)
+                    const frac = (((bIdx + 1n) * GPU_PHI64) + seed64) & 0xFFFFFFFFFFFFFFFFn;
+                    permB = (numBlocks * frac) >> 64n;
+                } else if (selAlgo === 'ROBERTS_R_SEQUENCE') {
+                    // Plastik Oran (1 / rho, rho ≈ 1.3247179572) harmonik Weyl dizisi
+                    const PLASTIC_INV64 = 0xC13FA9A902A6328Fn;
+                    const frac = (((bIdx + 1n) * PLASTIC_INV64) + seed64) & 0xFFFFFFFFFFFFFFFFn;
+                    permB = (numBlocks * frac) >> 64n;
+                } else if (selAlgo === 'HULL_DOBELL_LCG') {
+                    // Hull-Dobell tam çevrim 64-bit LCG permütasyonu
+                    const h = ((((bIdx ^ seed64) * 6364136223846793005n) + 1442695040888963407n) & 0xFFFFFFFFFFFFFFFFn);
+                    permB = (numBlocks * h) >> 64n;
+                } else if (selAlgo === 'ALIGNED_PERM') {
+                    // Van der Corput bit-tersleme hizalı permütasyon
+                    const vdc = BigInt(gpuVanDerCorput32(Number((bIdx & 0xFFFFFFFFn)) + 1));
+                    permB = (numBlocks * vdc) >> 32n;
+                } else {
+                    // SEQ_BLOCK_JUMP: asal sıçramalı blok tarama
+                    permB = ((bIdx * 2654435761n) + (seed64 % numBlocks)) % numBlocks;
+                }
                 candidate = minK + permB * blockSz;
             }
         }
@@ -1645,20 +2134,22 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
         const hasCustomBloom = customList.length > 0;
         let targets = [];
         if (cfg && cfg.isCircularMode && Array.isArray(cfg.unsolvedList) && cfg.unsolvedList.length > 0) {
-            targets = cfg.unsolvedList.filter(p => !p.isUncompressed && (p.targetHash160 || hasCustomBloom));
-        } else if (cfg && cfg.activeTarget && !cfg.activeTarget.isUncompressed && (cfg.activeTarget.targetHash160 || hasCustomBloom)) {
+            targets = cfg.unsolvedList.filter(p => p && (p.targetHash160 || hasCustomBloom));
+        } else if (cfg && cfg.activeTarget && (cfg.activeTarget.targetHash160 || hasCustomBloom)) {
             targets = [cfg.activeTarget];
         }
         const unsolvedBloom = [];
         if (targets.length > 0 && cfg && Array.isArray(cfg.unsolvedList) && cfg.unsolvedList.length > 1) {
             const singleTargetOnly = (!cfg.isCircularMode && targets.length === 1);
             const activeTgt = singleTargetOnly ? targets[0] : null;
+            const activeTgtUncomp = Boolean(activeTgt && activeTgt.isUncompressed);
             const activeTgtH160 = activeTgt ? String(activeTgt.targetHash160 || '').toLowerCase() : '';
             const activeMin = activeTgt ? BigInt('0x' + (activeTgt.start || '1').replace(/^0x/i, '')) : 0n;
             const activeMax = activeTgt ? BigInt('0x' + (activeTgt.end || '1').replace(/^0x/i, '')) : SECP_N;
             for (let ui = 0; ui < cfg.unsolvedList.length; ui++) {
                 const up = cfg.unsolvedList[ui];
-                if (!up || up.isUncompressed || !up.targetHash160) continue;
+                if (!up || !up.targetHash160) continue;
+                if (Boolean(up.isUncompressed) !== activeTgtUncomp) continue;
                 if (singleTargetOnly) {
                     if (String(up.targetHash160).toLowerCase() === activeTgtH160) continue;
                     try {
@@ -1758,6 +2249,64 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
             return { low: lo, high: hi };
         }
 
+        // === Kalıcı GPU konumu (tekrarı önleme) ===
+        // GPU'nun tamamlanan son batch'inin bitişi localStorage'a yazılır; yeniden başlatınca aynı çapadan tekrar tarama yapılmaz.
+        _cursorEnsure() {
+            if (this._cs) return this._cs;
+            this._cs = { data: {}, dirty: false, last: 0 };
+            try {
+                const raw = localStorage.getItem('SIRIUS_GPU_CURSORS_V1');
+                if (raw) {
+                    const p = JSON.parse(raw);
+                    if (p && p.v === 1 && p.d && typeof p.d === 'object') this._cs.data = p.d;
+                }
+            } catch (_) {}
+            return this._cs;
+        }
+
+        _cursorLoadInto(map) {
+            try {
+                const cs = this._cursorEnsure();
+                for (const k of Object.keys(cs.data)) {
+                    const e = cs.data[k];
+                    if (!e || typeof e.a !== 'string' || !/^[0-9a-f]{1,64}$/i.test(e.a)) continue;
+                    map.set(k, { anchorBase: BigInt('0x' + e.a), wrappedToStart: !!e.w, startAtMid: !!e.m, dynStep: 0, dynElapsedMs: 0 });
+                }
+            } catch (_) {}
+        }
+
+        _cursorNote(key, base, wrapped, mid) {
+            try {
+                const cs = this._cursorEnsure();
+                cs.data[key] = { a: base.toString(16), w: wrapped ? 1 : 0, m: mid ? 1 : 0, t: Date.now() };
+                cs.dirty = true;
+                this._cursorFlush(false);
+            } catch (_) {}
+        }
+
+        _cursorFlush(force) {
+            const cs = this._cs;
+            if (!cs || !cs.dirty) return;
+            const now = Date.now();
+            if (!force && (now - cs.last) < 4000) return;
+            cs.last = now;
+            cs.dirty = false;
+            try {
+                const keys = Object.keys(cs.data);
+                if (keys.length > 64) {
+                    keys.sort((x, y) => ((cs.data[x] && cs.data[x].t) || 0) - ((cs.data[y] && cs.data[y].t) || 0));
+                    for (let i = 0; i < keys.length - 64; i++) delete cs.data[keys[i]];
+                }
+                localStorage.setItem('SIRIUS_GPU_CURSORS_V1', JSON.stringify({ v: 1, d: cs.data }));
+            } catch (_) {}
+        }
+
+        resetCursors() {
+            this._cs = { data: {}, dirty: false, last: 0 };
+            try { localStorage.removeItem('SIRIUS_GPU_CURSORS_V1'); } catch (_) {}
+            return 'GPU konum kaydı sıfırlandı.';
+        }
+
         // GPU zaman damgası ölçümü (varsayılan kapalı). Açmak için: siriusWebGpu.setTimestamps(true) ve sayfayı yenile.
         setTimestamps(on) {
             try {
@@ -1775,12 +2324,14 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                 uyarlanirBatch: this._adaptiveBatch || 0,
                 esikMs: { alt: this.batchLowMs || 22, ust: this.batchHighMs || 55 },
                 gpuHizAnahtarSn: this.gpuSpeed || 0,
+                kayitliGpuKonumu: (function (self) { try { return Object.keys(self._cursorEnsure().data).length; } catch (_) { return 0; } })(this),
                 zamanDamgasiAcik: !!this._tsEnabled,
                 zamanDamgasiDestegi: !!this._tsSupported,
                 gpuBatchMs: this.gpuBatchMs || null,
                 gpuDispatchBasinaMs: this.gpuMsPerDispatch || null,
                 duvarSaatiBatchMs: this._lastWallDt || null,
-                tahminiGpuMesgulYuzde: this.gpuBusyPct || null
+                tahminiGpuMesgulYuzde: this.gpuBusyPct || null,
+                glvDarAralikUyarisi: this.glvNarrowRangeWarning || null
             };
         }
 
@@ -1804,19 +2355,23 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
             if (!this._tsActive) return;
             this._tsActive = false;
             this._tsBusy = true;
+            const buf = this._tsReadBuf;
+            if (!buf) { this._tsBusy = false; return; }
             try {
-                this._tsReadBuf.mapAsync(GPUMapMode.READ).then(() => {
+                buf.mapAsync(GPUMapMode.READ).then(() => {
                     try {
-                        const a = new BigUint64Array(this._tsReadBuf.getMappedRange().slice(0));
-                        this._tsReadBuf.unmap();
+                        const a = new BigUint64Array(buf.getMappedRange().slice(0));
                         const ms = Number(a[1] - a[0]) / 1e6;
                         if (isFinite(ms) && ms > 0 && ms < 5000) {
                             this.gpuBatchMs = ms;
                             this.gpuMsPerDispatch = ms / Math.max(1, batchDispatches);
                             this._lastBatchGpuMs = ms;
                         }
-                    } catch (_) {}
-                    this._tsBusy = false;
+                    } catch (_) {
+                    } finally {
+                        try { if (buf.mapState === 'mapped') buf.unmap(); } catch (_) {}
+                        this._tsBusy = false;
+                    }
                 }).catch(() => { this._tsBusy = false; this._tsSupported = false; });
             } catch (_) { this._tsBusy = false; this._tsSupported = false; }
         }
@@ -1886,8 +2441,12 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                         this._lastKeysPerDisp = 0;
                         this._lastBloomSig = null;
                         this.device = null;
+                        this._pipeLayout = null;
                         this.pipe = null;
                         this.pipeFast = null;
+                        this.pipeUncomp = null;
+                        this._pipeFastFailed = false;
+                        this.bsgsPipe = null;
                         this.kangPipe = null;
                         this.bg = null;
                         this.kangBg = null;
@@ -1910,21 +2469,6 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                         }
                     });
 
-                    this.statusText = 'Shader Derleniyor...';
-                    const mod = device.createShaderModule({ code: WGSL_KERNEL });
-                    const info = await mod.getCompilationInfo();
-                    const errs = info.messages.filter(m => m.type === 'error');
-                    if (errs.length > 0) {
-                        const wgslLines = WGSL_KERNEL.split('\n');
-                        const errMsg = errs.map(m => `${m.lineNum}:${m.linePos} ${m.message}`).join(' | ');
-                        const firstLn = errs[0] && errs[0].lineNum > 0 ? (wgslLines[errs[0].lineNum - 1] || '').trim() : '';
-                        console.error('[WebGPU] WGSL Compilation Error:', errMsg, firstLn ? `| Line: ${firstLn}` : '');
-                        this.unavailable = true;
-                        this.statusText = 'Shader Hatası';
-                        this.lastError = 'WGSL Derleme Hatası: ' + errMsg + (firstLn ? ` [${firstLn}]` : '');
-                        return false;
-                    }
-
                     const bgl = device.createBindGroupLayout({
                         entries: [
                             { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: 48 } },
@@ -1936,11 +2480,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                             { binding: 6, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } }
                         ]
                     });
-                    const pipeLayout = device.createPipelineLayout({ bindGroupLayouts: [bgl] });
-                    this.pipe = await device.createComputePipelineAsync({
-                        layout: pipeLayout,
-                        compute: { module: mod, entryPoint: 'main' }
-                    });
+                    this._pipeLayout = device.createPipelineLayout({ bindGroupLayouts: [bgl] });
+                    this._pipeFastFailed = false;
 
                     try {
                         const ai = adapter.info || (typeof adapter.requestAdapterInfo === 'function' ? await adapter.requestAdapterInfo() : null);
@@ -1948,23 +2489,6 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                             this.adapterLabel = [ai.vendor, ai.architecture, ai.device, ai.description].filter(Boolean).join(' ').trim();
                         }
                     } catch (_) {}
-
-                    try {
-                        const fastMod = device.createShaderModule({ code: WGSL_KERNEL_FAST });
-                        const fastInfo = await fastMod.getCompilationInfo();
-                        const fastErrs = fastInfo.messages.filter(m => m.type === 'error');
-                        if (fastErrs.length === 0) {
-                            this.pipeFast = await device.createComputePipelineAsync({
-                                layout: pipeLayout,
-                                compute: { module: fastMod, entryPoint: 'main' }
-                            });
-                        } else {
-                            console.warn('[WebGPU Fast-Path] WGSL warning/error, falling back to standard shader:', fastErrs.map(m => `${m.lineNum}:${m.linePos} ${m.message}`).join(' | '));
-                        }
-                    } catch (fe) {
-                        console.warn('[WebGPU Fast-Path] Pipeline skipped:', fe);
-                        this.pipeFast = null;
-                    }
 
                     // Precompute 1G .. 32G (HALF_STEPS), and slot 32 = (NUM_THREADS * STEPS_PER_THREAD) * G to advance to next dispatch
                     const jumpXArr = new Uint32Array(JUMP_SLOTS * 8);
@@ -1978,6 +2502,9 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                     const dispAdv = scalarMul(GX, GY, BigInt(this.activeThreads * STEPS_PER_THREAD));
                     bigIntToU32x8(dispAdv[0], jumpXArr, HALF_STEPS * 8);
                     bigIntToU32x8(dispAdv[1], jumpYArr, HALF_STEPS * 8);
+                    this._stdJumpXArr = jumpXArr;
+                    this._stdJumpYArr = jumpYArr;
+                    this._jBufIsBsgs = false;
                     this._lastKeysPerDisp = this.activeThreads * STEPS_PER_THREAD;
 
                     // Precompute strideTable[0..127] = (j+1) * (STEPS_PER_THREAD * G) for fast Montgomery batch anchor init
@@ -2006,48 +2533,6 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                     this.readBuf = device.createBuffer({ size: OUT_HIT_BYTES, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
                     this.readBuf2 = device.createBuffer({ size: OUT_HIT_BYTES, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
                     this.bloomBuf = device.createBuffer({ size: BLOOM_WORDS * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-
-                    // Kangaroo GPU Pipeline & Buffers
-                    const kMod = device.createShaderModule({ code: WGSL_KANGAROO_KERNEL });
-                    const kInfo = await kMod.getCompilationInfo();
-                    const kErrs = kInfo.messages.filter(m => m.type === 'error');
-                    if (kErrs.length > 0) {
-                        const kErrMsg = kErrs.map(m => `${m.lineNum}:${m.linePos} ${m.message}`).join(' | ');
-                        console.error('[WebGPU Kangaroo] WGSL Compilation Error:', kErrMsg);
-                        this.lastKangarooError = 'WGSL Kangaroo Derleme Hatası: ' + kErrMsg;
-                    } else {
-                        this.kangPipe = await device.createComputePipelineAsync({
-                            layout: 'auto',
-                            compute: { module: kMod, entryPoint: 'main' }
-                        });
-                        const maxKangs = 65536; // 8192 threads * 8 = 65536 max kangaroos
-                        this.kangPBuf = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-                        this.kangXBuf = device.createBuffer({ size: maxKangs * 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-                        this.kangYBuf = device.createBuffer({ size: maxKangs * 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-                        this.kangDistBuf = device.createBuffer({ size: maxKangs * 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-                        this.kangHerdBuf = device.createBuffer({ size: maxKangs * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-                        this.kJumpXBuf = device.createBuffer({ size: 64 * 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-                        this.kJumpYBuf = device.createBuffer({ size: 64 * 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-                        this.kJumpDistBuf = device.createBuffer({ size: 64 * 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-                        const dpBytes = (1 + MAX_DP_OUT * 17) * 4;
-                        this.dpOutBuf = device.createBuffer({ size: dpBytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
-                        this.dpReadBuf = device.createBuffer({ size: dpBytes, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
-                        this.dpReadBuf2 = device.createBuffer({ size: dpBytes, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
-                        this.kangBg = device.createBindGroup({
-                            layout: this.kangPipe.getBindGroupLayout(0),
-                            entries: [
-                                { binding: 0, resource: { buffer: this.kangPBuf } },
-                                { binding: 1, resource: { buffer: this.kangXBuf } },
-                                { binding: 2, resource: { buffer: this.kangYBuf } },
-                                { binding: 3, resource: { buffer: this.kangDistBuf } },
-                                { binding: 4, resource: { buffer: this.kangHerdBuf } },
-                                { binding: 5, resource: { buffer: this.kJumpXBuf } },
-                                { binding: 6, resource: { buffer: this.kJumpYBuf } },
-                                { binding: 7, resource: { buffer: this.kJumpDistBuf } },
-                                { binding: 8, resource: { buffer: this.dpOutBuf } }
-                            ]
-                        });
-                    }
 
                     device.queue.writeBuffer(this.jXBuf, 0, jumpXArr);
                     device.queue.writeBuffer(this.jYBuf, 0, jumpYArr);
@@ -2081,6 +2566,150 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
             return this._initPromise;
         }
 
+        // === İSTEĞE BAĞLI (LAZY) SHADER DERLEME: Başlatma süresini 4x-5x kısaltır ===
+        async _ensureStdPipe() {
+            if (this.pipe) return this.pipe;
+            if (!this.device || !this._pipeLayout) return null;
+            this.statusText = 'Shader Derleniyor...';
+            const mod = this.device.createShaderModule({ code: WGSL_KERNEL });
+            const info = await mod.getCompilationInfo();
+            const errs = info.messages.filter(m => m.type === 'error');
+            if (errs.length > 0) {
+                const wgslLines = WGSL_KERNEL.split('\n');
+                const errMsg = errs.map(m => `${m.lineNum}:${m.linePos} ${m.message}`).join(' | ');
+                const firstLn = errs[0] && errs[0].lineNum > 0 ? (wgslLines[errs[0].lineNum - 1] || '').trim() : '';
+                console.error('[WebGPU] WGSL Compilation Error:', errMsg, firstLn ? `| Line: ${firstLn}` : '');
+                this.unavailable = true;
+                this.statusText = 'Shader Hatası';
+                this.lastError = 'WGSL Derleme Hatası: ' + errMsg + (firstLn ? ` [${firstLn}]` : '');
+                return null;
+            }
+            this.pipe = await this.device.createComputePipelineAsync({
+                layout: this._pipeLayout,
+                compute: { module: mod, entryPoint: 'main' }
+            });
+            return this.pipe;
+        }
+
+        async _ensureFastPipe() {
+            if (this.pipeFast) return this.pipeFast;
+            if (this._pipeFastFailed || !this.device || !this._pipeLayout) return null;
+            this.statusText = 'Hızlı Shader Derleniyor...';
+            try {
+                const fastMod = this.device.createShaderModule({ code: WGSL_KERNEL_FAST });
+                const fastInfo = await fastMod.getCompilationInfo();
+                const fastErrs = fastInfo.messages.filter(m => m.type === 'error');
+                if (fastErrs.length === 0) {
+                    this.pipeFast = await this.device.createComputePipelineAsync({
+                        layout: this._pipeLayout,
+                        compute: { module: fastMod, entryPoint: 'main' }
+                    });
+                    return this.pipeFast;
+                }
+                console.warn('[WebGPU Fast-Path] WGSL warning/error, falling back to standard shader:', fastErrs.map(m => `${m.lineNum}:${m.linePos} ${m.message}`).join(' | '));
+            } catch (fe) {
+                console.warn('[WebGPU Fast-Path] Pipeline skipped:', fe);
+            }
+            this._pipeFastFailed = true;
+            this.pipeFast = null;
+            return null;
+        }
+
+        async _ensureUncompPipe() {
+            if (this.pipeUncomp) return this.pipeUncomp;
+            if (!this.device || !this._pipeLayout) return null;
+            this.statusText = 'Uncompressed Shader Derleniyor...';
+            try {
+                const uMod = this.device.createShaderModule({ code: WGSL_KERNEL_UNCOMPRESSED });
+                const uInfo = await uMod.getCompilationInfo();
+                const uErrs = uInfo.messages.filter(m => m.type === 'error');
+                if (uErrs.length === 0) {
+                    this.pipeUncomp = await this.device.createComputePipelineAsync({
+                        layout: this._pipeLayout,
+                        compute: { module: uMod, entryPoint: 'main' }
+                    });
+                    return this.pipeUncomp;
+                }
+                console.warn('[WebGPU Uncompressed] WGSL error:', uErrs.map(m => `${m.lineNum}:${m.linePos} ${m.message}`).join(' | '));
+            } catch (ue) {
+                console.warn('[WebGPU Uncompressed] Pipeline skipped:', ue);
+            }
+            this.pipeUncomp = null;
+            return null;
+        }
+
+        async _ensureBsgsPipe() {
+            if (this.bsgsPipe) return this.bsgsPipe;
+            if (!this.device || !this._pipeLayout) return null;
+            this.statusText = 'BSGS Shader Derleniyor...';
+            try {
+                const bsgsMod = this.device.createShaderModule({ code: WGSL_BSGS_KERNEL });
+                const bsgsInfo = await bsgsMod.getCompilationInfo();
+                const bsgsErrs = bsgsInfo.messages.filter(m => m.type === 'error');
+                if (bsgsErrs.length === 0) {
+                    this.bsgsPipe = await this.device.createComputePipelineAsync({
+                        layout: this._pipeLayout,
+                        compute: { module: bsgsMod, entryPoint: 'main' }
+                    });
+                    return this.bsgsPipe;
+                }
+                console.warn('[WebGPU BSGS] WGSL compilation error:', bsgsErrs.map(m => `${m.lineNum}:${m.linePos} ${m.message}`).join(' | '));
+            } catch (be) {
+                console.warn('[WebGPU BSGS] Pipeline skipped:', be);
+            }
+            this.bsgsPipe = null;
+            return null;
+        }
+
+        async _ensureKangPipe() {
+            if (this.kangPipe && this.kangBg) return this.kangPipe;
+            if (!this.device) return null;
+            this.statusText = 'Kangaroo Shader Derleniyor...';
+            const kMod = this.device.createShaderModule({ code: WGSL_KANGAROO_KERNEL });
+            const kInfo = await kMod.getCompilationInfo();
+            const kErrs = kInfo.messages.filter(m => m.type === 'error');
+            if (kErrs.length > 0) {
+                const kErrMsg = kErrs.map(m => `${m.lineNum}:${m.linePos} ${m.message}`).join(' | ');
+                console.error('[WebGPU Kangaroo] WGSL Compilation Error:', kErrMsg);
+                this.lastKangarooError = 'WGSL Kangaroo Derleme Hatası: ' + kErrMsg;
+                return null;
+            }
+            this.kangPipe = await this.device.createComputePipelineAsync({
+                layout: 'auto',
+                compute: { module: kMod, entryPoint: 'main' }
+            });
+            const maxKangs = 65536;
+            if (!this.kangPBuf) {
+                this.kangPBuf = this.device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+                this.kangXBuf = this.device.createBuffer({ size: maxKangs * 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+                this.kangYBuf = this.device.createBuffer({ size: maxKangs * 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+                this.kangDistBuf = this.device.createBuffer({ size: maxKangs * 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+                this.kangHerdBuf = this.device.createBuffer({ size: maxKangs * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+                this.kJumpXBuf = this.device.createBuffer({ size: 64 * 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+                this.kJumpYBuf = this.device.createBuffer({ size: 64 * 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+                this.kJumpDistBuf = this.device.createBuffer({ size: 64 * 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+                const dpBytes = (1 + MAX_DP_OUT * 17) * 4;
+                this.dpOutBuf = this.device.createBuffer({ size: dpBytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
+                this.dpReadBuf = this.device.createBuffer({ size: dpBytes, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+                this.dpReadBuf2 = this.device.createBuffer({ size: dpBytes, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+            }
+            this.kangBg = this.device.createBindGroup({
+                layout: this.kangPipe.getBindGroupLayout(0),
+                entries: [
+                    { binding: 0, resource: { buffer: this.kangPBuf } },
+                    { binding: 1, resource: { buffer: this.kangXBuf } },
+                    { binding: 2, resource: { buffer: this.kangYBuf } },
+                    { binding: 3, resource: { buffer: this.kangDistBuf } },
+                    { binding: 4, resource: { buffer: this.kangHerdBuf } },
+                    { binding: 5, resource: { buffer: this.kJumpXBuf } },
+                    { binding: 6, resource: { buffer: this.kJumpYBuf } },
+                    { binding: 7, resource: { buffer: this.kJumpDistBuf } },
+                    { binding: 8, resource: { buffer: this.dpOutBuf } }
+                ]
+            });
+            return this.kangPipe;
+        }
+
         _uploadBloom(hash160List) {
             if (!Array.isArray(hash160List) || hash160List.length === 0) return false;
             let h = 2166136261 >>> 0;
@@ -2110,21 +2739,23 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
             return true;
         }
 
-        _fillAnchors(startKey, numThreads) {
+        async _fillAnchors(startKey, numThreads, sessionId) {
             const CHUNK = 128;
-            const dx = new Array(CHUNK - 1);
-            const c = new Array(CHUNK - 1);
+            const dx = new Array(CHUNK);
+            const c = new Array(CHUNK);
             // Çift yönlü P ± iG için her thread penceresinin merkezine (startKey + HALF_STEPS) hizala
             let basePt = scalarMul(GX, GY, startKey + BigInt(HALF_STEPS));
+            const numChunks = numThreads / CHUNK;
+            let lastYieldMs = (typeof performance !== 'undefined' && performance.now) ? performance.now() : 0;
 
-            for (let ch = 0; ch < numThreads / CHUNK; ch++) {
+            for (let ch = 0; ch < numChunks; ch++) {
                 const tBase = ch * CHUNK;
                 bigIntToU32x8SoA(basePt[0], this.ptXArr, tBase, numThreads);
                 bigIntToU32x8SoA(basePt[1], this.ptYArr, tBase, numThreads);
 
-                // Batch-invert (strideTable[j].x - basePt.x) for j = 0 .. CHUNK-2 (points 1..127 of chunk)
+                // Batch-invert (strideTable[j].x - basePt.x) for j = 0 .. CHUNK-1 (127 nokta + sonraki basePt tek modInv ile!)
                 let fallback = false;
-                for (let j = 0; j < CHUNK - 1; j++) {
+                for (let j = 0; j < CHUNK; j++) {
                     const diff = (this.strideTable[j][0] - basePt[0] + SECP_P) % SECP_P;
                     if (diff === 0n) { fallback = true; break; }
                     dx[j] = diff;
@@ -2139,9 +2770,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                     }
                     basePt = pointAddAffine(basePt[0], basePt[1], this.strideTable[CHUNK - 1][0], this.strideTable[CHUNK - 1][1]);
                 } else {
-                    let invAll = modInv(c[CHUNK - 2], SECP_P);
+                    let invAll = modInv(c[CHUNK - 1], SECP_P);
                     const bx = basePt[0], by = basePt[1];
-                    for (let j = CHUNK - 2; j >= 0; j--) {
+                    let nextBasePt = basePt;
+                    for (let j = CHUNK - 1; j >= 0; j--) {
                         const invDx = (j === 0) ? invAll : (invAll * c[j - 1]) % SECP_P;
                         if (j > 0) invAll = (invAll * dx[j]) % SECP_P;
 
@@ -2149,18 +2781,35 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                         const lam = ((sy - by + SECP_P) * invDx) % SECP_P;
                         const nx = (lam * lam - bx - sx + 2n * SECP_P) % SECP_P;
                         const ny = (lam * (bx - nx + SECP_P) - by + SECP_P) % SECP_P;
-                        bigIntToU32x8SoA(nx, this.ptXArr, tBase + 1 + j, numThreads);
-                        bigIntToU32x8SoA(ny, this.ptYArr, tBase + 1 + j, numThreads);
+                        if (j === CHUNK - 1) {
+                            nextBasePt = [nx, ny];
+                        } else {
+                            bigIntToU32x8SoA(nx, this.ptXArr, tBase + 1 + j, numThreads);
+                            bigIntToU32x8SoA(ny, this.ptYArr, tBase + 1 + j, numThreads);
+                        }
                     }
-                    basePt = pointAddAffine(bx, by, this.strideTable[CHUNK - 1][0], this.strideTable[CHUNK - 1][1]);
+                    basePt = nextBasePt;
+                }
+
+                // ULTRA/MAX yoğunlukta UI donmasını önlemek için >16ms'de bir olay döngüsüne nefes ver
+                if (ch + 1 < numChunks && typeof performance !== 'undefined' && performance.now) {
+                    const nowMs = performance.now();
+                    if (nowMs - lastYieldMs >= 16) {
+                        await new Promise(r => setTimeout(r, 0));
+                        if (!this.running || (sessionId !== undefined && sessionId !== this._sessionId)) return false;
+                        lastYieldMs = performance.now();
+                    }
                 }
             }
 
+            if (!this.running || (sessionId !== undefined && sessionId !== this._sessionId)) return false;
             this.device.queue.writeBuffer(this.ptXBuf, 0, this.ptXArr, 0, numThreads * 8);
             this.device.queue.writeBuffer(this.ptYBuf, 0, this.ptYArr, 0, numThreads * 8);
+            return true;
         }
 
         stop() {
+            try { this._cursorFlush(true); } catch (_) {}
             this.running = false;
             this._sessionId++;
             this.gpuSpeed = 0;
@@ -2198,17 +2847,38 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                     const combinedBloomList = plan.combinedBloomList;
                     const hasBloom = Boolean(combinedBloomList.length > 0 && this._uploadBloom(combinedBloomList));
                     const bloomMaskVal = hasBloom ? BLOOM_MASK : 0;
-                    const useGlvSymVal = hasCustomBloom ? 1 : 0;
+                    // GLV 6x: özel Bloom havuzunda zaten açıktı; artık kullanıcı algoSelect'ten
+                    // GLV_6X_BIDIR'i seçtiğinde TEK hedefli (Bloom'suz) taramada da açılıyor —
+                    // çekirdek bunu zaten destekliyordu (check_point/getBeta/getBeta2), sadece bu
+                    // koşulun arkasında kilitliydi. target0..target4 GLV ile değişmediği için tam
+                    // hedef eşleşmesi (hasBloom=false) durumunda da doğru çalışır.
+                    const useGlvSymVal = (hasCustomBloom || cfg.selectedAlgorithm === 'GLV_6X_BIDIR') ? 1 : 0;
+                    const useOrbitD6Val = (cfg && cfg.selectedAlgorithm === 'NOVA_ORBIT_D6') ? 1 : 0;
+                    const effectiveGlvBit = (useGlvSymVal || useOrbitD6Val) ? 1 : 0;
 
+                    if (this._jBufIsBsgs && this._stdJumpXArr && this._stdJumpYArr) {
+                        this.device.queue.writeBuffer(this.jXBuf, 0, this._stdJumpXArr);
+                        this.device.queue.writeBuffer(this.jYBuf, 0, this._stdJumpYArr);
+                        this._jBufIsBsgs = false;
+                        this._lastKeysPerDisp = 0;
+                    }
                     const numThreads = this.activeThreads || DEFAULT_THREADS;
                     const keysPerDisp = numThreads * STEPS_PER_THREAD;
                     this._syncDispAdv();
 
                     let targetIdx = 0;
                     const targetCursorMap = new Map();
+                    this._cursorLoadInto(targetCursorMap); // önceki oturumlardan kayıtlı GPU konumları
+                    if (!this._pageHideBound && typeof window !== 'undefined' && window.addEventListener) {
+                        this._pageHideBound = true;
+                        window.addEventListener('pagehide', () => { try { this._cursorFlush(true); } catch (_) {} });
+                        window.addEventListener('beforeunload', () => { try { this._cursorFlush(true); } catch (_) {} });
+                    }
                     const paramBatchArr = new Uint32Array(MAX_BATCH_DISPATCHES * 64); // 256-byte hizalı dinamik uniform slotları
                     const zeroHit = new Uint32Array(5); // outHit[0..3] (tam eşleşme) + outHit[4] (Bloom hit sayacı)
-                    const wgCount = Math.ceil(numThreads / 64); // @workgroup_size(64) 64-thread işbirlikçi Montgomery (1088 anahtar için TEK fe_inv!)
+                    const wgCount = Math.ceil(numThreads / 64); // @workgroup_size(64) 64-thread işbirlikçi Montgomery (4160 anahtar için TEK fe_inv!)
+                    this.glvNarrowRangeWarning = null;
+                    let glvNarrowWarnLogged = false;
 
                     this.statusText = 'Aktif';
 
@@ -2228,6 +2898,16 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                                 const hMax = BigInt('0x' + String(cfg.userHexEnd).replace(/^0x/i, ''));
                                 if (hMin > tStart) tStart = hMin;
                                 if (hMax < tEnd) tEnd = hMax;
+                            }
+                        }
+                        if (cfg && cfg.isSpaceCropped && tEnd > tStart) {
+                            const cMinPct = Math.max(0, Math.min(99.9, Number(cfg.spaceCropMinPct || 0)));
+                            const cMaxPct = Math.max(cMinPct + 0.01, Math.min(100, Number(cfg.spaceCropMaxPct != null ? cfg.spaceCropMaxPct : 100)));
+                            if (cMinPct > 0 || cMaxPct < 100) {
+                                const fullSpan = tEnd - tStart;
+                                const newStart = tStart + (fullSpan * BigInt(Math.round(cMinPct * 10000))) / 1000000n;
+                                const newEnd = tStart + (fullSpan * BigInt(Math.round(cMaxPct * 10000))) / 1000000n;
+                                if (newEnd > newStart) { tStart = newStart; tEnd = newEnd; }
                             }
                         }
                         const minK = tStart < 1n ? 1n : tStart;
@@ -2259,7 +2939,9 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                             if (b > maxK) b = maxK;
                             return b;
                         };
-                        const tgtCursorKey = String(tgt.id) + '|' + minK.toString(16) + '|' + maxK.toString(16);
+                        const stratTag = (cfg && cfg.stdBaseStrategy) ? String(cfg.stdBaseStrategy) : 'PURE_POS';
+                        const algoTag = (cfg && cfg.selectedAlgorithm) ? String(cfg.selectedAlgorithm) : 'AUTO';
+                        const tgtCursorKey = String(tgt.id) + '|' + minK.toString(16) + '|' + maxK.toString(16) + '|' + stratTag + '|' + algoTag;
                         const savedForDwell = targetCursorMap.get(tgtCursorKey);
                         const savedDynStep = savedForDwell ? (savedForDwell.dynStep || 0) : 0;
                         let gpuDynDwellMs = 15000;
@@ -2288,7 +2970,20 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                         const dynAnchorStartMs = resolvedGpu.anchorStartMs;
                         const sliceStartMs = nowGpuMs;
 
-                        this._fillAnchors(anchorBase, numThreads);
+                        const isUncompressedTarget = Boolean(tgt && tgt.isUncompressed);
+                        const glvModeFlags = effectiveGlvBit | (isUncompressedTarget ? 2 : 0);
+                        const isWideGlvRange = hasCustomBloom || rangeLen >= (SECP_N >> 2n);
+                        if (effectiveGlvBit && !isWideGlvRange) {
+                            this.glvNarrowRangeWarning = 'GLV_6X_BIDIR / NOVA_ORBIT_D6 dar aralıkta (<254-bit) 6 adaydan 5\'ini aralık dışına taşır ve hızlı çekirdeği kapatır; tek hedef için NOVA_V2_SIMD veya STEINHAUS_PRIME_HILBERT önerilir.';
+                            if (!glvNarrowWarnLogged) {
+                                glvNarrowWarnLogged = true;
+                                console.warn('[WebGPU]', this.glvNarrowRangeWarning);
+                            }
+                        } else {
+                            this.glvNarrowRangeWarning = null;
+                        }
+
+                        if (!(await this._fillAnchors(anchorBase, numThreads, mySession))) return;
                         let dispatchesSinceReanchor = 0;
                         const MAX_DISPATCHES_PER_ANCHOR = isSmallRange ? (Math.ceil(Number(rangeLen) / keysPerDisp) + 2) : 4096;
                         const readBufs = [this.readBuf, this.readBuf2 || this.readBuf];
@@ -2297,7 +2992,18 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                         const bswap32 = (v) => (((v & 0xFF) << 24) | ((v & 0xFF00) << 8) | ((v >>> 8) & 0xFF00) | (v >>> 24)) >>> 0;
                         const target0Adj = (bswap32(hWords[0]) - 0xEFCDAB89) >>> 0;
                         const target2Adj = (bswap32(hWords[2]) - 0x10325476) >>> 0;
-                        const activePipe = (!hasBloom && !useGlvSymVal && minK >= 16777216n && maxK < (SECP_N - 16777216n) && this.pipeFast) ? this.pipeFast : this.pipe;
+                        const wantFastPipe = (!isUncompressedTarget && !hasBloom && !effectiveGlvBit && minK >= 16777216n && maxK < (SECP_N - 16777216n));
+                        let activePipe = null;
+                        if (isUncompressedTarget) {
+                            activePipe = await this._ensureUncompPipe();
+                        } else if (wantFastPipe) {
+                            activePipe = await this._ensureFastPipe();
+                        }
+                        if (!activePipe && !isUncompressedTarget) {
+                            activePipe = await this._ensureStdPipe();
+                        }
+                        if (!activePipe || !this.running || mySession !== this._sessionId) return;
+                        this.statusText = 'Aktif';
 
                         const submitGpuBatch = (bufIdx, bAnchor, bDispatches) => {
                             const t0 = performance.now();
@@ -2313,7 +3019,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                                 paramBatchArr[base + 6] = numThreads;
                                 paramBatchArr[base + 7] = d;
                                 paramBatchArr[base + 8] = bloomMaskVal;
-                                paramBatchArr[base + 9] = useGlvSymVal;
+                                paramBatchArr[base + 9] = effectiveGlvBit;
                                 paramBatchArr[base + 10] = target0Adj;
                                 paramBatchArr[base + 11] = target2Adj;
                             }
@@ -2390,7 +3096,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                             lastBatchEndMs = batchEndNow;
                             const batchAnchor = pending.batchAnchor;
                             const batchKeys = pending.batchKeys;
-                            const effCheckedKeys = useGlvSymVal ? (batchKeys * 6) : batchKeys;
+                            const effCheckedKeys = (effectiveGlvBit && isWideGlvRange) ? (batchKeys * 6) : batchKeys;
                             if (dt > 0) {
                                 this.gpuSpeed = Math.round(effCheckedKeys / (dt / 1000));
                                 this._lastWallDt = dt;
@@ -2441,6 +3147,13 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                                 callbacks.onProgress(effCheckedKeys, lastKey > maxK ? maxK : lastKey, this.gpuSpeed);
                             }
 
+                            // Tamamlanan batch'in bitişini kalıcı kaydet (dinamik mod ve küçük aralıklar hariç)
+                            if (!isDynamicMode && !isSmallRange) {
+                                let _nb = batchAnchor + BigInt(batchKeys);
+                                if (_nb > maxK) _nb = maxK;
+                                this._cursorNote(tgtCursorKey, _nb, wrappedToStart, startAtMid);
+                            }
+
                             pending = nextPending;
                             inflightNext = null;
 
@@ -2448,7 +3161,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                                 if (isSmallRange && anchorBase > maxK && startAtMid && !wrappedToStart) {
                                     wrappedToStart = true;
                                     anchorBase = sanitizeAnchorBase(minK);
-                                    this._fillAnchors(anchorBase, numThreads);
+                                    if (!(await this._fillAnchors(anchorBase, numThreads, mySession))) return;
                                 } else {
                                     const checkNowMs = performance.now();
                                     const hitRangeEnd = anchorBase > maxK;
@@ -2529,7 +3242,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
             const runTask = (async () => {
                 try {
                     const ok = await this.init();
-                    if (!ok || !this.kangPipe || !this.running || mySession !== this._sessionId) return;
+                    if (!ok || !this.running || mySession !== this._sessionId) return;
+                    const kPipe = await this._ensureKangPipe();
+                    if (!kPipe || !this.running || mySession !== this._sessionId) return;
+                    this.statusText = 'Kangaroo Aktif';
 
                     const maxKangs = 65536;
                     const kThreads = Math.min(Math.floor(maxKangs / KANG_PER_THREAD), Math.max(512, (this.activeThreads || DEFAULT_THREADS) >> 2));
@@ -2821,10 +3537,500 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
             await runTask;
         }
 
+        // === HİBRİT WEBGPU BSGS + BLOOM (v165) ===
+        // Baby-Table L1 Bloom (256 KB) GPU VRAM'e yüklenir; Giant-Step (Q - g*S*G) 64-thread Montgomery ile GPU'da taranır.
+        async startBsgs(bsgsEngine, callbacks) {
+            this.stop();
+            const mySession = ++this._sessionId;
+            this.running = true;
+            this.statusText = 'BSGS GPU Hazırlanıyor...';
+
+            const prevRun = this._runPromise;
+            if (prevRun) {
+                try { await prevRun; } catch (_) {}
+            }
+            if (!this.running || mySession !== this._sessionId) return;
+
+            const runTask = (async () => {
+                try {
+                    const ok = await this.init();
+                    if (!ok || !this.running || mySession !== this._sessionId) return;
+                    const bPipe = await this._ensureBsgsPipe();
+                    if (!bPipe || !this.running || mySession !== this._sessionId) {
+                        if (this.ready && !bPipe) this.statusText = 'BSGS Şader Yok';
+                        return;
+                    }
+                    if (!bsgsEngine || !bsgsEngine.isInitialized || !bsgsEngine.targetPoint || !bsgsEngine.bloom) return;
+
+                    const [Qx, Qy] = bsgsEngine.targetPoint;
+                    const M = BigInt(bsgsEngine.M);
+                    const S = BigInt(bsgsEngine.S);
+                    const totalGiants = (bsgsEngine.span + S - 1n) / S + 1n;
+
+                    // 1. Baby-Table 256 KB Bloom filtresini GPU bloomBuf'a yükle
+                    this.device.queue.writeBuffer(this.bloomBuf, 0, bsgsEngine.bloom);
+                    this._lastBloomSig = null;
+
+                    // 2. Thread sayısını toplam giant-step sayısına göre seç (gereksiz boş thread olmasın)
+                    const maxT = this.activeThreads || DEFAULT_THREADS;
+                    let numThreads = maxT;
+                    const neededThreads = Number(totalGiants > 1000000000n ? 1000000000n : ((totalGiants + BigInt(STEPS_PER_THREAD) - 1n) / BigInt(STEPS_PER_THREAD)));
+                    if (neededThreads < numThreads) {
+                        numThreads = Math.max(64, Math.ceil(neededThreads / 64) * 64);
+                    }
+                    const giantsPerDisp = numThreads * STEPS_PER_THREAD;
+                    const wgCount = Math.ceil(numThreads / 64);
+
+                    // 3. jumpX/jumpY = -(s+1)*S*G (s=0..31) ve slot 32 = -giantsPerDisp*S*G
+                    const negSG = (() => {
+                        const [sx, sy] = scalarMul(GX, GY, S);
+                        return [sx, sy === 0n ? 0n : (SECP_P - sy)];
+                    })();
+                    const bsgsJX = new Uint32Array(JUMP_SLOTS * 8);
+                    const bsgsJY = new Uint32Array(JUMP_SLOTS * 8);
+                    let curJ = negSG;
+                    for (let s = 0; s < HALF_STEPS; s++) {
+                        bigIntToU32x8(curJ[0], bsgsJX, s * 8);
+                        bigIntToU32x8(curJ[1], bsgsJY, s * 8);
+                        if (s + 1 < HALF_STEPS) curJ = pointAddAffine(curJ[0], curJ[1], negSG[0], negSG[1]);
+                    }
+                    const dispStepPt = scalarMul(GX, GY, (BigInt(giantsPerDisp) * S) % SECP_N);
+                    const negDispY = dispStepPt[1] === 0n ? 0n : (SECP_P - dispStepPt[1]);
+                    bigIntToU32x8(dispStepPt[0], bsgsJX, HALF_STEPS * 8);
+                    bigIntToU32x8(negDispY, bsgsJY, HALF_STEPS * 8);
+                    this.device.queue.writeBuffer(this.jXBuf, 0, bsgsJX);
+                    this.device.queue.writeBuffer(this.jYBuf, 0, bsgsJY);
+                    this._jBufIsBsgs = true;
+                    this._lastKeysPerDisp = 0;
+
+                    // 4. Başlangıç giant-step merkez noktalarını (Q - (baseGiant + tid*65 + 32)*S*G) doldur
+                    // GPU dilimi: CPU worker'larla çakışmaması için büyük aralıklarda üst yarıdan başlar, sonra başa sarar.
+                    let giantBase = (totalGiants > BigInt(giantsPerDisp) * 4n) ? (totalGiants >> 1n) : 0n;
+                    let wrapped = false;
+                    const negStridePt = scalarMul(GX, GY, (BigInt(STEPS_PER_THREAD) * S) % SECP_N);
+                    const negStride = [negStridePt[0], negStridePt[1] === 0n ? 0n : (SECP_P - negStridePt[1])];
+
+                    const fillBsgsAnchors = async (gStart) => {
+                        const center0Scalar = (bsgsEngine.rangeMin + M + (gStart + BigInt(HALF_STEPS)) * S) % SECP_N;
+                        const [c0x, c0y] = scalarMul(GX, GY, center0Scalar);
+                        const pt0 = (Qx === c0x && Qy === c0y)
+                            ? [0n, 0n]
+                            : pointAddAffine(Qx, Qy, c0x, c0y === 0n ? 0n : (SECP_P - c0y));
+                        // Seri 128-elemanlı stride tablosuyla hızlı Montgomery dolum
+                        const CHUNK = 128;
+                        const sTab = new Array(CHUNK);
+                        let sc = negStride;
+                        for (let j = 0; j < CHUNK; j++) {
+                            sTab[j] = sc;
+                            if (j + 1 < CHUNK) sc = pointAddAffine(sc[0], sc[1], negStride[0], negStride[1]);
+                        }
+                        let basePt = pt0;
+                        const dx = new Array(CHUNK);
+                        const c = new Array(CHUNK);
+                        let lastYield = performance.now();
+                        const numChunks = Math.ceil(numThreads / CHUNK);
+                        for (let ch = 0; ch < numChunks; ch++) {
+                            const tBase = ch * CHUNK;
+                            const cnt = Math.min(CHUNK, numThreads - tBase);
+                            bigIntToU32x8SoA(basePt[0], this.ptXArr, tBase, numThreads);
+                            bigIntToU32x8SoA(basePt[1], this.ptYArr, tBase, numThreads);
+                            let fallback = (basePt[0] === 0n && basePt[1] === 0n);
+                            if (!fallback) {
+                                for (let j = 0; j < CHUNK; j++) {
+                                    const diff = (sTab[j][0] - basePt[0] + SECP_P) % SECP_P;
+                                    if (diff === 0n) { fallback = true; break; }
+                                    dx[j] = diff;
+                                    c[j] = (j === 0) ? diff : (c[j - 1] * diff) % SECP_P;
+                                }
+                            }
+                            if (fallback) {
+                                for (let j = 0; j < cnt - 1; j++) {
+                                    const pt = pointAddAffine(basePt[0], basePt[1], sTab[j][0], sTab[j][1]);
+                                    bigIntToU32x8SoA(pt[0], this.ptXArr, tBase + 1 + j, numThreads);
+                                    bigIntToU32x8SoA(pt[1], this.ptYArr, tBase + 1 + j, numThreads);
+                                }
+                                basePt = pointAddAffine(basePt[0], basePt[1], sTab[CHUNK - 1][0], sTab[CHUNK - 1][1]);
+                            } else {
+                                let invAll = modInv(c[CHUNK - 1], SECP_P);
+                                const bx = basePt[0], by = basePt[1];
+                                let nextBase = basePt;
+                                for (let j = CHUNK - 1; j >= 0; j--) {
+                                    const invDx = (j === 0) ? invAll : (invAll * c[j - 1]) % SECP_P;
+                                    if (j > 0) invAll = (invAll * dx[j]) % SECP_P;
+                                    const sx = sTab[j][0], sy = sTab[j][1];
+                                    const lam = ((sy - by + SECP_P) * invDx) % SECP_P;
+                                    const nx = (lam * lam - bx - sx + 2n * SECP_P) % SECP_P;
+                                    const ny = (lam * (bx - nx + SECP_P) - by + SECP_P) % SECP_P;
+                                    if (j === CHUNK - 1) {
+                                        nextBase = [nx, ny];
+                                    } else if (1 + j < cnt) {
+                                        bigIntToU32x8SoA(nx, this.ptXArr, tBase + 1 + j, numThreads);
+                                        bigIntToU32x8SoA(ny, this.ptYArr, tBase + 1 + j, numThreads);
+                                    }
+                                }
+                                basePt = nextBase;
+                            }
+                            if (ch + 1 < numChunks && (performance.now() - lastYield) >= 16) {
+                                await new Promise(r => setTimeout(r, 0));
+                                if (!this.running || mySession !== this._sessionId) return false;
+                                lastYield = performance.now();
+                            }
+                        }
+                        if (!this.running || mySession !== this._sessionId) return false;
+                        this.device.queue.writeBuffer(this.ptXBuf, 0, this.ptXArr, 0, numThreads * 8);
+                        this.device.queue.writeBuffer(this.ptYBuf, 0, this.ptYArr, 0, numThreads * 8);
+                        return true;
+                    };
+
+                    if (!(await fillBsgsAnchors(giantBase))) return;
+                    const paramBatchArr = new Uint32Array(MAX_BATCH_DISPATCHES * 64);
+                    const zeroHit = new Uint32Array(5);
+                    const readBufs = [this.readBuf, this.readBuf2 || this.readBuf];
+                    const useDoubleBuf = Boolean(this.readBuf2);
+                    this.statusText = 'BSGS GPU Aktif';
+
+                    const submitBsgsBatch = (bufIdx, gAnchor, bDispatches) => {
+                        this.device.queue.writeBuffer(this.outBuf, 0, zeroHit);
+                        for (let d = 0; d < bDispatches; d++) {
+                            const base = d * 64;
+                            paramBatchArr[base + 5] = HALF_STEPS;
+                            paramBatchArr[base + 6] = numThreads;
+                            paramBatchArr[base + 7] = d;
+                            paramBatchArr[base + 8] = 0x1FFFFF;
+                        }
+                        this.device.queue.writeBuffer(this.pBuf, 0, paramBatchArr, 0, bDispatches * 64);
+                        const enc = this.device.createCommandEncoder();
+                        for (let d = 0; d < bDispatches; d++) {
+                            const pass = enc.beginComputePass();
+                            pass.setPipeline(this.bsgsPipe);
+                            pass.setBindGroup(0, this.bg, [d * 256]);
+                            pass.dispatchWorkgroups(wgCount);
+                            pass.end();
+                        }
+                        enc.copyBufferToBuffer(this.outBuf, 0, readBufs[bufIdx], 0, OUT_HIT_BYTES);
+                        this.device.queue.submit([enc.finish()]);
+                        const mapPromise = readBufs[bufIdx].mapAsync(GPUMapMode.READ);
+                        return { bufIdx, mapPromise, gAnchor, batchGiants: bDispatches * giantsPerDisp };
+                    };
+
+                    let pending = null;
+                    let inflightNext = null;
+                    let lastMs = performance.now();
+                    try {
+                        while (this.running && mySession === this._sessionId && !bsgsEngine.isSolved) {
+                            const bDisp = Math.min(8, Math.max(1, this._adaptiveBatch || 2));
+                            if (!pending) {
+                                lastMs = performance.now();
+                                pending = submitBsgsBatch(0, giantBase, bDisp);
+                                giantBase += BigInt(pending.batchGiants);
+                            }
+                            let nextPending = null;
+                            if (useDoubleBuf && this.running && mySession === this._sessionId && giantBase < totalGiants) {
+                                nextPending = submitBsgsBatch(1 - pending.bufIdx, giantBase, bDisp);
+                                nextPending.mapPromise.catch(() => {});
+                                inflightNext = nextPending;
+                                giantBase += BigInt(nextPending.batchGiants);
+                            }
+                            await pending.mapPromise;
+                            const curBuf = readBufs[pending.bufIdx];
+                            if (!this.running || mySession !== this._sessionId) {
+                                try { curBuf.unmap(); } catch (_) {}
+                                return;
+                            }
+                            const hit = new Uint32Array(curBuf.getMappedRange().slice(0));
+                            curBuf.unmap();
+                            const nowMs = performance.now();
+                            const dt = Math.max(0.1, nowMs - lastMs);
+                            lastMs = nowMs;
+                            // Her Giant-Step, Baby-Table (-M..+M) sayesinde S = 2*M anahtarı kapsar
+                            const effKeys = pending.batchGiants * Number(S > 1000000000n ? 1000000000n : S);
+                            this.gpuSpeed = Math.round(pending.batchGiants / (dt / 1000));
+
+                            if (hit[4] > 0) {
+                                const bCount = Math.min(MAX_BLOOM_HITS, hit[4]);
+                                for (let b = 0; b < bCount; b++) {
+                                    const ob = 5 + b * 3;
+                                    const hTid = hit[ob], hStep = hit[ob + 1], hDisp = hit[ob + 2];
+                                    const gIdx = pending.gAnchor + BigInt(hDisp) * BigInt(giantsPerDisp) + BigInt(hTid) * BigInt(STEPS_PER_THREAD) + BigInt(hStep);
+                                    if (gIdx > totalGiants) continue;
+                                    const centerScalar = bsgsEngine.rangeMin + M + gIdx * S;
+                                    const [cx, cy] = scalarMul(GX, GY, centerScalar % SECP_N);
+                                    const candX = (Qx === cx && Qy === cy)
+                                        ? 0n
+                                        : pointAddAffine(Qx, Qy, cx, cy === 0n ? 0n : (SECP_P - cy))[0];
+                                    if (bsgsEngine._checkPoint(candX, centerScalar) && bsgsEngine.isSolved && bsgsEngine.solvedKey) {
+                                        if (nextPending) { inflightNext = null; try { await nextPending.mapPromise; readBufs[nextPending.bufIdx].unmap(); } catch (_) {} }
+                                        this.stop();
+                                        if (callbacks && typeof callbacks.onWin === 'function') {
+                                            callbacks.onWin(bsgsEngine.solvedKey);
+                                        }
+                                        return;
+                                    }
+                                }
+                            }
+                            if (callbacks && typeof callbacks.onProgress === 'function') {
+                                callbacks.onProgress(pending.batchGiants, effKeys, this.gpuSpeed);
+                            }
+                            pending = nextPending;
+                            inflightNext = null;
+
+                            if (!pending && giantBase >= totalGiants) {
+                                if (!wrapped) {
+                                    wrapped = true;
+                                    giantBase = 0n;
+                                    if (!(await fillBsgsAnchors(giantBase))) return;
+                                } else {
+                                    break;
+                                }
+                            }
+                            if (dt >= 50) await new Promise(r => setTimeout(r, 0));
+                        }
+                    } finally {
+                        if (inflightNext) {
+                            const p = inflightNext;
+                            inflightNext = null;
+                            try { await p.mapPromise; } catch (_) {}
+                            try { const b = readBufs[p.bufIdx]; if (b && b.mapState === 'mapped') b.unmap(); } catch (_) {}
+                        }
+                    }
+                } catch (err) {
+                    console.warn('[WebGPU BSGS] Run loop error:', err);
+                } finally {
+                    try {
+                        if (this.readBuf && this.readBuf.mapState === 'mapped') this.readBuf.unmap();
+                        if (this.readBuf2 && this.readBuf2.mapState === 'mapped') this.readBuf2.unmap();
+                    } catch (_) {}
+                    if (mySession === this._sessionId) {
+                        this.running = false;
+                        this.gpuSpeed = 0;
+                        if (this.ready) this.statusText = 'Hazır';
+                    }
+                }
+            })();
+            this._runPromise = runTask;
+            await runTask;
+        }
+
+        // === WEBGPU ÇOKLU-HEDEF PARALEL POLLARD'S RHO (v165) ===
+        // Mevcut WGSL_KANGAROO_KERNEL (64-thread Montgomery + DP çıkışı) üzerinde tüm hedefler için paralel r-adding yürüyüşü.
+        async startMultiTargetRho(rhoEngine, callbacks) {
+            this.stop();
+            const mySession = ++this._sessionId;
+            this.running = true;
+            this.statusText = 'Rho GPU Hazırlanıyor...';
+
+            const prevRun = this._runPromise;
+            if (prevRun) {
+                try { await prevRun; } catch (_) {}
+            }
+            if (!this.running || mySession !== this._sessionId) return;
+
+            const runTask = (async () => {
+                try {
+                    const ok = await this.init();
+                    if (!ok || !this.running || mySession !== this._sessionId) return;
+                    const rPipe = await this._ensureKangPipe();
+                    if (!rPipe || !this.running || mySession !== this._sessionId) return;
+                    if (!rhoEngine || !rhoEngine.isInitialized || !Array.isArray(rhoEngine.targets) || rhoEngine.targets.length === 0) return;
+
+                    // 1. Teske adım tablosunu (R = 32 veya 64) 64-slotlu kJump tamponlarına yükle
+                    const R = rhoEngine.R || rhoEngine.stepX.length;
+                    const kjX = new Uint32Array(64 * 8);
+                    const kjY = new Uint32Array(64 * 8);
+                    const kjD = new Uint32Array(64 * 8);
+                    for (let j = 0; j < 64; j++) {
+                        const srcIdx = j % R;
+                        bigIntToU32x8(rhoEngine.stepX[srcIdx], kjX, j * 8);
+                        bigIntToU32x8(rhoEngine.stepY[srcIdx], kjY, j * 8);
+                        bigIntToU32x8(rhoEngine.stepA[srcIdx], kjD, j * 8);
+                    }
+                    this.device.queue.writeBuffer(this.kJumpXBuf, 0, kjX);
+                    this.device.queue.writeBuffer(this.kJumpYBuf, 0, kjY);
+                    this.device.queue.writeBuffer(this.kJumpDistBuf, 0, kjD);
+
+                    // 2. Yoğunluğa göre GPU Rho yürüyücü sayısını belirle
+                    const inten = this.intensity || 'MEDIUM';
+                    const kThreads = inten === 'LOW' ? 512 : (inten === 'HIGH' ? 2048 : (inten === 'ULTRA' ? 4096 : (inten === 'MAX' ? 8192 : 1024)));
+                    const totalWalkers = kThreads * KANG_PER_THREAD;
+                    const stepsPerDispatch = 64;
+
+                    const kxArr = new Uint32Array(totalWalkers * 8);
+                    const kyArr = new Uint32Array(totalWalkers * 8);
+                    const kdArr = new Uint32Array(totalWalkers * 8);
+                    const khArr = new Uint32Array(totalWalkers);
+
+                    const targets = rhoEngine.targets;
+                    const nT = targets.length;
+                    const randSeed = BigInt(Math.floor(Math.random() * 0xFFFFFFFF)) ^ 0xA5A55A5AA5A55A5An;
+                    const incStep = (BigInt(rhoEngine.stepA[0] || 1n) + 17n) % SECP_N || 1n;
+                    const incPt = scalarMul(GX, GY, incStep);
+
+                    // Her hedef için Tame (b=0) ve Wild (b=1) yürüyücülerini batchAdvancePoints(startPt, stepPt, count) ile %100 kesin üret
+                    const perTarget = Math.floor(totalWalkers / nT);
+                    let wCursor = 0;
+                    for (let ti = 0; ti < nT; ti++) {
+                        const t = targets[ti];
+                        const countForT = (ti === nT - 1) ? (totalWalkers - wCursor) : perTarget;
+                        if (countForT <= 0) continue;
+                        const tameCnt = countForT >> 1;
+                        const wildCnt = countForT - tameCnt;
+                        const sp = t.max > t.min ? (t.max - t.min) : 1n;
+                        const s0 = (t.min + ((randSeed * BigInt(ti + 1) * 0x9E3779B97F4A7C15n) % (sp > 0n ? sp : 1n))) % SECP_N;
+                        let tameD = s0 === 0n ? 1n : s0;
+                        const tameStartPt = scalarMul(GX, GY, tameD);
+                        let wildD = (((randSeed ^ BigInt(ti * 1337 + 7)) % (sp > 0n ? sp : 1n)) % SECP_N) || 1n;
+                        const wildOffPt = scalarMul(GX, GY, wildD);
+                        const wildStartPt = pointAddAffine(t.x, t.y, wildOffPt[0], wildOffPt[1]);
+
+                        if (tameCnt > 0) {
+                            const tamePts = batchAdvancePoints(tameStartPt, incPt, tameCnt);
+                            for (let k = 0; k < tameCnt; k++) {
+                                const pt = tamePts[k];
+                                bigIntToU32x8SoA(pt[0], kxArr, wCursor, totalWalkers);
+                                bigIntToU32x8SoA(pt[1], kyArr, wCursor, totalWalkers);
+                                bigIntToU32x8SoA(tameD, kdArr, wCursor, totalWalkers);
+                                khArr[wCursor] = (ti & 0xFFFF) >>> 0; // b = 0
+                                tameD = (tameD + incStep) % SECP_N;
+                                wCursor++;
+                            }
+                        }
+                        if (wildCnt > 0) {
+                            const wildPts = batchAdvancePoints(wildStartPt, incPt, wildCnt);
+                            for (let k = 0; k < wildCnt; k++) {
+                                const pt = wildPts[k];
+                                bigIntToU32x8SoA(pt[0], kxArr, wCursor, totalWalkers);
+                                bigIntToU32x8SoA(pt[1], kyArr, wCursor, totalWalkers);
+                                bigIntToU32x8SoA(wildD, kdArr, wCursor, totalWalkers);
+                                khArr[wCursor] = ((1 << 16) | (ti & 0xFFFF)) >>> 0; // b = 1
+                                wildD = (wildD + incStep) % SECP_N;
+                                wCursor++;
+                            }
+                        }
+                    }
+
+                    this.device.queue.writeBuffer(this.kangXBuf, 0, kxArr);
+                    this.device.queue.writeBuffer(this.kangYBuf, 0, kyArr);
+                    this.device.queue.writeBuffer(this.kangDistBuf, 0, kdArr);
+                    this.device.queue.writeBuffer(this.kangHerdBuf, 0, khArr);
+
+                    const dpMask = BigInt(rhoEngine.dpMask || 0xFFn);
+                    const dpMaskLo = Number(dpMask & 0xFFFFFFFFn) >>> 0;
+                    const dpMaskHi = Number((dpMask >> 32n) & 0xFFFFFFFFn) >>> 0;
+                    const kangParams = new Uint32Array([kThreads, stepsPerDispatch, dpMaskLo, dpMaskHi, 0, 0, 0, 0]);
+                    this.device.queue.writeBuffer(this.kangPBuf, 0, kangParams);
+
+                    const zeroDp = new Uint32Array([0]);
+                    const dpBytes = (1 + MAX_DP_OUT * 17) * 4;
+                    const wgCount = Math.ceil(kThreads / 64);
+                    const stepsPerBatch = totalWalkers * stepsPerDispatch;
+                    const dpReadBufs = [this.dpReadBuf, this.dpReadBuf2 || this.dpReadBuf];
+                    const useDoubleBuf = Boolean(this.dpReadBuf2);
+
+                    const submitRhoBatch = (bufIdx) => {
+                        this.device.queue.writeBuffer(this.dpOutBuf, 0, zeroDp);
+                        const enc = this.device.createCommandEncoder();
+                        const pass = enc.beginComputePass();
+                        pass.setPipeline(this.kangPipe);
+                        pass.setBindGroup(0, this.kangBg);
+                        pass.dispatchWorkgroups(wgCount);
+                        pass.end();
+                        enc.copyBufferToBuffer(this.dpOutBuf, 0, dpReadBufs[bufIdx], 0, dpBytes);
+                        this.device.queue.submit([enc.finish()]);
+                        return { bufIdx, mapPromise: dpReadBufs[bufIdx].mapAsync(GPUMapMode.READ) };
+                    };
+
+                    this.statusText = 'Rho GPU Aktif';
+                    let pendingDp = null;
+                    let inflightDp = null;
+                    let lastMs = performance.now();
+                    try {
+                        while (this.running && mySession === this._sessionId && !rhoEngine.isSolved) {
+                            if (!pendingDp) {
+                                lastMs = performance.now();
+                                pendingDp = submitRhoBatch(0);
+                            }
+                            let nextDp = null;
+                            if (useDoubleBuf && this.running && mySession === this._sessionId) {
+                                nextDp = submitRhoBatch(1 - pendingDp.bufIdx);
+                                nextDp.mapPromise.catch(() => {});
+                                inflightDp = nextDp;
+                            }
+                            await pendingDp.mapPromise;
+                            const curBuf = dpReadBufs[pendingDp.bufIdx];
+                            if (!this.running || mySession !== this._sessionId) {
+                                try { curBuf.unmap(); } catch (_) {}
+                                return;
+                            }
+                            const raw = new Uint32Array(curBuf.getMappedRange().slice(0));
+                            curBuf.unmap();
+                            const nowMs = performance.now();
+                            const dt = Math.max(0.1, nowMs - lastMs);
+                            lastMs = nowMs;
+                            this.gpuSpeed = Math.round(stepsPerBatch / (dt / 1000));
+
+                            const dpCount = Math.min(MAX_DP_OUT, raw[0]);
+                            const trapsToRelay = [];
+                            for (let s = 0; s < dpCount; s++) {
+                                const ob = 1 + s * 17;
+                                const packed = raw[ob] >>> 0;
+                                const bVal = (packed >>> 16) & 1;
+                                const tIdx = packed & 0xFFFF;
+                                const xBig = u32x8ToBigInt(raw, ob + 1);
+                                const aBig = u32x8ToBigInt(raw, ob + 9) % SECP_N;
+                                const dpKey = xBig;
+                                if (rhoEngine.addRemoteTrap(dpKey, { a: aBig, b: bVal, tIdx, br: 0 })) {
+                                    if (nextDp) { inflightDp = null; try { await nextDp.mapPromise; dpReadBufs[nextDp.bufIdx].unmap(); } catch (_) {} }
+                                    this.stop();
+                                    if (callbacks && typeof callbacks.onWin === 'function') {
+                                        callbacks.onWin(rhoEngine.solvedKey, rhoEngine.solvedTarget);
+                                    }
+                                    return;
+                                }
+                                if (trapsToRelay.length < 128) {
+                                    trapsToRelay.push({ dpKeyHex: dpKey.toString(16), aHex: aBig.toString(16), b: bVal, tIdx, br: 0 });
+                                }
+                            }
+                            if (trapsToRelay.length > 0 && callbacks && typeof callbacks.onTraps === 'function') {
+                                callbacks.onTraps(trapsToRelay);
+                            }
+                            if (callbacks && typeof callbacks.onProgress === 'function') {
+                                callbacks.onProgress(stepsPerBatch, this.gpuSpeed);
+                            }
+                            pendingDp = nextDp;
+                            inflightDp = null;
+                            if (dt >= 50) await new Promise(r => setTimeout(r, 0));
+                        }
+                    } finally {
+                        if (inflightDp) {
+                            const p = inflightDp;
+                            inflightDp = null;
+                            try { await p.mapPromise; } catch (_) {}
+                            try { const b = dpReadBufs[p.bufIdx]; if (b && b.mapState === 'mapped') b.unmap(); } catch (_) {}
+                        }
+                    }
+                } catch (err) {
+                    console.warn('[WebGPU Rho] Run loop error:', err);
+                } finally {
+                    try {
+                        if (this.dpReadBuf && this.dpReadBuf.mapState === 'mapped') this.dpReadBuf.unmap();
+                        if (this.dpReadBuf2 && this.dpReadBuf2.mapState === 'mapped') this.dpReadBuf2.unmap();
+                    } catch (_) {}
+                    if (mySession === this._sessionId) {
+                        this.running = false;
+                        this.gpuSpeed = 0;
+                        if (this.ready) this.statusText = 'Hazır';
+                    }
+                }
+            })();
+            this._runPromise = runTask;
+            await runTask;
+        }
+
         destroy() {
             this.stop();
             const bufs = [
                 'pBuf', 'ptXBuf', 'ptYBuf', 'jXBuf', 'jYBuf', 'outBuf', 'readBuf', 'readBuf2', 'bloomBuf',
+                '_tsResolveBuf', '_tsReadBuf',
                 'kangPBuf', 'kangXBuf', 'kangYBuf', 'kangDistBuf', 'kangHerdBuf',
                 'kJumpXBuf', 'kJumpYBuf', 'kJumpDistBuf', 'dpOutBuf', 'dpReadBuf', 'dpReadBuf2'
             ];
@@ -2834,6 +4040,12 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                     this[name] = null;
                 }
             }
+            if (this._tsQuerySet) {
+                try { this._tsQuerySet.destroy(); } catch (_) {}
+                this._tsQuerySet = null;
+            }
+            this._tsBusy = false;
+            this._tsActive = false;
             if (this.device) {
                 this._intentionalDestroy = true;
                 try { this.device.destroy(); } catch (_) {}
@@ -2842,8 +4054,12 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
             this._initPromise = null;
             this._lastKeysPerDisp = 0;
             this._lastBloomSig = null;
+            this._pipeLayout = null;
             this.pipe = null;
             this.pipeFast = null;
+            this.pipeUncomp = null;
+            this._pipeFastFailed = false;
+            this.bsgsPipe = null;
             this.kangPipe = null;
             this.bg = null;
             this.kangBg = null;
@@ -2857,7 +4073,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
         batchAdvancePoints, pointAddAffine, scalarMul, modInv,
         HALF_STEPS, STEPS_PER_THREAD, MAX_THREADS, INTENSITY_MAP,
         hash160HexToU32x5,
-        getWgslShaders: () => ({ WGSL_KERNEL, WGSL_KERNEL_FAST, WGSL_KANGAROO_KERNEL })
+        getWgslShaders: () => ({ WGSL_KERNEL, WGSL_KERNEL_FAST, WGSL_KERNEL_UNCOMPRESSED, WGSL_KANGAROO_KERNEL, WGSL_BSGS_KERNEL })
     };
     global.SiriusWebGpuScanner = SiriusWebGpuScanner;
     global.siriusWebGpu = new SiriusWebGpuScanner();

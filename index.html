@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>BTC puzzle</title>
+    <title>BTC puzzle v169</title>
     <!-- PWA / Uygulama Olarak İndirme Meta Etiketleri (Sadece HTTP/HTTPS üzerinden açıldığında yüklenir; local file:// CORS hatasını önler) -->
     <script>
         if (window.location.protocol.startsWith('http')) {
@@ -22,7 +22,7 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="BTC Puzzle">
+    <meta name="apple-mobile-web-app-title" content="BTC Puzzle v169">
     <link rel="icon" type="image/x-icon" href="favicon.ico">
     <link rel="shortcut icon" href="favicon.ico">
     <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
@@ -38,7 +38,7 @@
     </script>
     <!-- Pollard's Kangaroo Engine — gerçek eliptik eğri nokta çarpışma motoru O(√N) -->
     <script src="kangaroo_engine.js?v=v43"></script>
-    <script src="webgpu_engine.js?v=v149"></script>
+    <script src="webgpu_engine.js?v=v169"></script>
     <script src="alt_engines.js?v=v8"></script>
     <script src="feistel_bayesian_engine.js?v=v5"></script>
     <script src="nova_wasm_engine.js?v=v11"></script>
@@ -9533,7 +9533,7 @@ function clearWinAlert() {
         clearInterval(window._winTitleInterval);
         window._winTitleInterval = null;
     }
-    document.title = 'BTC puzzle';
+    document.title = 'BTC puzzle v169';
 }
 
 function copyWinKey(type = 'wif') {
@@ -14869,7 +14869,8 @@ function getOrRefreshSessionSeedHex(forceNew = false) {
 }
 
 const SIRIUS_SCAN_CP_KEY = 'SIRIUS_SCAN_CHECKPOINTS_V1';
-const SIRIUS_SCAN_CP_MAX_SIGS = 32;
+const SIRIUS_SCAN_CP_MAX_SIGS = 128;
+const SIRIUS_SCAN_CP_MAX_BYTES = 3500000;   // localStorage kotasına güvenlik payı (tarayıcı başına ~5 MB)
 let siriusScanCheckpoints = { v: 1, w: {} };
 let siriusScanCpLoaded = false;
 let siriusScanCpDirty = false;
@@ -14904,6 +14905,19 @@ function loadScanCheckpointsFromStorage() {
     return siriusScanCheckpoints;
 }
 
+function shrinkCpDoc(doc, maxEntries) {
+    // Her işçi/harita kovasında yalnızca en yeni maxEntries girdiyi tutar
+    if (!doc || !doc.w) return;
+    const mapNames = ['glv', 'qf', 'seq', 'uperm', 'seqblk', 'sh', 'rob', 'hd', 'nv2'];
+    for (const wk of Object.keys(doc.w)) {
+        const dst = doc.w[wk]; if (!dst) continue;
+        for (let i = 0; i < mapNames.length; i++) {
+            const k = mapNames[i];
+            if (dst[k] && typeof dst[k] === 'object') dst[k] = trimCpBucket(dst[k], maxEntries);
+        }
+    }
+}
+
 function mergeWorkerCpIntoDoc(doc, wid, cp) {
     if (!doc.w) doc.w = {};
     const wk = String(wid);
@@ -14922,7 +14936,7 @@ function mergeWorkerCpIntoDoc(doc, wid, cp) {
 
 function saveScanCheckpointsToStorage(force = false) {
     const now = Date.now();
-    if (!siriusScanCpDirty || (!force && (now - siriusScanCpLastSaveMs) < 3000)) return;
+    if (!siriusScanCpDirty || (!force && (now - siriusScanCpLastSaveMs) < 10000)) return;
     siriusScanCpLastSaveMs = now;
     siriusScanCpDirty = false;
     try {
@@ -14938,8 +14952,24 @@ function saveScanCheckpointsToStorage(force = false) {
         for (const wid of Object.keys(curW)) {
             if (curW[wid]) mergeWorkerCpIntoDoc(base, wid, curW[wid]);
         }
+        // Boyut/kota güvenliği: 3,5 MB'ı aşarsa ya da setItem kota hatası verirse en yeni girdileri koruyarak küçült
+        let cap = SIRIUS_SCAN_CP_MAX_SIGS;
+        let json = JSON.stringify(base);
+        while (json.length > SIRIUS_SCAN_CP_MAX_BYTES && cap > 1) {
+            cap = Math.max(1, cap >> 1);
+            shrinkCpDoc(base, cap);
+            json = JSON.stringify(base);
+        }
+        let stored = false;
+        for (;;) {
+            try { localStorage.setItem(SIRIUS_SCAN_CP_KEY, json); stored = true; break; } catch (_) {}
+            if (cap <= 1) break;
+            cap = Math.max(1, cap >> 1);
+            shrinkCpDoc(base, cap);
+            json = JSON.stringify(base);
+        }
         siriusScanCheckpoints = base;
-        localStorage.setItem(SIRIUS_SCAN_CP_KEY, JSON.stringify(base));
+        if (!stored) siriusScanCpDirty = true;   // kaydedilemedi: bir sonraki turda yeniden dene
     } catch (_) {}
 }
 
@@ -14963,6 +14993,7 @@ window.resetScanCheckpoints = function() {
     siriusScanCpLoaded = true;
     siriusScanCpDirty = false;
     try { localStorage.removeItem(SIRIUS_SCAN_CP_KEY); } catch (_) {}
+    try { if (window.siriusWebGpu && typeof window.siriusWebGpu.resetCursors === 'function') window.siriusWebGpu.resetCursors(); else localStorage.removeItem('SIRIUS_GPU_CURSORS_V1'); } catch (_) {}
     getOrRefreshSessionSeedHex(true);
 };
 
@@ -15216,6 +15247,7 @@ function updateWebGpuBadge() {
                     'Yoğunluk: ' + dg.yogunluk + ' (' + dg.thread + ' thread, ' + dg.dispatchBasinaAnahtar + ' anahtar/dispatch)\n' +
                     'Batch: ' + dg.uyarlanirBatch + ' dispatch (eşik ' + dg.esikMs.alt + '–' + dg.esikMs.ust + ' ms)\n' +
                     (dg.zamanDamgasiDestegi && dg.gpuBatchMs ? ('GPU süresi: ' + dg.gpuBatchMs.toFixed(1) + ' ms/batch (' + dg.gpuDispatchBasinaMs.toFixed(2) + ' ms/dispatch), tahmini meşgul %' + (dg.tahminiGpuMesgulYuzde || '?')) : (dg.zamanDamgasiAcik ? 'GPU zaman damgası: ölçülüyor (her 32 batch)' : 'GPU zaman damgası: kapalı (siriusWebGpu.setTimestamps(true) + yenile)')) +
+                    '\nKayıtlı GPU konumu: ' + dg.kayitliGpuKonumu + ' hedef (sıfırlamak için resetScanCheckpoints())' +
                     '\nKonsol: siriusWebGpu.setBatchThresholds(alt, ust)';
             }
         } catch (_) {}
@@ -15292,10 +15324,147 @@ function startWebGpuForCurrentConfig() {
         window.siriusWebGpu.setIntensity(sel.value);
     }
     const altAlgo = (typeof selectedAlgorithm !== 'undefined') ? selectedAlgorithm : '';
-    if (altAlgo === 'BSGS_BLOOM' || altAlgo === 'MULTI_TARGET_RHO') {
-        if (window.siriusWebGpu.running && typeof window.siriusWebGpu.stop === 'function') {
-            window.siriusWebGpu.stop();
+    if (altAlgo === 'BSGS_BLOOM') {
+        const cfgB = getCurrentWorkerConfig();
+        const pubMapB = (cfgB && cfgB.exposedKangarooPubkeys) ? cfgB.exposedKangarooPubkeys : {};
+        const pickPub = (t) => t && (t.pubHex || t.pubkeyHex || t.pubKey || t.pub || pubMapB[t.id] || pubMapB[String(t.id)]);
+        let actT = (cfgB && cfgB.activeTarget) ? cfgB.activeTarget : (typeof currentTarget !== 'undefined' ? currentTarget : null);
+        let pubHex = pickPub(actT);
+        if ((!pubHex || (cfgB && cfgB.isCircularMode)) && cfgB && Array.isArray(cfgB.unsolvedList) && cfgB.unsolvedList.length > 0) {
+            for (let ui = 0; ui < cfgB.unsolvedList.length; ui++) {
+                const cand = cfgB.unsolvedList[ui];
+                const ph = pickPub(cand);
+                if (ph) { actT = cand; pubHex = ph; break; }
+            }
         }
+        if (pubHex && typeof SiriusBSGSEngine === 'function' && typeof window.siriusWebGpu.startBsgs === 'function') {
+            let sMin = BigInt('0x' + String(actT.start || '1').replace(/^0x/i, ''));
+            let sMax = BigInt('0x' + String(actT.end || '1').replace(/^0x/i, ''));
+            if (cfgB && cfgB.isDualSliderActive && cfgB.sliderMinHex && cfgB.sliderMaxHex) {
+                const slMin = BigInt('0x' + String(cfgB.sliderMinHex).replace(/^0x/i, ''));
+                const slMax = BigInt('0x' + String(cfgB.sliderMaxHex).replace(/^0x/i, ''));
+                if (slMin > sMin) sMin = slMin;
+                if (slMax < sMax) sMax = slMax;
+            }
+            if (cfgB && cfgB.activeRangeMode === 'HEX' && cfgB.userHexStart && cfgB.userHexEnd) {
+                const hMin = BigInt('0x' + String(cfgB.userHexStart).replace(/^0x/i, ''));
+                const hMax = BigInt('0x' + String(cfgB.userHexEnd).replace(/^0x/i, ''));
+                if (hMin > sMin) sMin = hMin;
+                if (hMax < sMax) sMax = hMax;
+            }
+            if (cfgB && cfgB.isSpaceCropped && sMax > sMin) {
+                const cMinPct = Math.max(0, Math.min(99.9, Number(cfgB.spaceCropMinPct || 0)));
+                const cMaxPct = Math.max(cMinPct + 0.01, Math.min(100, Number(cfgB.spaceCropMaxPct != null ? cfgB.spaceCropMaxPct : 100)));
+                if (cMinPct > 0 || cMaxPct < 100) {
+                    const sp = sMax - sMin;
+                    const ns = sMin + (sp * BigInt(Math.round(cMinPct * 10000))) / 1000000n;
+                    const ne = sMin + (sp * BigInt(Math.round(cMaxPct * 10000))) / 1000000n;
+                    if (ne > ns) { sMin = ns; sMax = ne; }
+                }
+            }
+            const bSig = `${pubHex}|${sMin.toString(16)}|${sMax.toString(16)}`;
+            if (!window._webGpuBsgsEngine || window._webGpuBsgsSig !== bSig) {
+                window._webGpuBsgsEngine = new SiriusBSGSEngine(pubHex, sMin, sMax, { maxTableSize: 65536 });
+                window._webGpuBsgsSig = bSig;
+            }
+            const bsgsP = window.siriusWebGpu.startBsgs(window._webGpuBsgsEngine, {
+                onWin: function(foundKey) {
+                    if (!isRunning) return;
+                    const keyHex = foundKey.toString(16).padStart(64, '0');
+                    const derivedAddr = typeof privkeyToAddress === 'function' ? privkeyToAddress(keyHex) : (actT.addr || '');
+                    if (typeof stopWorkerPool === 'function') stopWorkerPool();
+                    handleWin(actT.id || 0, keyHex, derivedAddr, actT.addr || derivedAddr, (actT.reward || '') + ' [⚡ WebGPU BSGS]');
+                },
+                onProgress: function(giantsDone, effKeys) {
+                    if (!isRunning) return;
+                    workerHasReceivedProgress = true;
+                    attempts += (effKeys || giantsDone);
+                    uiRenderState.attempts = attempts;
+                    if (!document.hidden) {
+                        const attEl = domCache.statAttempts || document.getElementById('statAttempts');
+                        if (attEl) attEl.textContent = attempts.toLocaleString('tr-TR');
+                    }
+                    updateWebGpuBadge();
+                }
+            });
+            if (bsgsP && typeof bsgsP.then === 'function') bsgsP.then(() => updateWebGpuBadge()).catch(() => updateWebGpuBadge());
+            updateWebGpuBadge();
+            return;
+        }
+        if (window.siriusWebGpu.running && typeof window.siriusWebGpu.stop === 'function') window.siriusWebGpu.stop();
+        if (typeof updateWebGpuBadge === 'function') updateWebGpuBadge();
+        return;
+    }
+    if (altAlgo === 'MULTI_TARGET_RHO') {
+        const cfgR = getCurrentWorkerConfig();
+        const pubMapR = (cfgR && cfgR.exposedKangarooPubkeys) ? cfgR.exposedKangarooPubkeys : {};
+        const rawList = (cfgR && Array.isArray(cfgR.unsolvedList) && cfgR.unsolvedList.length > 0)
+            ? cfgR.unsolvedList
+            : ((cfgR && Array.isArray(cfgR.allPuzzlesList) && cfgR.allPuzzlesList.length > 0)
+                ? cfgR.allPuzzlesList
+                : ((cfgR && cfgR.activeTarget) ? [cfgR.activeTarget] : []));
+        const seenR = new Set();
+        const rhoTargets = [];
+        for (let i = 0; i < rawList.length && rhoTargets.length < 16; i++) {
+            const t = rawList[i];
+            if (!t || seenR.has(String(t.id))) continue;
+            const ph = t.pubHex || t.pubkeyHex || t.pubKey || t.pub || pubMapR[t.id] || pubMapR[String(t.id)];
+            if (!ph) continue;
+            seenR.add(String(t.id));
+            let sMin = BigInt('0x' + String(t.start || '1').replace(/^0x/i, ''));
+            let sMax = BigInt('0x' + String(t.end || '1').replace(/^0x/i, ''));
+            if (cfgR && cfgR.isSpaceCropped && sMax > sMin) {
+                const cMinPct = Math.max(0, Math.min(99.9, Number(cfgR.spaceCropMinPct || 0)));
+                const cMaxPct = Math.max(cMinPct + 0.01, Math.min(100, Number(cfgR.spaceCropMaxPct != null ? cfgR.spaceCropMaxPct : 100)));
+                if (cMinPct > 0 || cMaxPct < 100) {
+                    const sp = sMax - sMin;
+                    const ns = sMin + (sp * BigInt(Math.round(cMinPct * 10000))) / 1000000n;
+                    const ne = sMin + (sp * BigInt(Math.round(cMaxPct * 10000))) / 1000000n;
+                    if (ne > ns) { sMin = ns; sMax = ne; }
+                }
+            }
+            rhoTargets.push({ id: t.id, addr: t.addr, pubHex: ph, start: sMin.toString(16), end: sMax.toString(16), reward: t.reward });
+        }
+        if (rhoTargets.length > 0 && typeof SiriusMultiTargetRhoEngine === 'function' && typeof window.siriusWebGpu.startMultiTargetRho === 'function') {
+            const rSig = rhoTargets.map(t => `${t.id}:${t.start}:${t.end}`).join('|');
+            if (!window._webGpuRhoEngine || window._webGpuRhoSig !== rSig) {
+                window._webGpuRhoEngine = new SiriusMultiTargetRhoEngine(rhoTargets, { workerId: 999 });
+                window._webGpuRhoSig = rSig;
+            }
+            const rhoP = window.siriusWebGpu.startMultiTargetRho(window._webGpuRhoEngine, {
+                onWin: function(foundKey, solvedTarget) {
+                    if (!isRunning) return;
+                    const keyHex = foundKey.toString(16).padStart(64, '0');
+                    const st = solvedTarget || (cfgR && cfgR.activeTarget) || {};
+                    const derivedAddr = typeof privkeyToAddress === 'function' ? privkeyToAddress(keyHex) : (st.addr || '');
+                    if (typeof stopWorkerPool === 'function') stopWorkerPool();
+                    handleWin(st.id || 0, keyHex, derivedAddr, st.addr || derivedAddr, (st.reward || '') + ' [⚡ WebGPU Rho]');
+                },
+                onTraps: function(traps) {
+                    if (!isRunning || !Array.isArray(traps) || traps.length === 0) return;
+                    if (typeof workerPool !== 'undefined' && Array.isArray(workerPool)) {
+                        for (let wi = 0; wi < workerPool.length; wi++) {
+                            try { workerPool[wi].postMessage({ cmd: 'addRhoTraps', traps }); } catch (_) {}
+                        }
+                    }
+                },
+                onProgress: function(stepsDone) {
+                    if (!isRunning) return;
+                    workerHasReceivedProgress = true;
+                    attempts += stepsDone;
+                    uiRenderState.attempts = attempts;
+                    if (!document.hidden) {
+                        const attEl = domCache.statAttempts || document.getElementById('statAttempts');
+                        if (attEl) attEl.textContent = attempts.toLocaleString('tr-TR');
+                    }
+                    updateWebGpuBadge();
+                }
+            });
+            if (rhoP && typeof rhoP.then === 'function') rhoP.then(() => updateWebGpuBadge()).catch(() => updateWebGpuBadge());
+            updateWebGpuBadge();
+            return;
+        }
+        if (window.siriusWebGpu.running && typeof window.siriusWebGpu.stop === 'function') window.siriusWebGpu.stop();
         if (typeof updateWebGpuBadge === 'function') updateWebGpuBadge();
         return;
     }
@@ -15780,7 +15949,7 @@ function broadcastWorkerConfig(immediate = false) {
             'S:' + (cfg.stdBaseStrategy || '') + ':' + (cfg.stdAlgorithmStartOffsetRatio ?? 0) + '|K:' + (cfg.kangarooBaseStrategy || ''),
             (cfg.selectedAlgorithm === 'BSGS_BLOOM' || cfg.selectedAlgorithm === 'MULTI_TARGET_RHO')
                 ? ('ALT_PUB:' + cfg.selectedAlgorithm)
-                : ((typeof isKangarooModeActive === 'function' && isKangarooModeActive()) ? 'K' : 'H')
+                : ((typeof isKangarooModeActive === 'function' && isKangarooModeActive()) ? ('K:' + (cfg.selectedAlgorithm || '')) : ('H:' + (cfg.selectedAlgorithm || '')))
         ].join('|');
         if (!window.siriusWebGpu.running || window._lastWebGpuRangeSig !== gpuSig) {
             window._lastWebGpuRangeSig = gpuSig;
