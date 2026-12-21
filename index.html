@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>BTC puzzle v178</title>
+    <title>BTC puzzle v183</title>
     <!-- PWA / Uygulama Olarak İndirme Meta Etiketleri (Sadece HTTP/HTTPS üzerinden açıldığında yüklenir; local file:// CORS hatasını önler) -->
     <script>
         if (window.location.protocol.startsWith('http')) {
@@ -22,7 +22,7 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="BTC Puzzle v178">
+    <meta name="apple-mobile-web-app-title" content="BTC Puzzle v183">
     <link rel="icon" type="image/x-icon" href="favicon.ico">
     <link rel="shortcut icon" href="favicon.ico">
     <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
@@ -38,7 +38,7 @@
     </script>
     <!-- Pollard's Kangaroo Engine — gerçek eliptik eğri nokta çarpışma motoru O(√N) -->
     <script src="kangaroo_engine.js?v=v43"></script>
-    <script src="webgpu_engine.js?v=v178"></script>
+    <script src="webgpu_engine.js?v=v183"></script>
     <script src="alt_engines.js?v=v8"></script>
     <script src="feistel_bayesian_engine.js?v=v5"></script>
     <script src="nova_wasm_engine.js?v=v11"></script>
@@ -9459,7 +9459,7 @@ function clearWinAlert() {
         clearInterval(window._winTitleInterval);
         window._winTitleInterval = null;
     }
-    document.title = 'BTC puzzle v178';
+    document.title = 'BTC puzzle v183';
 }
 
 function copyWinKey(type = 'wif') {
@@ -12976,7 +12976,7 @@ const FastH = (function () {
                 st.dynStartMs = nowDyn;
                 const dSpan = st.wMax - st.wMin + 1n;
                 const dStep = BigInt(st.dynStep);
-                let dh = (workerSessionSeed64() ^ 0xD6E8FEB86659FD93n ^ (dStep * 0x9E3779B97F4A7C15n) ^ (globalWIdBig * 0x94D049BB133111EBn)) & 0xFFFFFFFFFFFFFFFFn;
+                let dh = (workerSessionSeed64() ^ 0xD6E8FEB86659FD93n ^ (dStep * 0x9E3779B97F4A7C15n) ^ (BigInt(globalWIdNum) * 0x94D049BB133111EBn)) & 0xFFFFFFFFFFFFFFFFn;
                 dh = ((dh ^ (dh >> 30n)) * 0xBF58476D1CE4E5B9n) & 0xFFFFFFFFFFFFFFFFn;
                 dh = ((dh ^ (dh >> 27n)) * 0x94D049BB133111EBn) & 0xFFFFFFFFFFFFFFFFn;
                 dh = (dh ^ (dh >> 31n)) & 0xFFFFFFFFFFFFFFFFn;
@@ -14810,6 +14810,7 @@ function getCurrentWorkerConfig() {
             targetHash160: actT.targetHash160 || (actT.addr ? addressToHash160(actT.addr) : ''),
             reward: actT.reward,
             isUncompressed: Boolean(actT.isUncompressed),
+            alreadyCropped: Boolean(isSpaceCropped),
                     } : null,
                                         isCircularMode: isCircularMode,
         unsolvedList: (unsolvedList || []).map(p => {
@@ -14848,7 +14849,8 @@ function getCurrentWorkerConfig() {
                 addr: p.addr,
                 targetHash160: p.targetHash160 || addressToHash160(p.addr),
                 reward: p.reward,
-                isUncompressed: Boolean(p.isUncompressed)
+                isUncompressed: Boolean(p.isUncompressed),
+                alreadyCropped: Boolean(isSpaceCropped)
             };
         }),
         swarmIndex: (typeof currentSwarmIndex !== 'undefined') ? currentSwarmIndex : 0,
@@ -15112,6 +15114,29 @@ function toggleWebGpuMode() {
     updateWebGpuBadge();
 }
 
+function getAlgoUiDisplayName(algoId) {
+    const raw = String(algoId || (typeof selectedAlgorithm !== 'undefined' ? selectedAlgorithm : '') || '').trim();
+    if (!raw) return 'Bilinmeyen Algoritma';
+    const normMap = {
+        'NOVA-V2-SIMD': 'NOVA_V2_SIMD',
+        'NOVA-V2-FEISTEL': 'NOVA_V2_FEISTEL',
+        'NOVA-ORBIT-D6': 'NOVA_ORBIT_D6',
+        'GLV-6X-BIDIR': 'GLV_6X_BIDIR',
+    };
+    const key = normMap[raw] || raw;
+    for (const selId of ['algoSelect', 'kangarooAlgoSelect']) {
+        const sel = document.getElementById(selId);
+        if (sel && sel.options) {
+            for (let i = 0; i < sel.options.length; i++) {
+                if (sel.options[i].value === key) {
+                    return sel.options[i].textContent.trim();
+                }
+            }
+        }
+    }
+    return key;
+}
+
 function startWebGpuForCurrentConfig() {
     if (!isWebGpuEnabled || !window.siriusWebGpu) return;
     const sel = document.getElementById('gpuIntensitySelect');
@@ -15168,7 +15193,7 @@ function startWebGpuForCurrentConfig() {
                     const keyHex = foundKey.toString(16).padStart(64, '0');
                     const derivedAddr = typeof privkeyToAddress === 'function' ? privkeyToAddress(keyHex) : (actT.addr || '');
                     if (typeof stopWorkerPool === 'function') stopWorkerPool();
-                    handleWin(actT.id || 0, keyHex, derivedAddr, actT.addr || derivedAddr, (actT.reward || '') + ' [⚡ WebGPU BSGS]');
+                    handleWin(actT.id || 0, keyHex, derivedAddr, actT.addr || derivedAddr, (actT.reward ? actT.reward + ' ' : '') + `[⚡ WebGPU · ${getAlgoUiDisplayName('BSGS_BLOOM')}]`);
                 },
                 onProgress: function(giantsDone, effKeys) {
                     if (!isRunning) return;
@@ -15233,7 +15258,7 @@ function startWebGpuForCurrentConfig() {
                     const st = solvedTarget || (cfgR && cfgR.activeTarget) || {};
                     const derivedAddr = typeof privkeyToAddress === 'function' ? privkeyToAddress(keyHex) : (st.addr || '');
                     if (typeof stopWorkerPool === 'function') stopWorkerPool();
-                    handleWin(st.id || 0, keyHex, derivedAddr, st.addr || derivedAddr, (st.reward || '') + ' [⚡ WebGPU Rho]');
+                    handleWin(st.id || 0, keyHex, derivedAddr, st.addr || derivedAddr, (st.reward ? st.reward + ' ' : '') + `[⚡ WebGPU · ${getAlgoUiDisplayName('MULTI_TARGET_RHO')}]`);
                 },
                 onTraps: function(traps) {
                     if (!isRunning || !Array.isArray(traps) || traps.length === 0) return;
@@ -15284,7 +15309,7 @@ function startWebGpuForCurrentConfig() {
                         const targetAddr = actT ? actT.addr : '';
                         const derivedAddr = typeof privkeyToAddress === 'function' ? privkeyToAddress(keyHex) : targetAddr;
                         if (typeof stopWorkerPool === 'function') stopWorkerPool();
-                        handleWin(winId, keyHex, derivedAddr, targetAddr, '🦘⚡ WebGPU Kangaroo Çarpışması');
+                        handleWin(winId, keyHex, derivedAddr, targetAddr, ((actT && actT.reward) ? actT.reward + ' ' : '') + `[⚡ WebGPU · ${getAlgoUiDisplayName(selectedAlgorithm)}]`);
                     }
                 },
                 onProgress: function(stepsDone) {
@@ -15311,6 +15336,14 @@ function startWebGpuForCurrentConfig() {
             workerHasReceivedProgress = true;
             attempts += count;
             uiRenderState.attempts = attempts;
+            if (lastKey !== undefined && lastKey !== null) {
+                const rawHex = (typeof lastKey === 'bigint') ? lastKey.toString(16) : String(lastKey).replace(/^0x/i, '');
+                if (rawHex) {
+                    uiRenderState.lastKeyHex = (typeof formatKeyForDisplay === 'function') ? formatKeyForDisplay(rawHex) : ('0x' + rawHex);
+                    uiRenderState.lastKeyTitle = 'Tam 64 Haneli Anahtar: 0x' + rawHex.padStart(64, '0') + ' (Kopyalamak için tıklayın)';
+                    uiRenderState.dirty = true;
+                }
+            }
             if (!document.hidden) {
                 const attEl = domCache.statAttempts || document.getElementById('statAttempts');
                 if (attEl) attEl.textContent = attempts.toLocaleString('tr-TR');
@@ -15326,21 +15359,23 @@ function startWebGpuForCurrentConfig() {
                 showToast(`🔁 <strong>WebGPU ${tid} aralığını %100 taradı</strong> (Tur #${wrapCount} bitti, Tur #${wrapCount + 1} başlatılıyor).`, 3500);
             }
         },
-        onWin: function(foundKeyBigInt, tgt) {
+        onWin: function(foundKeyBigInt, tgt, gpuActiveAlgo) {
             if (!isRunning) return;
             const keyHex = foundKeyBigInt.toString(16).padStart(64, '0');
             const winId = (tgt && tgt.id) ? tgt.id : (currentTarget ? currentTarget.id : 0);
             const targetAddr = (tgt && tgt.addr) ? tgt.addr : (currentTarget ? currentTarget.addr : '');
-            const reward = ((tgt && tgt.reward) ? tgt.reward : (currentTarget ? currentTarget.reward : '')) + ' [⚡ WebGPU]';
+            const gpuAlgoLabel = getAlgoUiDisplayName(gpuActiveAlgo || (window.siriusWebGpu && window.siriusWebGpu.activeAlgo) || ((cfg && cfg.selectedAlgorithm) ? cfg.selectedAlgorithm : selectedAlgorithm));
+            const reward = ((tgt && tgt.reward) ? tgt.reward : (currentTarget ? currentTarget.reward : '')) + ` [⚡ WebGPU · ${gpuAlgoLabel}]`;
             const derivedAddr = typeof privkeyToAddress === 'function' ? privkeyToAddress(keyHex) : targetAddr;
             if (typeof stopWorkerPool === 'function') stopWorkerPool();
             handleWin(winId, keyHex, derivedAddr, targetAddr, reward);
         },
-        onBloomHit: function(foundKeyBigInt) {
+        onBloomHit: function(foundKeyBigInt, gpuActiveAlgo) {
             if (!isRunning || typeof privkeyToHash160 !== 'function') return false;
             const keyHex = foundKeyBigInt.toString(16).padStart(64, '0');
             const h160 = (privkeyToHash160(keyHex) || '').toLowerCase();
             if (!h160) return false;
+            const gpuBloomLabel = getAlgoUiDisplayName(gpuActiveAlgo || (window.siriusWebGpu && window.siriusWebGpu.activeAlgo) || ((cfg && cfg.selectedAlgorithm) ? cfg.selectedAlgorithm : selectedAlgorithm));
             // 1. Çözülmemiş tüm bulmacalar (Çoklu-Hedef O(N/K) Bloom eşleşmesi)
             const uList = (cfg && Array.isArray(cfg.unsolvedList)) ? cfg.unsolvedList : [];
             for (let ui = 0; ui < uList.length; ui++) {
@@ -15348,7 +15383,7 @@ function startWebGpuForCurrentConfig() {
                 if (up && up.targetHash160 && up.targetHash160.toLowerCase() === h160) {
                     const derivedAddr = typeof privkeyToAddress === 'function' ? privkeyToAddress(keyHex) : (up.addr || h160);
                     if (typeof stopWorkerPool === 'function') stopWorkerPool();
-                    handleWin(up.id, keyHex, derivedAddr, up.addr || derivedAddr, (up.reward ? up.reward + ' ' : '') + '[⚡ WebGPU Multi-Target]');
+                    handleWin(up.id, keyHex, derivedAddr, up.addr || derivedAddr, (up.reward ? up.reward + ' ' : '') + `[⚡ WebGPU · ${gpuBloomLabel}]`);
                     return true;
                 }
             }
@@ -15356,7 +15391,7 @@ function startWebGpuForCurrentConfig() {
             if (window.customHash160Set && window.customHash160Set.has(h160)) {
                 const derivedAddr = typeof privkeyToAddress === 'function' ? privkeyToAddress(keyHex) : h160;
                 if (typeof stopWorkerPool === 'function') stopWorkerPool();
-                handleWin('Custom', keyHex, derivedAddr, h160, '🎯 Özel Hash160 [⚡ WebGPU]');
+                handleWin('Custom', keyHex, derivedAddr, h160, `🎯 Özel Hash160 [⚡ WebGPU · ${gpuBloomLabel}]`);
                 return true;
             }
             return false;
@@ -15734,6 +15769,8 @@ function broadcastWorkerConfig(immediate = false) {
             cfg.isDualSliderActive ? '1' : '0',
             cfg.sliderMinHex || '',
             cfg.sliderMaxHex || '',
+            cfg.sliderMinStep ?? 0,
+            cfg.sliderMaxStep ?? 1000000000000,
             cfg.activeRangeMode || '',
             cfg.userHexStart || '',
             cfg.userHexEnd || '',
@@ -16127,7 +16164,8 @@ function handleWorkerMessage(e) {
         const winId =  (data.targetId || (currentTarget ? currentTarget.id : '#1'));
         const targetAddr = isCustomWin ? (data.matchedH160 && customHashToAddress && customHashToAddress[data.matchedH160] ? customHashToAddress[data.matchedH160] : winAddr) : (data.targetAddr || (currentTarget ? currentTarget.addr : winAddr));
         const baseReward = data.reward || 'Bitcoin Ödülü';
-        const algoTag = data.algo ? ` [🤖 ${data.algo}${data.workerId !== undefined ? ' · CPU #' + data.workerId : ''}]` : '';
+        const winAlgoLabel = getAlgoUiDisplayName(data.algo || selectedAlgorithm);
+        const algoTag = ` [${winAlgoLabel}${data.workerId !== undefined ? ' · CPU #' + data.workerId : ''}]`;
         const reward = baseReward + algoTag;
         
         document.getElementById('statAttempts').innerText = attempts.toLocaleString();

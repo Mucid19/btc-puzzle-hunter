@@ -1,9 +1,9 @@
 @echo off
 cd /d "%~dp0"
 chcp 65001 >nul
-title SiriuS Secp256k1 Puzzle Hunter v178
+title SiriuS Secp256k1 Puzzle Hunter v183
 echo =======================================================
-echo    SiriuS Secp256k1 Puzzle Hunter (v178)
+echo    SiriuS Secp256k1 Puzzle Hunter (v183)
 echo =======================================================
 echo.
 echo [1/2] Yerel HTTP Sunucusu Baslatiliyor (127.0.0.1:8000)...

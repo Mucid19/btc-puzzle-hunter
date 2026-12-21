@@ -2879,10 +2879,21 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                     const wgCount = Math.ceil(numThreads / 64); // @workgroup_size(64) 64-thread işbirlikçi Montgomery (4160 anahtar için TEK fe_inv!)
                     this.glvNarrowRangeWarning = null;
                     let glvNarrowWarnLogged = false;
+                    const isAutoAlgoMode = Boolean(cfg && cfg.selectedAlgorithm === 'AUTO');
+                    const gpuAutoAlgoList = (cfg && Array.isArray(cfg.autoAlgoList) && cfg.autoAlgoList.length > 0)
+                        ? cfg.autoAlgoList
+                        : ['STEINHAUS_PRIME_HILBERT', 'SEQ_BLOCK_JUMP', 'NOVA_V2_SIMD', 'NOVA_V2_FEISTEL', 'NOVA_ORBIT_D6', 'GLV_6X_BIDIR', 'ALIGNED_PERM', 'ROBERTS_R_SEQUENCE', 'HULL_DOBELL_LCG'];
+                    let gpuAutoIdx = 0;
+                    this.activeAlgo = isAutoAlgoMode ? gpuAutoAlgoList[0] : ((cfg && cfg.selectedAlgorithm) ? String(cfg.selectedAlgorithm) : 'AUTO');
 
                     this.statusText = 'Aktif';
 
                     while (this.running && mySession === this._sessionId) {
+                        const curGpuAlgo = isAutoAlgoMode
+                            ? gpuAutoAlgoList[gpuAutoIdx % gpuAutoAlgoList.length]
+                            : ((cfg && cfg.selectedAlgorithm) ? String(cfg.selectedAlgorithm) : 'AUTO');
+                        this.activeAlgo = curGpuAlgo;
+                        const iterCfg = isAutoAlgoMode ? Object.assign({}, cfg, { selectedAlgorithm: curGpuAlgo }) : cfg;
                         const tgt = targets[targetIdx % targets.length];
                         let tStart = BigInt('0x' + (tgt.start || '1').replace(/^0x/i, ''));
                         let tEnd = BigInt('0x' + (tgt.end || '1').replace(/^0x/i, ''));
@@ -2899,8 +2910,20 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                                 if (hMin > tStart) tStart = hMin;
                                 if (hMax < tEnd) tEnd = hMax;
                             }
+                        } else if (cfg.isDualSliderActive && tEnd > tStart) {
+                            const minStep = (typeof cfg.sliderMinStep === 'number' && cfg.sliderMinStep > 0) ? BigInt(Math.round(cfg.sliderMinStep)) : 0n;
+                            const maxStep = (typeof cfg.sliderMaxStep === 'number' && cfg.sliderMaxStep < 1000000000000) ? BigInt(Math.round(cfg.sliderMaxStep)) : 1000000000000n;
+                            if (minStep > 0n || maxStep < 1000000000000n) {
+                                const spanAll = tEnd - tStart;
+                                const sMin = tStart + (spanAll * minStep) / 1000000000000n;
+                                const sMax = tStart + (spanAll * maxStep) / 1000000000000n;
+                                if (sMax > sMin) {
+                                    tStart = sMin;
+                                    tEnd = sMax;
+                                }
+                            }
                         }
-                        if (cfg && cfg.isSpaceCropped && tEnd > tStart) {
+                        if (cfg && cfg.isSpaceCropped && !tgt.alreadyCropped && tEnd > tStart) {
                             const cMinPct = Math.max(0, Math.min(99.9, Number(cfg.spaceCropMinPct || 0)));
                             const cMaxPct = Math.max(cMinPct + 0.01, Math.min(100, Number(cfg.spaceCropMaxPct != null ? cfg.spaceCropMaxPct : 100)));
                             if (cMinPct > 0 || cMaxPct < 100) {
@@ -2940,7 +2963,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                             return b;
                         };
                         const stratTag = (cfg && cfg.stdBaseStrategy) ? String(cfg.stdBaseStrategy) : 'PURE_POS';
-                        const algoTag = (cfg && cfg.selectedAlgorithm) ? String(cfg.selectedAlgorithm) : 'AUTO';
+                        const algoTag = curGpuAlgo;
                         const tgtCursorKey = String(tgt.id) + '|' + minK.toString(16) + '|' + maxK.toString(16) + '|' + stratTag + '|' + algoTag;
                         const savedForDwell = targetCursorMap.get(tgtCursorKey);
                         const savedDynStep = savedForDwell ? (savedForDwell.dynStep || 0) : 0;
@@ -2960,7 +2983,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                         }
                         const nowGpuMs = performance.now();
                         const resolvedGpu = resolveWebGpuTargetCursor(
-                            targetCursorMap, tgtCursorKey, cfg, minK, maxK, keysPerDisp,
+                            targetCursorMap, tgtCursorKey, iterCfg, minK, maxK, keysPerDisp,
                             isSmallRange, isDynamicMode, gpuDynDwellMs, nowGpuMs, sanitizeAnchorBase
                         );
                         let anchorBase = resolvedGpu.anchorBase;
@@ -2994,7 +3017,24 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                         const bswap32 = (v) => (((v & 0xFF) << 24) | ((v & 0xFF00) << 8) | ((v >>> 8) & 0xFF00) | (v >>> 24)) >>> 0;
                         const target0Adj = (bswap32(hWords[0]) - 0xEFCDAB89) >>> 0;
                         const target2Adj = (bswap32(hWords[2]) - 0x10325476) >>> 0;
-                        const wantFastPipe = (!isUncompressedTarget && !hasBloom && !activeGlvBit && minK >= 16777216n && maxK < (SECP_N - 16777216n));
+                        let hasOverlappingTarget = false;
+                        if (!hasCustomBloom && hasBloom && cfg && Array.isArray(cfg.unsolvedList) && cfg.unsolvedList.length > 1) {
+                            const curH160 = String(tgt.targetHash160 || '').toLowerCase();
+                            for (let oi = 0; oi < cfg.unsolvedList.length; oi++) {
+                                const ot = cfg.unsolvedList[oi];
+                                if (!ot || !ot.targetHash160) continue;
+                                if (String(ot.targetHash160).toLowerCase() === curH160) continue;
+                                if (Boolean(ot.isUncompressed) !== isUncompressedTarget) continue;
+                                try {
+                                    const os = BigInt('0x' + String(ot.start || '1').replace(/^0x/i, ''));
+                                    const oe = BigInt('0x' + String(ot.end || '1').replace(/^0x/i, ''));
+                                    if (oe >= minK && os <= maxK) { hasOverlappingTarget = true; break; }
+                                } catch (_) {}
+                            }
+                        }
+                        const activeHasBloom = hasCustomBloom || (hasBloom && hasOverlappingTarget);
+                        const activeBloomMask = activeHasBloom ? BLOOM_MASK : 0;
+                        const wantFastPipe = (!isUncompressedTarget && !activeHasBloom && !activeGlvBit && minK >= 16777216n && maxK < (SECP_N - 16777216n));
                         let activePipe = null;
                         if (isUncompressedTarget) {
                             activePipe = await this._ensureUncompPipe();
@@ -3020,7 +3060,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                                 paramBatchArr[base + 5] = HALF_STEPS;
                                 paramBatchArr[base + 6] = numThreads;
                                 paramBatchArr[base + 7] = d;
-                                paramBatchArr[base + 8] = bloomMaskVal;
+                                paramBatchArr[base + 8] = activeBloomMask;
                                 paramBatchArr[base + 9] = activeGlvBit;
                                 paramBatchArr[base + 10] = target0Adj;
                                 paramBatchArr[base + 11] = target2Adj;
@@ -3074,7 +3114,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                                 && anchorBase <= maxK
                                 && dispatchesSinceReanchor < MAX_DISPATCHES_PER_ANCHOR
                                 && !(targets.length > 1 && (preCheckNow - sliceStartMs) >= 8000)
-                                && !(isDynamicMode && !isSmallDynRange && (preCheckNow - dynAnchorStartMs) >= gpuDynDwellMs);
+                                && !(isDynamicMode && !isSmallDynRange && (preCheckNow - dynAnchorStartMs) >= gpuDynDwellMs)
+                                && !(isAutoAlgoMode && targets.length === 1 && !isDynamicMode && !isSmallDynRange && (preCheckNow - sliceStartMs) >= 15000);
                             if (canPipelineNext) {
                                 const nextDisp = calcBatchDispatches(anchorBase);
                                 nextPending = submitGpuBatch(1 - pending.bufIdx, anchorBase, nextDisp);
@@ -3126,7 +3167,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                                     if (nextPending) { inflightNext = null; try { await nextPending.mapPromise; readBufs[nextPending.bufIdx].unmap(); } catch (_) {} }
                                     this.stop();
                                     if (callbacks && typeof callbacks.onWin === 'function') {
-                                        callbacks.onWin(foundKey, tgt);
+                                        callbacks.onWin(foundKey, tgt, this.activeAlgo);
                                     }
                                     return;
                                 }
@@ -3136,7 +3177,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                                 for (let b = 0; b < bCount; b++) {
                                     const ob = 5 + b * 3;
                                     const { foundKey } = decodeHitKey(hit[ob], hit[ob + 1], hit[ob + 2]);
-                                    if (callbacks.onBloomHit(foundKey)) {
+                                    if (callbacks.onBloomHit(foundKey, this.activeAlgo)) {
                                         if (nextPending) { inflightNext = null; try { await nextPending.mapPromise; readBufs[nextPending.bufIdx].unmap(); } catch (_) {} }
                                         this.stop();
                                         return;
@@ -3170,7 +3211,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                                     const hitReanchor = dispatchesSinceReanchor >= MAX_DISPATCHES_PER_ANCHOR;
                                     const hitSliceSwitch = (targets.length > 1 && (checkNowMs - sliceStartMs) >= 8000);
                                     const hitDynDwell = Boolean(isDynamicMode && !isSmallDynRange && (checkNowMs - dynAnchorStartMs) >= gpuDynDwellMs);
-                                    if (hitRangeEnd || hitReanchor || hitSliceSwitch || hitDynDwell) {
+                                    const hitAutoRotate = Boolean(isAutoAlgoMode && targets.length === 1 && !isDynamicMode && !isSmallDynRange && (checkNowMs - sliceStartMs) >= 15000);
+                                    if (hitRangeEnd || hitReanchor || hitSliceSwitch || hitDynDwell || hitAutoRotate) {
                                         if (hitRangeEnd) {
                                             this.wrapCount = (this.wrapCount || 0) + 1;
                                             if (callbacks && typeof callbacks.onRangeWrap === 'function') {
@@ -3190,7 +3232,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                                             sanitizeAnchorBase
                                         });
                                         if (targets.length > 1) targetIdx++;
-                                        break; // Re-anchor (or switch puzzle in circular mode)
+                                        if (isAutoAlgoMode) gpuAutoIdx++;
+                                        break; // Re-anchor (or switch puzzle/algo)
                                     }
                                 }
                             }
