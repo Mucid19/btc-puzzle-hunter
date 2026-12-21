@@ -2971,13 +2971,15 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                         const sliceStartMs = nowGpuMs;
 
                         const isUncompressedTarget = Boolean(tgt && tgt.isUncompressed);
-                        const glvModeFlags = effectiveGlvBit | (isUncompressedTarget ? 2 : 0);
                         const isWideGlvRange = hasCustomBloom || rangeLen >= (SECP_N >> 2n);
+                        // Dar aralıkta (<254-bit, özel Bloom havuzu yokken) GLV 6x'in 5 simetri dalı 256-bit uzaya taşar;
+                        // boşa 5× SHA256+RIPEMD160 hesaplayıp hızlı çekirdeği kapatmak yerine otomatik 1× hızlı çekirdek çalıştır.
+                        const activeGlvBit = (effectiveGlvBit && isWideGlvRange) ? 1 : 0;
                         if (effectiveGlvBit && !isWideGlvRange) {
-                            this.glvNarrowRangeWarning = 'GLV_6X_BIDIR / NOVA_ORBIT_D6 dar aralıkta (<254-bit) 6 adaydan 5\'ini aralık dışına taşır ve hızlı çekirdeği kapatır; tek hedef için NOVA_V2_SIMD veya STEINHAUS_PRIME_HILBERT önerilir.';
+                            this.glvNarrowRangeWarning = 'GLV_6X_BIDIR / NOVA_ORBIT_D6 dar aralıkta (<254-bit) 5 simetri dalı aralık dışı kaldığı için otomatik 1× hızlı çekirdek (WGSL_KERNEL_FAST) modunda çalışıyor.';
                             if (!glvNarrowWarnLogged) {
                                 glvNarrowWarnLogged = true;
-                                console.warn('[WebGPU]', this.glvNarrowRangeWarning);
+                                console.info('[WebGPU]', this.glvNarrowRangeWarning);
                             }
                         } else {
                             this.glvNarrowRangeWarning = null;
@@ -2992,7 +2994,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                         const bswap32 = (v) => (((v & 0xFF) << 24) | ((v & 0xFF00) << 8) | ((v >>> 8) & 0xFF00) | (v >>> 24)) >>> 0;
                         const target0Adj = (bswap32(hWords[0]) - 0xEFCDAB89) >>> 0;
                         const target2Adj = (bswap32(hWords[2]) - 0x10325476) >>> 0;
-                        const wantFastPipe = (!isUncompressedTarget && !hasBloom && !effectiveGlvBit && minK >= 16777216n && maxK < (SECP_N - 16777216n));
+                        const wantFastPipe = (!isUncompressedTarget && !hasBloom && !activeGlvBit && minK >= 16777216n && maxK < (SECP_N - 16777216n));
                         let activePipe = null;
                         if (isUncompressedTarget) {
                             activePipe = await this._ensureUncompPipe();
@@ -3019,7 +3021,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                                 paramBatchArr[base + 6] = numThreads;
                                 paramBatchArr[base + 7] = d;
                                 paramBatchArr[base + 8] = bloomMaskVal;
-                                paramBatchArr[base + 9] = effectiveGlvBit;
+                                paramBatchArr[base + 9] = activeGlvBit;
                                 paramBatchArr[base + 10] = target0Adj;
                                 paramBatchArr[base + 11] = target2Adj;
                             }
@@ -3096,7 +3098,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                             lastBatchEndMs = batchEndNow;
                             const batchAnchor = pending.batchAnchor;
                             const batchKeys = pending.batchKeys;
-                            const effCheckedKeys = (effectiveGlvBit && isWideGlvRange) ? (batchKeys * 6) : batchKeys;
+                            const effCheckedKeys = activeGlvBit ? (batchKeys * 6) : batchKeys;
                             if (dt > 0) {
                                 this.gpuSpeed = Math.round(effCheckedKeys / (dt / 1000));
                                 this._lastWallDt = dt;
@@ -3716,9 +3718,13 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                     let pending = null;
                     let inflightNext = null;
                     let lastMs = performance.now();
+                    let bsgsBatch = Math.min(MAX_BATCH_DISPATCHES, Math.max(2, this._adaptiveBatch || 4));
+                    const fastScalarMul = (typeof NovaWasmEngine !== 'undefined' && NovaWasmEngine && typeof NovaWasmEngine.scalarMul === 'function')
+                        ? (k) => NovaWasmEngine.scalarMul(k)
+                        : (k) => scalarMul(GX, GY, k);
                     try {
                         while (this.running && mySession === this._sessionId && !bsgsEngine.isSolved) {
-                            const bDisp = Math.min(8, Math.max(1, this._adaptiveBatch || 2));
+                            const bDisp = bsgsBatch;
                             if (!pending) {
                                 lastMs = performance.now();
                                 pending = submitBsgsBatch(0, giantBase, bDisp);
@@ -3737,24 +3743,33 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                                 try { curBuf.unmap(); } catch (_) {}
                                 return;
                             }
-                            const hit = new Uint32Array(curBuf.getMappedRange().slice(0));
+                            const view = new Uint32Array(curBuf.getMappedRange());
+                            const rawHitCount = view[4] >>> 0;
+                            const bCount = Math.min(MAX_BLOOM_HITS, rawHitCount);
+                            const hitsCopy = bCount > 0 ? view.slice(5, 5 + bCount * 3) : null;
                             curBuf.unmap();
                             const nowMs = performance.now();
                             const dt = Math.max(0.1, nowMs - lastMs);
                             lastMs = nowMs;
+                            // Uyarlanır BSGS batch boyutu: SHA-256/RIPEMD-160 olmadığı için 32 dispatch'e kadar ölçeklenir (2x-4x hız)
+                            const _lowMs = this.batchLowMs || 22, _highMs = this.batchHighMs || 55;
+                            if (dt < _lowMs && bsgsBatch < MAX_BATCH_DISPATCHES) {
+                                bsgsBatch = Math.min(MAX_BATCH_DISPATCHES, bsgsBatch + 2);
+                            } else if (dt > _highMs && bsgsBatch > 1) {
+                                bsgsBatch = Math.max(1, bsgsBatch >> 1);
+                            }
                             // Her Giant-Step, Baby-Table (-M..+M) sayesinde S = 2*M anahtarı kapsar
                             const effKeys = pending.batchGiants * Number(S > 1000000000n ? 1000000000n : S);
                             this.gpuSpeed = Math.round(pending.batchGiants / (dt / 1000));
 
-                            if (hit[4] > 0) {
-                                const bCount = Math.min(MAX_BLOOM_HITS, hit[4]);
+                            if (hitsCopy) {
                                 for (let b = 0; b < bCount; b++) {
-                                    const ob = 5 + b * 3;
-                                    const hTid = hit[ob], hStep = hit[ob + 1], hDisp = hit[ob + 2];
+                                    const ob = b * 3;
+                                    const hTid = hitsCopy[ob], hStep = hitsCopy[ob + 1], hDisp = hitsCopy[ob + 2];
                                     const gIdx = pending.gAnchor + BigInt(hDisp) * BigInt(giantsPerDisp) + BigInt(hTid) * BigInt(STEPS_PER_THREAD) + BigInt(hStep);
                                     if (gIdx > totalGiants) continue;
                                     const centerScalar = bsgsEngine.rangeMin + M + gIdx * S;
-                                    const [cx, cy] = scalarMul(GX, GY, centerScalar % SECP_N);
+                                    const [cx, cy] = fastScalarMul(centerScalar % SECP_N);
                                     const candX = (Qx === cx && Qy === cy)
                                         ? 0n
                                         : pointAddAffine(Qx, Qy, cx, cy === 0n ? 0n : (SECP_P - cy))[0];
@@ -3795,6 +3810,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                     }
                 } catch (err) {
                     console.warn('[WebGPU BSGS] Run loop error:', err);
+                    this.lastError = 'BSGS GPU Hatası: ' + ((err && err.message) ? err.message : String(err));
                 } finally {
                     try {
                         if (this.readBuf && this.readBuf.mapState === 'mapped') this.readBuf.unmap();
@@ -3916,13 +3932,17 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                     const dpMask = BigInt(rhoEngine.dpMask || 0xFFn);
                     const dpMaskLo = Number(dpMask & 0xFFFFFFFFn) >>> 0;
                     const dpMaskHi = Number((dpMask >> 32n) & 0xFFFFFFFFn) >>> 0;
-                    const kangParams = new Uint32Array([kThreads, stepsPerDispatch, dpMaskLo, dpMaskHi, 0, 0, 0, 0]);
+                    // DP tampon taşmasını önlemek ve büyük aralıklarda 2x hızlanmak için adım sayısını dpBits'e göre otomatik kalibre et
+                    const dpBitsEst = Math.max(1, rhoEngine.dpBits || dpMask.toString(2).length);
+                    const expectedDpsPerStep = totalWalkers / Math.pow(2, dpBitsEst);
+                    const effStepsPerDisp = Math.max(1, Math.min(KANG_STEPS_PER_DISPATCH, Math.floor((MAX_DP_OUT * 0.5) / Math.max(1, expectedDpsPerStep))));
+                    const kangParams = new Uint32Array([kThreads, effStepsPerDisp, dpMaskLo, dpMaskHi, 0, 0, 0, 0]);
                     this.device.queue.writeBuffer(this.kangPBuf, 0, kangParams);
 
                     const zeroDp = new Uint32Array([0]);
                     const dpBytes = (1 + MAX_DP_OUT * 17) * 4;
                     const wgCount = Math.ceil(kThreads / 64);
-                    const stepsPerBatch = totalWalkers * stepsPerDispatch;
+                    const stepsPerBatch = totalWalkers * effStepsPerDisp;
                     const dpReadBufs = [this.dpReadBuf, this.dpReadBuf2 || this.dpReadBuf];
                     const useDoubleBuf = Boolean(this.dpReadBuf2);
 
@@ -3961,34 +3981,40 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                                 try { curBuf.unmap(); } catch (_) {}
                                 return;
                             }
-                            const raw = new Uint32Array(curBuf.getMappedRange().slice(0));
+                            // Zero-copy okuma: 2.2 MB tamponu klonlamadan yalnızca dpCount kadar DP işle
+                            const view = new Uint32Array(curBuf.getMappedRange());
+                            const dpCount = Math.min(MAX_DP_OUT, view[0]);
+                            const trapsToRelay = [];
+                            let solvedNow = false;
+                            for (let s = 0; s < dpCount; s++) {
+                                const ob = 1 + s * 17;
+                                const packed = view[ob] >>> 0;
+                                const bVal = (packed >>> 16) & 1;
+                                const tIdx = packed & 0xFFFF;
+                                const xBig = u32x8ToBigInt(view, ob + 1);
+                                const aBig = u32x8ToBigInt(view, ob + 9) % SECP_N;
+                                const dpKey = xBig;
+                                if (rhoEngine.addRemoteTrap(dpKey, { a: aBig, b: bVal, tIdx, br: 0 })) {
+                                    solvedNow = true;
+                                    break;
+                                }
+                                if (trapsToRelay.length < 512) {
+                                    trapsToRelay.push({ dpKeyHex: dpKey.toString(16), aHex: aBig.toString(16), b: bVal, tIdx, br: 0 });
+                                }
+                            }
                             curBuf.unmap();
                             const nowMs = performance.now();
                             const dt = Math.max(0.1, nowMs - lastMs);
                             lastMs = nowMs;
                             this.gpuSpeed = Math.round(stepsPerBatch / (dt / 1000));
 
-                            const dpCount = Math.min(MAX_DP_OUT, raw[0]);
-                            const trapsToRelay = [];
-                            for (let s = 0; s < dpCount; s++) {
-                                const ob = 1 + s * 17;
-                                const packed = raw[ob] >>> 0;
-                                const bVal = (packed >>> 16) & 1;
-                                const tIdx = packed & 0xFFFF;
-                                const xBig = u32x8ToBigInt(raw, ob + 1);
-                                const aBig = u32x8ToBigInt(raw, ob + 9) % SECP_N;
-                                const dpKey = xBig;
-                                if (rhoEngine.addRemoteTrap(dpKey, { a: aBig, b: bVal, tIdx, br: 0 })) {
-                                    if (nextDp) { inflightDp = null; try { await nextDp.mapPromise; dpReadBufs[nextDp.bufIdx].unmap(); } catch (_) {} }
-                                    this.stop();
-                                    if (callbacks && typeof callbacks.onWin === 'function') {
-                                        callbacks.onWin(rhoEngine.solvedKey, rhoEngine.solvedTarget);
-                                    }
-                                    return;
+                            if (solvedNow) {
+                                if (nextDp) { inflightDp = null; try { await nextDp.mapPromise; dpReadBufs[nextDp.bufIdx].unmap(); } catch (_) {} }
+                                this.stop();
+                                if (callbacks && typeof callbacks.onWin === 'function') {
+                                    callbacks.onWin(rhoEngine.solvedKey, rhoEngine.solvedTarget);
                                 }
-                                if (trapsToRelay.length < 128) {
-                                    trapsToRelay.push({ dpKeyHex: dpKey.toString(16), aHex: aBig.toString(16), b: bVal, tIdx, br: 0 });
-                                }
+                                return;
                             }
                             if (trapsToRelay.length > 0 && callbacks && typeof callbacks.onTraps === 'function') {
                                 callbacks.onTraps(trapsToRelay);
@@ -4010,6 +4036,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                     }
                 } catch (err) {
                     console.warn('[WebGPU Rho] Run loop error:', err);
+                    this.lastError = 'Rho GPU Hatası: ' + ((err && err.message) ? err.message : String(err));
                 } finally {
                     try {
                         if (this.dpReadBuf && this.dpReadBuf.mapState === 'mapped') this.dpReadBuf.unmap();

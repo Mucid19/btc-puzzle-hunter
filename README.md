@@ -33,8 +33,7 @@ Zero-dependency, browser-native **Bitcoin Puzzle Transaction** scanner powered b
 Only fast, mathematically sound, 511-key Montgomery / zero-collision engines are included (all slow/repetitive/pseudoscientific modes removed):
 - **NOVA-V2 Comba SIMD (`NOVA_V2_SIMD`)** & **NOVA-V2 Feistel SIMD (`NOVA_V2_FEISTEL`)** — Custom Pubkey-Free WASM `v128` SIMD 4-Anchor engine (`nova_wasm_engine.js`) with `< 1 ms` Jacobian multi-puzzle setup
 - **Steinhaus Golden-Prime + 2-Adic Hilbert (`STEINHAUS_PRIME_HILBERT`)** — `2.0+ M/s` per thread, 0% repeat, minimum blind-spot gap.
-- **Sequential Slice (`SEQUENTIAL`)** & **Block-Jump Sequential (`SEQ_BLOCK_JUMP`)**
-- **Sequential Hash160 `P±iG` (`SEQ_HASH160_PM`)** & **GLV-6x Bidirectional (`GLV_6X_BIDIR`)**
+- **Block-Jump Sequential (`SEQ_BLOCK_JUMP`)** & **GLV-6x Bidirectional (`GLV_6X_BIDIR`)**
 - **Aligned Permutation (`ALIGNED_PERM`)**, **Plastic Ratio (`ROBERTS_R_SEQUENCE`)**, **Hull-Dobell Full-Period (`HULL_DOBELL_LCG`)**
 
 ### 4. Exposed Public-Key Solvers (`kangaroo_engine.js`, `alt_engines.js`)
@@ -81,7 +80,7 @@ If you ever discover a private key for an active Bitcoin Puzzle, **do not broadc
 | `safe_sweep.html` | Standalone offline Anti-Bot Safe Sweep tool (RFC 6979 / BIP-66 DER → MARA Slipstream) |
 | `all_160_puzzles.json` | All 160 Bitcoin Puzzle addresses, bit ranges, and 2026 solved status (`#1–#70`, `#75–#135`) |
 | `solved_puzzles_data.json` | Verified private keys & positions for 54 solved puzzles |
-| `sw.js` / `manifest.json` | Offline PWA Service Worker (`btc-puzzle-v169`, `no-store` network-first) |
+| `sw.js` / `manifest.json` | Offline PWA Service Worker (`btc-puzzle-v178`, `no-store` network-first) |
 | `BASLAT.bat` | One-click Windows local server launcher |
 
 ---

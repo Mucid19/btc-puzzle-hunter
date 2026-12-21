@@ -226,9 +226,6 @@ class RealPollardKangaroo {
         this.baseMax = typeof rangeMax === 'bigint' ? rangeMax : BigInt('0x' + rangeMax.toString().replace(/^0x/i, ''));
         this.fullSpan = (this.baseMax > this.baseMin) ? (this.baseMax - this.baseMin) : 1n;
 
-        // Model 2: Global Anchor & Relative Wild (Evrensel Çapa & Birikimli Tuzak)
-        this.isGlobalAnchor = Boolean(this.options && this.options.herdMode === 'GLOBAL_ANCHOR');
-
         this.init();
     }
 
@@ -280,23 +277,6 @@ class RealPollardKangaroo {
         const isNegated = (y > 0n && y > (SECP256K1_P - y));
         const canonY = isNegated ? (SECP256K1_P - y) : y;
 
-        if (this.options && (this.options.herdMode === 'GLV_HYBRID' || this.options.herdMode === 'GLV_LATTICE_2D')) {
-            const x2 = (x * SECP256K1_BETA) % SECP256K1_P;
-            const x3 = (x * SECP256K1_BETA2) % SECP256K1_P;
-            let minX = x;
-            let branch = 0;
-            if (x2 < minX) { minX = x2; branch = 1; }
-            if (x3 < minX) { minX = x3; branch = 2; }
-            const cellId = Number(minX & 15n); // Gaudry-Schost Voronoi hücresi
-            return {
-                key: minX.toString(16).padStart(64, '0'),
-                canonX: minX,
-                canonY: canonY,
-                branch: branch,
-                negated: isNegated,
-                cellId: cellId
-            };
-        }
         const cellId = Number(x & 15n);
         return {
             key: x.toString(16).padStart(64, '0'),
@@ -346,8 +326,6 @@ class RealPollardKangaroo {
         this.jumpY = new Array(JUMP_COUNT);
 
         const isSobolHybrid = (this.options && this.options.herdMode === 'SOBOL_HYBRID');
-        const isGlvHybrid = (this.options && (this.options.herdMode === 'GLV_HYBRID' || this.options.herdMode === 'GLV_LATTICE_2D'));
-        const isMontgomeryHerd = (this.options && (this.options.herdMode === 'MONTGOMERY_HERD' || this.options.herdMode === 'GLOBAL_ANCHOR'));
         const isKroneckerLattice = Boolean(this.isKroneckerLattice || (this.options && this.options.herdMode === 'KRONECKER_LATTICE'));
 
         let seed = 0x12345678n;
@@ -367,26 +345,11 @@ class RealPollardKangaroo {
                 const w = (baseW * 256n) + jitter;
                 rawWeights.push(w);
                 sumWeights += w;
-            } else if (isMontgomeryHerd) {
-                const exp = Math.floor((i * 14) / JUMP_COUNT);
-                const baseW = 1n << BigInt(exp);
-                const primeJitter = BigInt(((i * 101 + 37) * 97) % 256);
-                const w = (baseW * 256n) + primeJitter;
-                rawWeights.push(w);
-                sumWeights += w;
             } else if (isSobolHybrid) {
                 const weylFraction = BigInt(Math.floor((((i + 1) * 0.618033988749895) % 1.0) * 1000000));
                 const exp = Math.floor((i * 12) / JUMP_COUNT);
                 const baseW = 1n << BigInt(exp);
                 const w = (baseW * 256n) + (weylFraction % 256n);
-                rawWeights.push(w);
-                sumWeights += w;
-            } else if (isGlvHybrid) {
-                // 2D Latis / GLV Kafes Sıçraması (Negasyon ve λ simetrisi uyumlu)
-                const exp = Math.floor((i * 12) / JUMP_COUNT);
-                const baseW = 1n << BigInt(exp);
-                const glvJitter = BigInt(((i * 73 + 19) * 31) % 256);
-                const w = (baseW * 256n) + glvJitter;
                 rawWeights.push(w);
                 sumWeights += w;
             } else {
@@ -585,7 +548,6 @@ class RealPollardKangaroo {
             case 'PURE':
             case 'PURE_START': return 0n;
             case 'LOW_05':     return 50000n;
-            case 'LOW_BASE':   return 100000n;
             case 'Q1_25':      return 250000n;
             case 'GOLDEN_LOW': return 382000n;
             case 'CENTER':     return 500000n;
@@ -630,22 +592,16 @@ class RealPollardKangaroo {
         return x;
     }
 
-    static _hexFreqMask256(seed64) {
-        const nibTop = [12n,12n,12n,7n,7n,13n,13n,3n,11n,10n,4n,5n,0n,2n,8n,15n];
-        const hotPairs = [0x11n,0xbbn,0x22n,0x33n,0x44n,0xeen,0xccn,0x88n,0x55n,0x77n,0x00n,0x66n,0x99n,0xaan,0xffn,0xddn];
+    static _uniformRand256(seed64) {
         let out = 0n;
-        let h = (seed64 ^ 0xC11BB4488CC33221n) & 0xFFFFFFFFFFFFFFFFn;
+        let h = (seed64 ^ 0xD6E8FEB86659FD93n) & 0xFFFFFFFFFFFFFFFFn;
         for (let w = 0; w < 4; w++) {
-            h = ((h ^ (h >> 30n)) * 0xBF58476D1CE4E5B9n + BigInt(w + 1) * 0x9E3779B97F4A7C15n) & 0xFFFFFFFFFFFFFFFFn;
-            let word = (nibTop[Number(h & 15n)] << 60n) | (nibTop[Number((h >> 4n) & 15n)] << 56n);
-            const hp = hotPairs[Number((h >> 8n) & 15n)];
-            const hpPos = Number((h >> 12n) % 7n) * 8;
-            for (let b = 0; b < 56; b += 4) {
-                h = (h * 0xD1342543DE82EF95n + 0x9E3779B97F4A7C15n) & 0xFFFFFFFFFFFFFFFFn;
-                word |= (nibTop[Number((h >> 58n) & 15n)] << BigInt(b));
-            }
-            word = (word & ~(0xFFn << BigInt(hpPos))) | (hp << BigInt(hpPos));
-            out = (out << 64n) | (word & 0xFFFFFFFFFFFFFFFFn);
+            h = (h + 0x9E3779B97F4A7C15n) & 0xFFFFFFFFFFFFFFFFn;
+            let z = h;
+            z = ((z ^ (z >> 30n)) * 0xBF58476D1CE4E5B9n) & 0xFFFFFFFFFFFFFFFFn;
+            z = ((z ^ (z >> 27n)) * 0x94D049BB133111EBn) & 0xFFFFFFFFFFFFFFFFn;
+            z = (z ^ (z >> 31n)) & 0xFFFFFFFFFFFFFFFFn;
+            out = (out << 64n) | z;
         }
         return out;
     }
@@ -667,7 +623,7 @@ class RealPollardKangaroo {
             return off;
         }
         if (strategy === 'HEX_FREQ_FULL') {
-            return RealPollardKangaroo._hexFreqMask256(seed64 ^ 0x4B414E4746524551n) % span;
+            return RealPollardKangaroo._uniformRand256(seed64 ^ 0x4B414E4752414E44n) % span;
         }
         if (strategy === 'FEISTEL_PRP' || strategy === 'SEQ_BLOCK_PERM') {
             const numBlocks = span > 4096n ? 4096n : span;
@@ -722,11 +678,6 @@ class RealPollardKangaroo {
             } else {
                 initialShift = (mix1 * (this.span > 0n ? this.span : 1n)) >> 64n;
             }
-        } else if (this.options && (this.options.herdMode === 'GLV_HYBRID' || this.options.herdMode === 'GLV_LATTICE_2D')) {
-            const quadrant = combinedId % 4n;
-            const subShift = (this.span > 0n ? this.span : 1n) * quadrant / 4n;
-            const threadPhase = ((combinedId * 0x9E3779B97F4A7C15n) % 65536n) * (this.maxJump > 0n ? this.maxJump : 1000n);
-            initialShift = (subShift + threadPhase) % (this.span > 0n ? this.span : 1n);
         } else if (this.options && this.options.herdMode === 'KRONECKER_LATTICE') {
             const KRON_CONSTS = RealPollardKangaroo.KRONECKER_IRRATIONAL_CONSTANTS;
             const n = combinedId + 1n;
@@ -1086,9 +1037,7 @@ class RealPollardKangaroo {
             this.calibrateJumpsAndDP(this.span);
         }
         // Sabit genişlikli pencere kaydırmalarında dahi kangurular yeni [rangeMin, rangeMax] aralığına taşınmalı
-        const shouldKeep = (keepTraps !== null)
-            ? keepTraps
-            : Boolean(this.options && this.options.herdMode === 'GLOBAL_ANCHOR');
+        const shouldKeep = (keepTraps !== null) ? keepTraps : false;
         this.resetWalk(shouldKeep);
     }
 
@@ -1775,25 +1724,14 @@ class RealPollardKangaroo {
         const curD = this.kangDist[0];
         const candidateKey = this.rangeMin + (curD % (this.span > 0n ? this.span : 1n));
 
-        // 🌀 DİNAMİK MODEL KONTROLLERİ:
-        const mode = this.options ? this.options.herdMode : '';
-        const dynMeta = {};
-
-        if (mode === 'GLOBAL_ANCHOR') {
-            dynMeta.isAnchorActive = true;
-            dynMeta.cumulativeTraps = this.tameTraps.size + this.wildTraps.size;
-        }
-
-        // Worker hesaplama döngüsünde doğrudan IndexedDB yazımı kaldırılarak UI/I/O blokajı engellendi.
-
-        return Object.assign({
+        return {
             status: 'STEP',
             solvedKey: null,
             lastKey: candidateKey.toString(16).padStart(64, '0'),
             steps: this.totalSteps,
             stepsDelta: cycles * M,
             trapCount: this.tameTraps.size + this.wildTraps.size
-        }, dynMeta);
+        };
     }
 }
 

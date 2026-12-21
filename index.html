@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>BTC puzzle v169</title>
+    <title>BTC puzzle v178</title>
     <!-- PWA / Uygulama Olarak İndirme Meta Etiketleri (Sadece HTTP/HTTPS üzerinden açıldığında yüklenir; local file:// CORS hatasını önler) -->
     <script>
         if (window.location.protocol.startsWith('http')) {
@@ -22,7 +22,7 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="BTC Puzzle v169">
+    <meta name="apple-mobile-web-app-title" content="BTC Puzzle v178">
     <link rel="icon" type="image/x-icon" href="favicon.ico">
     <link rel="shortcut icon" href="favicon.ico">
     <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
@@ -38,7 +38,7 @@
     </script>
     <!-- Pollard's Kangaroo Engine — gerçek eliptik eğri nokta çarpışma motoru O(√N) -->
     <script src="kangaroo_engine.js?v=v43"></script>
-    <script src="webgpu_engine.js?v=v169"></script>
+    <script src="webgpu_engine.js?v=v178"></script>
     <script src="alt_engines.js?v=v8"></script>
     <script src="feistel_bayesian_engine.js?v=v5"></script>
     <script src="nova_wasm_engine.js?v=v11"></script>
@@ -1647,9 +1647,7 @@
                     <select id="algoSelect" class="range-select" style="flex:1; min-width:0; padding:1px 2px; font-size:9.5px; height:24px; border-radius:3px;" onchange="onAlgoSelectChange(this.value)">
                         <option value="AUTO" selected>🔄 Oto (Seçkin Hızlılar)</option>
                         <option value="STEINHAUS_PRIME_HILBERT" style="color:#fbbf24; font-weight:bold;">⚡🌀 Steinhaus Altın Asal + 2-Adik Hilbert (%0 Tekrar, Min Boşluk)</option>
-                        <option value="SEQUENTIAL">➡️ Ardışık Dilim (Örtüşmesiz, Hızlı Çapa)</option>
                         <option value="SEQ_BLOCK_JUMP" style="color:#34d399; font-weight:bold;">🔀 Blok-Sıçramalı Ardışık (131k Blok + Asal Sıçrama)</option>
-                        <option value="SEQ_HASH160_PM" style="color:#38bdf8; font-weight:bold;">➡️🎯 Sıralı Hash160 (P±iG, Tek Montgomery Terslemesi)</option>
                         <option value="NOVA_V2_SIMD" style="color:#f472b6; font-weight:bold;">🚀⚡ NOVA-V2 Comba SIMD (4-Çapa, 7-Tur Budamalı HASH160)</option>
                         <option value="NOVA_V2_FEISTEL" style="color:#e879f9; font-weight:bold;">🚀🎲 NOVA-V2 Feistel SIMD (Biyektif 4-Çapa Blok Tarama)</option>
                         <option value="NOVA_ORBIT_D6" style="color:#c084fc; font-weight:bold;">🪐⚡ NOVA-ORBIT D6 (6-Yörünge ±k, ±λk, ±λ²k + Bloom SIMD)</option>
@@ -1668,15 +1666,20 @@
                 <!-- SAĞ: 🎯 STANDART ALGORİTMA BAŞLANGIÇ VE OTO GEZGİN SEÇİCİ (Kompakt Saf Konum / Başlangıç) -->
                 <div style="display:inline-flex; align-items:center; gap:2px; flex:0 0 auto; width:175px; max-width:185px; min-width:0;" title="Standart Algoritmalar İçin Başlangıç & Tohum Işınlama">
                     <select id="stdBaseFocusSelect" class="range-select" style="width:100%; min-width:0; padding:1px 2px; font-size:9.5px; height:24px; border-radius:3px; border-color:#a855f7;" onchange="applyStdBaseStart(this.value)">
-                        <option value="AUTO">🔄 Oto Kafes</option>
-                        <option value="SEQ_BLOCK_PERM">🔀 Blok Ardışık (Bijeksiyon)</option>
+                        <option value="DYNAMIC">🌀 Dinamik</option>
+                        <option value="AUTO">📐 Eşit Kafes (%10)</option>
+                        <option value="SEQ_BLOCK_PERM">🧩 Feistel Blok (Bijeksiyon)</option>
                         <option value="MSB9_EMP83">🧬 83-Anahtar Profili (MSB-9=0)</option>
-                        <option value="HEX_FREQ_FULL">🔤 Hex Frekans (%100 Uzay)</option>
+                        <option value="HEX_FREQ_FULL">🎲 Rastgele Başlangıç</option>
                         <option value="START_0" selected>🟢 Saf Konum (%0)</option>
-                        <option value="START_50">⚖️ Ortadan Başla (%50)</option>
-                        <option value="START_382">🌟 Altın-1'den Başla (%38.2)</option>
-                        <option value="START_618">🌟 Altın-2'den Başla (%61.8)</option>
-                        <option value="START_85">🔴 Üstten Başla (%85)</option>
+                        <option value="START_05">🟢 Alt Kenar (%5)</option>
+                        <option value="START_25">🔹 Alt Çeyrek (%25)</option>
+                        <option value="START_382">🌟 Altın-1 (%38.2)</option>
+                        <option value="START_50">⚖️ Merkez (%50)</option>
+                        <option value="START_618">🌟 Altın-2 (%61.8)</option>
+                        <option value="START_75">🔸 Üst Çeyrek (%75)</option>
+                        <option value="START_85">🔴 Üst Başlangıç (%85)</option>
+                        <option value="START_90">🔴 Üst Tavan (%90)</option>
                     </select>
                 </div>
             </div>
@@ -1692,12 +1695,8 @@
                             <option value="KANGAROO_NOVA_SIMD" style="color:#f472b6; font-weight:bold;">🚀🦘 NOVA-V2 Kangaroo SIMD (3-Sürü D2 Simetri, v128 Comba)</option>
                             <option value="KANGAROO_4WAY_GPR" style="color:#38bdf8; font-weight:bold;">🦘⚡ 4-Kanguru GPR Modeli (1.714√N + Negasyon)</option>
                         <option value="KANGAROO_ALIGNED" style="color:#a78bfa; font-weight:bold;">🦘🧩 Hizalı Sürü Kangaroo (Weyl Dağılımlı Başlangıç, K≈2)</option>
-                            <option value="GLV_LATTICE_2D">🌐⚡ 2D Latis GLV Kafesi (Gaudry-Schost)</option>
                             <option value="KANGAROO_KRONECKER" style="color:#f59e0b; font-weight:bold;">⚡ 🦘 Kronecker-Kangaroo (İrrasyonel Kafes + Tam Homojen Eşdağılım)</option>
                             <option value="KANGAROO_SOBOL">🦘📐 Sobol-Kangaroo Hibrit</option>
-                            <option value="KANGAROO_GLV">⚡🦘 GLV-Kangaroo (Endomorfizma 4-Way)</option>
-                            <option value="KANGAROO_MONTGOMERY">🦘⚡ SIMD Montgomery Herd (64-Way)</option>
-                                                        <option value="KANGAROO_ANCHOR">🦘⚓ Evrensel Çapa & Birikimli Tuzak</option>
                                                     </optgroup>
                         <optgroup label="Kangaroo Dışı O(√N) Alternatif Motorlar" style="background:#0f172a; color:#f472b6;">
                             <option value="BSGS_BLOOM" style="color:#f472b6; font-weight:bold;">🎯⚡ BSGS + Bloom + P±iG (%100 Deterministik O(√N))</option>
@@ -1723,13 +1722,12 @@
                 <!-- 🎯 BAŞLANGIÇ STRATEJİSİ SEÇİCİ & PUSU SÜRESİ (Kompakt) -->
                 <div style="display:inline-flex; align-items:center; gap:2px; flex:0 0 auto; width:155px; max-width:170px; min-width:0;" title="Evcil Kanguru Başlangıç / Pusu Stratejisi">
                     <select id="kangarooBaseStrategySelect" class="range-select" style="width:100%; min-width:0; padding:1px 2px; font-size:9.5px; height:23px; border-radius:3px; border-color:#f59e0b;" onchange="onKangarooBaseStrategyChange(this.value)">
-                        <option value="AUTO">🔄 Oto Kafes</option>
+                        <option value="AUTO">📐 Eşit Kafes (%10)</option>
                         <option value="FEISTEL_PRP">🧩 Feistel Blok (Bijeksiyon)</option>
                         <option value="MSB9_EMP83">🧬 83-Anahtar Profili (MSB-9=0)</option>
-                        <option value="HEX_FREQ_FULL">🔤 Hex Frekans (%100 Uzay)</option>
+                        <option value="HEX_FREQ_FULL">🎲 Rastgele Başlangıç</option>
                         <option value="START_0" selected>🟢 Saf Konum (%0)</option>
                         <option value="LOW_05">🟢 Alt Kenar (%5)</option>
-                        <option value="LOW_BASE">🟢 Alt Taban (%10)</option>
                         <option value="Q1_25">🔹 Alt Çeyrek (%25)</option>
                         <option value="GOLDEN_LOW">🌟 Altın-1 (%38.2)</option>
                         <option value="CENTER">⚖️ Merkez (%50)</option>
@@ -2128,9 +2126,7 @@ window.HISTORICAL_SOLVED_KEYS = HISTORICAL_SOLVED_KEYS;
 let selectedAlgorithm = 'AUTO';
 let autoAlgoList = [
     'STEINHAUS_PRIME_HILBERT',
-    'SEQUENTIAL',
     'SEQ_BLOCK_JUMP',
-    'SEQ_HASH160_PM',
     'NOVA_V2_SIMD',
     'NOVA_V2_FEISTEL',
     'NOVA_ORBIT_D6',
@@ -2528,9 +2524,9 @@ function toggleHexInputs() {
     }
 }
 
-const STD_BASE_STRATEGIES = ['AUTO', 'SEQ_BLOCK_PERM', 'MSB9_EMP83', 'HEX_FREQ_FULL', 'START_0', 'START_50', 'START_382', 'START_618', 'START_85'];
-let stdAlgorithmStartOffsetRatio = 0.0; // 0.0 = Saf Konum, 0.5 = Ortadan, 0.382 = Altın-1, -1.0 = Oto Kafes, -3.0 = Hex Frekans, -8.0 = Blok Ardışık Bijeksiyon
-let stdBaseStrategy = 'START_0'; // 'AUTO', 'SEQ_BLOCK_PERM', 'HEX_FREQ_FULL', 'START_0', 'START_50', 'START_382', 'START_618', 'START_85'
+const STD_BASE_STRATEGIES = ['DYNAMIC', 'AUTO', 'SEQ_BLOCK_PERM', 'MSB9_EMP83', 'HEX_FREQ_FULL', 'START_0', 'START_05', 'START_25', 'START_382', 'START_50', 'START_618', 'START_75', 'START_85', 'START_90'];
+let stdAlgorithmStartOffsetRatio = 0.0; // 0.0 = Saf Konum, 0.05..0.90 = Yüzde Ofset, -1.0 = Eşit Kafes, -3.0 = Rastgele Başlangıç, -7.0 = Dinamik, -8.0 = Feistel Blok
+let stdBaseStrategy = 'START_0'; // 'DYNAMIC', 'AUTO', 'SEQ_BLOCK_PERM', 'MSB9_EMP83', 'HEX_FREQ_FULL', 'START_0', 'START_05', 'START_25', 'START_382', 'START_50', 'START_618', 'START_75', 'START_85', 'START_90'
 function applyStdBaseStart(startMode, isRemoteSync = false, silent = false) {
     applySingleStdOffset(startMode, isRemoteSync, silent);
 }
@@ -2539,10 +2535,14 @@ function applySingleStdOffset(startMode, isRemoteSync = false, silent = false) {
     let ratio = 0.0;
     let label = 'Saf Konum (%0)';
 
-    if (startMode === 'SEQ_BLOCK_PERM') {
+    if (startMode === 'DYNAMIC') {
+        stdBaseStrategy = 'DYNAMIC';
+        ratio = -7.0;
+        label = 'Dinamik';
+    } else if (startMode === 'SEQ_BLOCK_PERM') {
         stdBaseStrategy = 'SEQ_BLOCK_PERM';
         ratio = -8.0;
-        label = 'Blok Ardışık (Koprim/Feistel Bijeksiyon)';
+        label = 'Feistel Blok (Bijeksiyon)';
     } else if (startMode === 'MSB9_EMP83') {
         stdBaseStrategy = 'MSB9_EMP83';
         ratio = -9.0;
@@ -2550,23 +2550,35 @@ function applySingleStdOffset(startMode, isRemoteSync = false, silent = false) {
     } else if (startMode === 'HEX_FREQ_FULL') {
         stdBaseStrategy = 'HEX_FREQ_FULL';
         ratio = -3.0;
-        label = 'Hex Frekans (%100 Uzay)';
+        label = 'Rastgele Başlangıç';
     } else if (startMode === 'AUTO') {
         stdBaseStrategy = 'AUTO';
         ratio = -1.0;
-        label = 'Oto Kafes (Latis Izgarası)';
-    } else if (startMode === 'START_50') {
-        stdBaseStrategy = 'START_50';
-        ratio = 0.50; label = 'Ortadan Başla (%50)';
+        label = 'Eşit Kafes (%10)';
+    } else if (startMode === 'START_05') {
+        stdBaseStrategy = 'START_05';
+        ratio = 0.05; label = 'Alt Kenar (%5)';
+    } else if (startMode === 'START_25') {
+        stdBaseStrategy = 'START_25';
+        ratio = 0.25; label = 'Alt Çeyrek (%25)';
     } else if (startMode === 'START_382') {
         stdBaseStrategy = 'START_382';
-        ratio = 0.382; label = 'Altın-1\'den Başla (%38.2)';
+        ratio = 0.382; label = 'Altın-1 (%38.2)';
+    } else if (startMode === 'START_50') {
+        stdBaseStrategy = 'START_50';
+        ratio = 0.50; label = 'Merkez (%50)';
     } else if (startMode === 'START_618') {
         stdBaseStrategy = 'START_618';
-        ratio = 0.618; label = 'Altın-2\'den Başla (%61.8)';
+        ratio = 0.618; label = 'Altın-2 (%61.8)';
+    } else if (startMode === 'START_75') {
+        stdBaseStrategy = 'START_75';
+        ratio = 0.75; label = 'Üst Çeyrek (%75)';
     } else if (startMode === 'START_85') {
         stdBaseStrategy = 'START_85';
-        ratio = 0.85; label = 'Üstten Başla (%85)';
+        ratio = 0.85; label = 'Üst Başlangıç (%85)';
+    } else if (startMode === 'START_90') {
+        stdBaseStrategy = 'START_90';
+        ratio = 0.90; label = 'Üst Tavan (%90)';
     } else {
         stdBaseStrategy = 'START_0';
         ratio = 0.0; label = 'Saf Konum (%0)';
@@ -2604,13 +2616,15 @@ function applySeedToGenerators(ratio, label, silent = false) {
             mainScrambledSobolStep = Number(stepOffset & 0x7FFFFFFFn);
             mainHaltonStep = stepOffset > 0n ? stepOffset : 1n;
             if (!silent && typeof addLogMsg === 'function') {
-                if (ratio === -8.0) {
-                    addLogMsg(`🔀 [Standart Arama] Blok Ardışık (Feistel Bijeksiyon) devrede! %100 uzay çakışmasız blok permütasyonuyla taranıyor`, '#a855f7');
+                if (ratio === -7.0) {
+                    addLogMsg(`🌀 [Standart Arama] Dinamik tohum devrede! Çekirdekler ve GPU periyodik olarak çakışmasız yeni bölgelere sıçrar`, '#38bdf8');
+                } else if (ratio === -8.0) {
+                    addLogMsg(`🧩 [Standart Arama] Feistel Blok (Bijeksiyon) devrede! %100 uzay çakışmasız blok permütasyonuyla taranıyor`, '#a855f7');
                 } else if (ratio === -3.0) {
-                    addLogMsg(`🔤 [Standart Arama] Hex Frekans (%100 Uzay) devrede! Bijektif 256-bit Markov/Frekans tohumu aktif`, '#10b981');
+                    addLogMsg(`🎲 [Standart Arama] Rastgele Başlangıç devrede! 256-bit uniform rastgele tohum aktif`, '#10b981');
                 } else if (ratio === -1.0) {
                     const latticeAnchor = origStart + ((total * 100000n) / 1000000n);
-                    addLogMsg(`🧠 [Standart Arama] Oto Kafes (Latis Izgarası) devrede! Arama uzayı latis ızgarasıyla eşit dağıtıldı (0x${latticeAnchor.toString(16)})`, '#a855f7');
+                    addLogMsg(`📐 [Standart Arama] Eşit Kafes (%10) devrede! Çekirdekler ve GPU eşit aralıklı sabit kafese yerleştirildi (0x${latticeAnchor.toString(16)})`, '#a855f7');
                 } else {
                     addLogMsg(`🎯 [Standart Arama] Uzay bölünmedi! Başlangıç tohumu ışınlandı: ${label} (0x${startKey.toString(16)})`, '#a855f7');
                 }
@@ -2795,15 +2809,15 @@ function getActiveRunningAlgorithm() {
 function getAlgorithmKinematicFamily(curAlgo) {
     const a = curAlgo || getActiveRunningAlgorithm();
     // 1. Aile: Pollard Kangaroo & 2D GLV Sürüleri -> Tuzak-Koruyucu Adiabatik Kayma (%75-%80 Örtüşmeli)
-    if ((typeof a === 'string' && a.startsWith('KANGAROO')) || a === 'GLV_LATTICE_2D') {
+    if ((typeof a === 'string' && a.startsWith('KANGAROO'))) {
         return 'KANGAROO_ADIABATIC';
     }
     // 2. Aile: Deterministik Süpürücüler -> Kiremit Adımlama (Stepping-Stone Tiling, Sıfır Başa Sarma)
-    if (a === 'SEQUENTIAL' || a === 'SEQ_BLOCK_JUMP' || a === 'STEINHAUS_PRIME_HILBERT' || a === 'ALIGNED_PERM') {
+    if (a === 'SEQ_BLOCK_JUMP' || a === 'STEINHAUS_PRIME_HILBERT' || a === 'ALIGNED_PERM') {
         return 'SWEEPER_TILING';
     }
     // 3. Aile: 511-Blok Biijeksiyon & Kuasi-Kafes -> Burst-Kilitli Coprime Sıçrama (Sıfır Örtüşme, Tam Periyot)
-    if (a === 'ROBERTS_R_SEQUENCE' || a === 'HULL_DOBELL_LCG' || a === 'GLV_6X_BIDIR' || a === 'SEQ_HASH160_PM' || a === 'NOVA_V2_SIMD' || a === 'NOVA_V2_FEISTEL' || a === 'NOVA_ORBIT_D6') {
+    if (a === 'ROBERTS_R_SEQUENCE' || a === 'HULL_DOBELL_LCG' || a === 'GLV_6X_BIDIR' || a === 'NOVA_V2_SIMD' || a === 'NOVA_V2_FEISTEL' || a === 'NOVA_ORBIT_D6') {
         return 'BIJECTION_COPRIME_HOP';
     }
     // 4. Aile: Fraktal & Q-RNG Örnekleyiciler -> Çok-Ölçekli Soluklanma (Multi-Scale Breathing & √N Rezonans)
@@ -2827,7 +2841,7 @@ function getEffectiveSliderRegime() {
 
     const curAlgo = (typeof selectedAlgorithm === 'string' && selectedAlgorithm !== 'AUTO')
         ? selectedAlgorithm
-        : 'SEQUENTIAL';
+        : 'NOVA_V2_SIMD';
     const family = (typeof getAlgorithmKinematicFamily === 'function')
         ? getAlgorithmKinematicFamily(curAlgo)
         : 'SWEEPER_TILING';
@@ -2903,7 +2917,7 @@ function setSliderRegime(regime, isRemoteSync = false, forceState = null) {
                 let fHexMin, fHexMax, nMax;
                 if (isMicroPin) {
                     const isSqrtMode = (typeof isKangarooModeActive === 'function' && isKangarooModeActive())
-                        || ((typeof selectedAlgorithm === 'string') && (selectedAlgorithm.startsWith('KANGAROO') || selectedAlgorithm === 'BSGS_BLOOM' || selectedAlgorithm === 'MULTI_TARGET_RHO' || selectedAlgorithm === 'GLV_LATTICE_2D'));
+                        || ((typeof selectedAlgorithm === 'string') && (selectedAlgorithm.startsWith('KANGAROO') || selectedAlgorithm === 'BSGS_BLOOM' || selectedAlgorithm === 'MULTI_TARGET_RHO'));
                     const stepSec = (typeof getCustomAutoSliderMs === 'function') ? Math.max(1, Math.round(getCustomAutoSliderMs().ms / 1000)) : 10;
                     let targetKeySpan;
                     if (isSqrtMode) {
@@ -3378,7 +3392,7 @@ function stepAutoSlider() {
         });
         if (isMicroPin) {
             const isSqrtMode = (typeof isKangarooModeActive === 'function' && isKangarooModeActive())
-                || ((typeof selectedAlgorithm === 'string') && (selectedAlgorithm.startsWith('KANGAROO') || selectedAlgorithm === 'BSGS_BLOOM' || selectedAlgorithm === 'MULTI_TARGET_RHO' || selectedAlgorithm === 'GLV_LATTICE_2D'));
+                || ((typeof selectedAlgorithm === 'string') && (selectedAlgorithm.startsWith('KANGAROO') || selectedAlgorithm === 'BSGS_BLOOM' || selectedAlgorithm === 'MULTI_TARGET_RHO'));
             const stepSec = (typeof getCustomAutoSliderMs === 'function') ? Math.max(1, Math.round(getCustomAutoSliderMs().ms / 1000)) : 10;
             let targetKeySpan;
             if (isSqrtMode) {
@@ -4316,7 +4330,7 @@ function applyFormulaPreset(formula, isRemoteSync = false, isSilent = false) {
         }
     }
 
-    const btnIds = ['btnAlgoAuto', 'btnAlgoRandom', 'btnAlgoSobol', 'btnAlgoWeyl', 'btnAlgoCoprime', 'btnAlgoHilbert', 'btnAlgoWeak', 'btnAlgoChaos', 'btnAlgoKangaroo', 'btnAlgoKangarooSobol', 'btnAlgoKangarooGlv', 'btnAlgoKangarooMontgomery', 'btnAlgoKangarooAnchor', 'btnAlgoAddrHopSweep', 'btnAlgoHalton', 'btnAlgoScrambledSobol', 'btnAlgoMCMC', 'btnAlgoSphericalOrbital'];
+    const btnIds = ['btnAlgoAuto', 'btnAlgoRandom', 'btnAlgoSobol', 'btnAlgoWeyl', 'btnAlgoCoprime', 'btnAlgoHilbert', 'btnAlgoWeak', 'btnAlgoChaos', 'btnAlgoKangaroo', 'btnAlgoKangarooSobol', 'btnAlgoAddrHopSweep', 'btnAlgoHalton', 'btnAlgoScrambledSobol', 'btnAlgoMCMC', 'btnAlgoSphericalOrbital'];
     const algoSel = document.getElementById('algoSelect');
     const entSel = document.getElementById('entropyBitsSelect');
     const chkPre = document.getElementById('chkPrefixAutoJump');
@@ -4427,37 +4441,26 @@ function applyFormulaPreset(formula, isRemoteSync = false, isSilent = false) {
     } else if (formula === 'OMNI_CHAOS') {
         const isKangaroo = (typeof isKangarooModeActive === 'function' && isKangarooModeActive());
         if (isKangaroo) {
-            const kangAlgo = ['KANGAROO_NOVA_SIMD','KANGAROO_4WAY_GPR','KANGAROO_ALIGNED','KANGAROO_KRONECKER','GLV_LATTICE_2D','KANGAROO_SOBOL','KANGAROO_GLV','KANGAROO_MONTGOMERY','KANGAROO_ANCHOR'].includes(selectedAlgorithm) ? selectedAlgorithm : 'KANGAROO';
+            const kangAlgo = ['KANGAROO_NOVA_SIMD','KANGAROO_4WAY_GPR','KANGAROO_ALIGNED','KANGAROO_KRONECKER','KANGAROO_SOBOL'].includes(selectedAlgorithm) ? selectedAlgorithm : 'KANGAROO';
             selectedAlgorithm = kangAlgo;
             const kangSel = document.getElementById('kangarooAlgoSelect');
             if (kangSel) kangSel.value = kangAlgo;
             if (algoSel && (!algoSel.value || KANGAROO_ALGO_SET.has(algoSel.value))) algoSel.value = 'AUTO';
-            const bKangId = kangAlgo === 'KANGAROO_SOBOL' ? 'btnAlgoKangarooSobol' :
-                kangAlgo === 'KANGAROO_GLV' ? 'btnAlgoKangarooGlv' :
-                kangAlgo === 'KANGAROO_MONTGOMERY' ? 'btnAlgoKangarooMontgomery' :
-                kangAlgo === 'KANGAROO_ANCHOR' ? 'btnAlgoKangarooAnchor' : 'btnAlgoKangaroo';
+            const bKangId = kangAlgo === 'KANGAROO_SOBOL' ? 'btnAlgoKangarooSobol' : 'btnAlgoKangaroo';
             const bKang = document.getElementById(bKangId);
             if (bKang) bKang.classList.add('active');
             if (logAlgo) {
                 logAlgo.innerText = (kangAlgo === 'KANGAROO_NOVA_SIMD') ? '🚀🦘 NOVA-V2 Kangaroo SIMD (v128 Comba, 256/512 Sürü, D2)' :
                     (kangAlgo === 'KANGAROO_KRONECKER') ? '⚡ 🦘 Kronecker-Kangaroo (İrrasyonel Kafes O(√N))' :
-                    (kangAlgo === 'GLV_LATTICE_2D') ? '🌐⚡ 2D Latis GLV Kafesi (Gaudry-Schost Voronoi O(√N))' :
                     (kangAlgo === 'KANGAROO_SOBOL') ? '🦘📐 Sobol-Kangaroo (Tuzak & Quasi-Herd Sürü)' :
-                    (kangAlgo === 'KANGAROO_GLV') ? '⚡🦘 GLV-Kangaroo (4-Way GLV Sürü)' :
-                    (kangAlgo === 'KANGAROO_MONTGOMERY') ? '⚡🚀 SIMD Montgomery (64-Herd Sürü)' :
-                    (kangAlgo === 'KANGAROO_ANCHOR') ? '🦘⚓ Evrensel Çapa & Birikimli Tuzak (Global Anchor)' :
                     (kangAlgo === 'KANGAROO_4WAY_GPR') ? '🦘⚡ 4-Kanguru GPR Modeli (1.714√N + Negasyon)' :
                     (kangAlgo === 'KANGAROO_ALIGNED') ? '🦘🧩 Hizalı Sürü Kangaroo (Weyl Dağılımlı Başlangıç)' :
                     '🦘 Pollard Kangaroo (Tuzak & Vahşi Sürü)';
                 logAlgo.style.color = (kangAlgo === 'KANGAROO_NOVA_SIMD') ? '#f472b6' :
                     (kangAlgo === 'KANGAROO_KRONECKER') ? '#f59e0b' :
-                    (kangAlgo === 'GLV_LATTICE_2D') ? '#38bdf8' :
                     (kangAlgo === 'KANGAROO_SOBOL') ? '#10b981' :
-                    (kangAlgo === 'KANGAROO_GLV') ? '#38bdf8' :
-                    (kangAlgo === 'KANGAROO_MONTGOMERY') ? '#a855f7' :
                     (kangAlgo === 'KANGAROO_4WAY_GPR') ? '#38bdf8' :
-                    (kangAlgo === 'KANGAROO_ALIGNED') ? '#a78bfa' :
-                    (kangAlgo === 'KANGAROO_ANCHOR') ? '#06b6d4' : '#06b6d4';
+                    (kangAlgo === 'KANGAROO_ALIGNED') ? '#a78bfa' : '#06b6d4';
             }
         } else {
             selectedAlgorithm = 'CHAOS';
@@ -5127,7 +5130,7 @@ function generatePrefixKey(targetStart, targetEnd, prefixHex, suffixHex = '', al
         if (activeA === 'ALIGNED_PERM') return generateAlignedPermKey(targetStart, targetEnd);
         if (activeA === 'ROBERTS_R_SEQUENCE') return generateRobertsRKey(targetStart, targetEnd);
         if (activeA === 'HULL_DOBELL_LCG') return generateHullDobellKey(targetStart, targetEnd);
-        if (activeA === 'KANGAROO' || activeA === 'KANGAROO_NOVA_SIMD' || activeA === 'GLV_LATTICE_2D' || activeA === 'KANGAROO_KRONECKER' || activeA === 'KANGAROO_SOBOL' || activeA === 'KANGAROO_GLV' || activeA === 'KANGAROO_MONTGOMERY' || activeA === 'KANGAROO_ANCHOR' || activeA === 'KANGAROO_ALIGNED' || activeA === 'KANGAROO_4WAY_GPR') return generateKangarooKey(targetStart, targetEnd);
+        if (activeA === 'KANGAROO' || activeA === 'KANGAROO_NOVA_SIMD' || activeA === 'KANGAROO_KRONECKER' || activeA === 'KANGAROO_SOBOL' || activeA === 'KANGAROO_ALIGNED' || activeA === 'KANGAROO_4WAY_GPR') return generateKangarooKey(targetStart, targetEnd);
         return randomBigIntInRange(targetStart, targetEnd);
     }
     
@@ -5187,7 +5190,7 @@ function generatePrefixKey(targetStart, targetEnd, prefixHex, suffixHex = '', al
     }
     
     if (activeA === 'ALIGNED_PERM') return generateAlignedPermKey(effStart, effEnd);
-    if (activeA === 'KANGAROO' || activeA === 'KANGAROO_NOVA_SIMD' || activeA === 'GLV_LATTICE_2D' || activeA === 'KANGAROO_KRONECKER' || activeA === 'KANGAROO_SOBOL' || activeA === 'KANGAROO_GLV' || activeA === 'KANGAROO_MONTGOMERY' || activeA === 'KANGAROO_ANCHOR' || activeA === 'KANGAROO_ALIGNED' || activeA === 'KANGAROO_4WAY_GPR') return generateKangarooKey(effStart, effEnd);
+    if (activeA === 'KANGAROO' || activeA === 'KANGAROO_NOVA_SIMD' || activeA === 'KANGAROO_KRONECKER' || activeA === 'KANGAROO_SOBOL' || activeA === 'KANGAROO_ALIGNED' || activeA === 'KANGAROO_4WAY_GPR') return generateKangarooKey(effStart, effEnd);
     return randomBigIntInRange(effStart, effEnd);
 }
 
@@ -5571,14 +5574,9 @@ function ensureCentralKangarooEngine() {
         else if (selectedAlgorithm === 'KANGAROO_4WAY_GPR') herdMode = 'GPR_4WAY';
         else if (selectedAlgorithm === 'KANGAROO_ALIGNED') herdMode = 'ALIGNED_HERD';
         else if (selectedAlgorithm === 'KANGAROO_KRONECKER') herdMode = 'KRONECKER_LATTICE';
-        else if (selectedAlgorithm === 'GLV_LATTICE_2D') herdMode = 'GLV_LATTICE_2D';
         else if (selectedAlgorithm === 'KANGAROO_SOBOL') herdMode = 'SOBOL_HYBRID';
-        else if (selectedAlgorithm === 'KANGAROO_GLV') herdMode = 'GLV_HYBRID';
-        else if (selectedAlgorithm === 'KANGAROO_MONTGOMERY') herdMode = 'MONTGOMERY_HERD';
-        else if (selectedAlgorithm === 'KANGAROO_ANCHOR') herdMode = 'GLOBAL_ANCHOR';
     }
-    const isGlvKang = (herdMode === 'GLV_HYBRID' || herdMode === 'GLV_LATTICE_2D');
-    const wantNovaKang = (!isGlvKang && Boolean(NovaKangCls));
+    const wantNovaKang = Boolean(NovaKangCls);
     const TargetKangCls = wantNovaKang ? NovaKangCls : RealPollardKangaroo;
     if (typeof TargetKangCls !== 'function') return null;
 
@@ -6737,12 +6735,8 @@ const KANGAROO_ALGO_SET = new Set([
     'KANGAROO',
     'KANGAROO_NOVA_SIMD',
     'KANGAROO_4WAY_GPR',
-    'GLV_LATTICE_2D',
     'KANGAROO_KRONECKER',
     'KANGAROO_SOBOL',
-    'KANGAROO_GLV',
-    'KANGAROO_MONTGOMERY',
-    'KANGAROO_ANCHOR',
     'KANGAROO_ALIGNED',
     'BSGS_BLOOM',
     'MULTI_TARGET_RHO'
@@ -6833,7 +6827,7 @@ function onKangarooRoleChange(role) {
     if (typeof updateKangarooSwarmUI === 'function') updateKangarooSwarmUI();
 }
 
-const KANGAROO_BASE_STRATEGIES = ['AUTO', 'FEISTEL_PRP', 'MSB9_EMP83', 'HEX_FREQ_FULL', 'START_0', 'LOW_05', 'LOW_BASE', 'Q1_25', 'GOLDEN_LOW', 'CENTER', 'GOLDEN_HIGH', 'Q3_75', 'HIGH_85', 'HIGH_ROOF'];
+const KANGAROO_BASE_STRATEGIES = ['AUTO', 'FEISTEL_PRP', 'MSB9_EMP83', 'HEX_FREQ_FULL', 'START_0', 'LOW_05', 'Q1_25', 'GOLDEN_LOW', 'CENTER', 'GOLDEN_HIGH', 'Q3_75', 'HIGH_85', 'HIGH_ROOF'];
 let kangarooBaseStrategy = 'START_0';
 function onKangarooBaseStrategyChange(strategy, isRemoteSync = false, silent = false) {
     if (!KANGAROO_BASE_STRATEGIES.includes(strategy)) strategy = 'START_0';
@@ -6858,13 +6852,12 @@ function onKangarooBaseStrategyChange(strategy, isRemoteSync = false, silent = f
     }
 
     const labels = {
-        'AUTO': '🔄 Oto Kafes',
+        'AUTO': '📐 Eşit Kafes (%10)',
         'FEISTEL_PRP': '🧩 Feistel Blok (Bijeksiyon)',
         'MSB9_EMP83': '🧬 83-Anahtar Profili (MSB-9=0)',
-        'HEX_FREQ_FULL': '🔤 Hex Frekans (%100 Uzay)',
+        'HEX_FREQ_FULL': '🎲 Rastgele Başlangıç',
         'START_0': '🟢 Saf Konum (%0)',
         'LOW_05': '🟢 Alt Kenar (%5)',
-        'LOW_BASE': '🟢 Alt Taban (%10)',
         'Q1_25': '🔹 Alt Çeyrek (%25)',
         'GOLDEN_LOW': '🌟 Altın-1 (%38.2)',
         'CENTER': '⚖️ Merkez (%50)',
@@ -6934,9 +6927,7 @@ function setAlgorithm(algo, isRemoteSync = false) {
         const algoNames = {
             'AUTO': '🔄 Oto Hibrit Sürü (8 Seçkin Hızlı Algoritma)',
             'STEINHAUS_PRIME_HILBERT': '⚡🌀 Steinhaus Altın Asal + 2-Adik Hilbert (%0 Tekrar, Min Boşluk)',
-            'SEQUENTIAL': '➡️ Ardışık Dilim (Örtüşmesiz, Hızlı Çapa)',
             'SEQ_BLOCK_JUMP': '🔀 Blok-Sıçramalı Ardışık (131k Blok + Asal Sıçrama)',
-            'SEQ_HASH160_PM': '➡️🎯 Sıralı Hash160 (P±iG, Tek Montgomery Terslemesi)',
             'NOVA_V2_SIMD': '🚀⚡ NOVA-V2 Comba SIMD (4-Çapa, 7-Tur Budamalı HASH160)',
             'NOVA_V2_FEISTEL': '🚀🎲 NOVA-V2 Feistel SIMD (Biyektif 4-Çapa Blok Tarama)',
             'NOVA_ORBIT_D6': '🪐⚡ NOVA-ORBIT D6 (6-Yörünge ±k, ±λk, ±λ²k + Bloom SIMD)',
@@ -6947,12 +6938,8 @@ function setAlgorithm(algo, isRemoteSync = false) {
             'KANGAROO_NOVA_SIMD': '🚀🦘 NOVA-V2 Kangaroo SIMD (3-Sürü D2 Simetri, v128 Comba)',
             'KANGAROO_4WAY_GPR': '🦘⚡ 4-Kanguru GPR Modeli (1.714√N + Negasyon)',
             'KANGAROO': '🦘 Pollard Kanguru (O(√N))',
-            'GLV_LATTICE_2D': '🦘 GLV Kafes Kanguru (2D Hızlandırılmış)',
             'KANGAROO_KRONECKER': '⚡ 🦘 Kronecker-Kangaroo (8D İrrasyonel Kafes)',
             'KANGAROO_SOBOL': '🦘📐 Sobol-Kangaroo Hibrit',
-            'KANGAROO_GLV': '⚡🦘 GLV-Kangaroo (Endomorfizma 4-Way)',
-            'KANGAROO_MONTGOMERY': '🦘⚡ SIMD Montgomery Herd (64-Way)',
-            'KANGAROO_ANCHOR': '🦘⚓ Evrensel Çapa & Birikimli Tuzak',
             'KANGAROO_ALIGNED': '🦘🧩 Hizalı Sürü Kangaroo',
             'BSGS_BLOOM': '🎯⚡ BSGS + Bloom + P±iG (%100 Deterministik O(√N))',
             'MULTI_TARGET_RHO': '🕸️⚡ Çoklu-Hedef Paralel Rho + GLV-6x (Tüm PubKeyler)'
@@ -7010,13 +6997,13 @@ function onEntropyBitsChange() {
 
 function isKangarooModeActive() {
     if (typeof activeAlgoCategory !== 'undefined' && activeAlgoCategory === 'STANDARD') return false;
-    if (typeof selectedAlgorithm !== 'undefined' && (selectedAlgorithm === 'BSGS_BLOOM' || selectedAlgorithm === 'MULTI_TARGET_RHO' || selectedAlgorithm === 'GLV_6X_BIDIR' || selectedAlgorithm === 'SEQ_HASH160_PM' || selectedAlgorithm === 'NOVA_V2_SIMD' || selectedAlgorithm === 'NOVA_V2_FEISTEL' || selectedAlgorithm === 'NOVA_ORBIT_D6')) return false;
+    if (typeof selectedAlgorithm !== 'undefined' && (selectedAlgorithm === 'BSGS_BLOOM' || selectedAlgorithm === 'MULTI_TARGET_RHO' || selectedAlgorithm === 'GLV_6X_BIDIR' || selectedAlgorithm === 'NOVA_V2_SIMD' || selectedAlgorithm === 'NOVA_V2_FEISTEL' || selectedAlgorithm === 'NOVA_ORBIT_D6')) return false;
     const allowMultiKang = typeof hasSelectedExposedPubkeys === 'function' && hasSelectedExposedPubkeys();
     if (!allowMultiKang && typeof isCircularMode !== 'undefined' && isCircularMode) return false;
     if (!allowMultiKang && typeof selectedPuzzleIds !== 'undefined' && selectedPuzzleIds && selectedPuzzleIds.size > 1) return false;
     if (typeof selectedAlgorithm !== 'undefined') {
         if (typeof KANGAROO_ALGO_SET !== 'undefined' && KANGAROO_ALGO_SET.has(selectedAlgorithm)) return true;
-        if (selectedAlgorithm.startsWith('KANGAROO') || selectedAlgorithm === 'GLV_LATTICE_2D') return true;
+        if (selectedAlgorithm.startsWith('KANGAROO')) return true;
         return false;
     }
     const curId = (typeof currentTarget !== 'undefined' && currentTarget) ? currentTarget.id : null;
@@ -7403,9 +7390,9 @@ function buildCustomMenus() {
         if (!allowMultiKang && (isCircularMode || (typeof selectedPuzzleIds !== 'undefined' && selectedPuzzleIds && selectedPuzzleIds.size > 1))) {
             if (typeof activeAlgoCategory !== 'undefined' && activeAlgoCategory === 'KANGAROO' && typeof switchAlgoCategory === 'function') {
                 switchAlgoCategory('STANDARD');
-            } else if (typeof selectedAlgorithm === 'string' && (selectedAlgorithm.startsWith('KANGAROO') || selectedAlgorithm === 'GLV_LATTICE_2D') && typeof setAlgorithm === 'function') {
+            } else if (typeof selectedAlgorithm === 'string' && (selectedAlgorithm.startsWith('KANGAROO')) && typeof setAlgorithm === 'function') {
                 const stdSel = document.getElementById('algoSelect');
-                setAlgorithm((stdSel && stdSel.value && !stdSel.value.startsWith('KANGAROO') && stdSel.value !== 'GLV_LATTICE_2D') ? stdSel.value : 'AUTO');
+                setAlgorithm((stdSel && stdSel.value && !stdSel.value.startsWith('KANGAROO')) ? stdSel.value : 'AUTO');
             }
         }
         if (isCircularMode) {
@@ -7673,9 +7660,9 @@ function enableCircularMode(isRemoteSync = false) {
     if (!allowMultiKang) {
         if (typeof activeAlgoCategory !== 'undefined' && activeAlgoCategory === 'KANGAROO' && typeof switchAlgoCategory === 'function') {
             switchAlgoCategory('STANDARD');
-        } else if (typeof selectedAlgorithm === 'string' && (selectedAlgorithm.startsWith('KANGAROO') || selectedAlgorithm === 'GLV_LATTICE_2D') && typeof setAlgorithm === 'function') {
+        } else if (typeof selectedAlgorithm === 'string' && (selectedAlgorithm.startsWith('KANGAROO')) && typeof setAlgorithm === 'function') {
             const stdSel = document.getElementById('algoSelect');
-            setAlgorithm((stdSel && stdSel.value && !stdSel.value.startsWith('KANGAROO') && stdSel.value !== 'GLV_LATTICE_2D') ? stdSel.value : 'AUTO');
+            setAlgorithm((stdSel && stdSel.value && !stdSel.value.startsWith('KANGAROO')) ? stdSel.value : 'AUTO');
         }
     }
     if (typeof kangarooPeers !== 'undefined' && typeof KANGAROO_TAB_ID !== 'undefined' && kangarooPeers[KANGAROO_TAB_ID]) {
@@ -7869,7 +7856,7 @@ function selectSinglePuzzle(p, isRemoteSync = false) {
         resetKangarooWalk(pStart, pEnd, p.id);
     }
     if (!isCircularMode && selectedPuzzleIds.size <= 1) {
-        const isAlreadyKangarooVariant = typeof selectedAlgorithm === 'string' && (KANGAROO_ALGO_SET.has(selectedAlgorithm) || selectedAlgorithm.startsWith('KANGAROO') || selectedAlgorithm === 'GLV_LATTICE_2D');
+        const isAlreadyKangarooVariant = typeof selectedAlgorithm === 'string' && (KANGAROO_ALGO_SET.has(selectedAlgorithm) || selectedAlgorithm.startsWith('KANGAROO'));
         if (activeAlgoCategory === 'STANDARD') {
             // Kullanıcı Standart/Normal modda: Asla zorla Kanguruya geçirme!
             const stdSel = document.getElementById('algoSelect');
@@ -8170,46 +8157,11 @@ function mainBijectiveBlockSeqStep(bMin, bMax, algoName, seedKeyBig) {
     }
     return k <= st.bMax ? k : st.bMax;
 }
-const MAIN_W_HEX_NIB2_64 = [
-    12n,12n,12n,12n,12n,12n,12n,12n,12n, 7n,7n,7n,7n,7n,7n,7n,
-    13n,13n,13n,13n,13n,13n, 3n,3n,3n,3n,3n, 11n,11n,11n,11n,11n, 10n,10n,10n,10n,10n,
-    4n,4n,4n,4n, 5n,5n,5n,5n, 0n,0n,0n,0n, 2n,2n,2n,2n, 8n,8n,8n, 15n,15n, 1n,1n, 14n,14n, 9n, 6n
-];
-const MAIN_W_HEX_NIB3_64 = [
-    11n,11n,11n,11n,11n,11n,11n,11n, 9n,9n,9n,9n,9n,9n,
-    4n,4n,4n,4n,4n, 0n,0n,0n,0n,0n, 3n,3n,3n,3n, 10n,10n,10n,10n, 6n,6n,6n,6n, 14n,14n,14n,14n, 5n,5n,5n,5n,
-    15n,15n,15n, 7n,7n,7n, 1n,1n,1n, 12n,12n,12n, 13n,13n, 2n,2n, 8n,8n, 11n, 12n
-];
-const MAIN_W_HEX_FREE_64 = [
-    12n,12n,12n,12n,12n,12n,12n,12n, 1n,1n,1n,1n,1n,1n, 3n,3n,3n,3n,3n,3n,
-    4n,4n,4n,4n,4n, 5n,5n,5n,5n,5n, 6n,6n,6n,6n,6n,
-    8n,8n,8n,8n, 11n,11n,11n,11n, 14n,14n,14n,14n, 15n,15n,15n,15n, 7n,7n,7n,7n,
-    2n,2n,2n, 0n,0n,0n, 10n, 13n, 9n
-];
-const MAIN_W_HEX_HOT_PAIRS_32 = [
-    0x11n,0x11n,0x11n,0x11n, 0xbbn,0xbbn,0xbbn,0xbbn, 0x22n,0x22n,0x22n,0x22n,
-    0x33n,0x33n,0x33n, 0x44n,0x44n,0x44n, 0xeen,0xeen,0xeen, 0xccn,0xccn, 0x88n,0x88n,
-    0x55n, 0x77n, 0x00n, 0x66n, 0x99n, 0xaan, 0xffn
-];
-function _buildMainHexFreqWord64(seedStep, workerIdx) {
-    let h = ((seedStep * 0x9E3779B97F4A7C15n) ^ (BigInt(workerIdx) * 0xBF58476D1CE4E5B9n) ^ 0xC11BB4488CC33221n) & 0xFFFFFFFFFFFFFFFFn;
-    const nib0 = MAIN_W_HEX_NIB2_64[Number(h & 63n)];
-    const nib1 = MAIN_W_HEX_NIB3_64[Number((h >> 6n) & 63n)];
-    let word = (nib0 << 60n) | (nib1 << 56n);
-    const pairPos = Number((seedStep + BigInt(workerIdx)) % 6n);
-    const hotPair = MAIN_W_HEX_HOT_PAIRS_32[Number((h >> 12n) & 31n)];
-    for (let i = 0; i < 14; i++) {
-        const shift = BigInt((13 - i) * 4);
-        if (i === pairPos * 2 && i <= 12) {
-            word |= (hotPair << BigInt((12 - i) * 4));
-            i++;
-            continue;
-        }
-        h = ((h * 0xD1342543DE82EF95n) + 0x9E3779B97F4A7C15n + BigInt(i)) & 0xFFFFFFFFFFFFFFFFn;
-        const nib = MAIN_W_HEX_FREE_64[Number((h >> 58n) & 63n)];
-        word |= (nib << shift);
-    }
-    return word & 0xFFFFFFFFFFFFFFFFn;
+function _splitMix64Main(x) {
+    let z = (x + 0x9E3779B97F4A7C15n) & 0xFFFFFFFFFFFFFFFFn;
+    z = ((z ^ (z >> 30n)) * 0xBF58476D1CE4E5B9n) & 0xFFFFFFFFFFFFFFFFn;
+    z = ((z ^ (z >> 27n)) * 0x94D049BB133111EBn) & 0xFFFFFFFFFFFFFFFFn;
+    return (z ^ (z >> 31n)) & 0xFFFFFFFFFFFFFFFFn;
 }
 // 🔢✨ HULL-DOBELL TEOREMİ İLE TAM PERİYOTLU MODÜLER PERMÜTASYON (Sıfır Tekrar, Sıfır Boşluk)
 let mainHullDobellStep = 0n;
@@ -8323,14 +8275,9 @@ function resetKangarooWalk(rangeStart, rangeEnd, puzzleId) {
         else if (selectedAlgorithm === 'KANGAROO_4WAY_GPR') herdMode = 'GPR_4WAY';
         else if (selectedAlgorithm === 'KANGAROO_ALIGNED') herdMode = 'ALIGNED_HERD';
         else if (selectedAlgorithm === 'KANGAROO_KRONECKER') herdMode = 'KRONECKER_LATTICE';
-        else if (selectedAlgorithm === 'GLV_LATTICE_2D') herdMode = 'GLV_LATTICE_2D';
         else if (selectedAlgorithm === 'KANGAROO_SOBOL') herdMode = 'SOBOL_HYBRID';
-        else if (selectedAlgorithm === 'KANGAROO_GLV') herdMode = 'GLV_HYBRID';
-        else if (selectedAlgorithm === 'KANGAROO_MONTGOMERY') herdMode = 'MONTGOMERY_HERD';
-        else if (selectedAlgorithm === 'KANGAROO_ANCHOR') herdMode = 'GLOBAL_ANCHOR';
     }
-    const isGlvKangMain = (herdMode === 'GLV_HYBRID' || herdMode === 'GLV_LATTICE_2D');
-    const wantNovaKangMain = (!isGlvKangMain && Boolean(NovaKangClsMain));
+    const wantNovaKangMain = Boolean(NovaKangClsMain);
     const TargetKangClsMain = wantNovaKangMain ? NovaKangClsMain : RealPollardKangaroo;
 
         const baseStrat = (typeof kangarooBaseStrategy !== 'undefined') ? kangarooBaseStrategy : 'START_0';
@@ -8382,7 +8329,7 @@ function resetKangarooWalk(rangeStart, rangeEnd, puzzleId) {
         if (typeof uiRenderState !== 'undefined') {
             uiRenderState.trapText = `📍 ${trapK}`;
         }
-        if (!kangarooTargetPubHex && (selectedAlgorithm === 'KANGAROO' || selectedAlgorithm === 'KANGAROO_NOVA_SIMD' || selectedAlgorithm === 'GLV_LATTICE_2D' || selectedAlgorithm === 'KANGAROO_KRONECKER' || selectedAlgorithm === 'KANGAROO_SOBOL' || selectedAlgorithm === 'KANGAROO_GLV' || selectedAlgorithm === 'KANGAROO_MONTGOMERY' || selectedAlgorithm === 'KANGAROO_ANCHOR' || selectedAlgorithm === 'KANGAROO_ALIGNED' || selectedAlgorithm === 'KANGAROO_4WAY_GPR')) {
+        if (!kangarooTargetPubHex && (selectedAlgorithm === 'KANGAROO' || selectedAlgorithm === 'KANGAROO_NOVA_SIMD' || selectedAlgorithm === 'KANGAROO_KRONECKER' || selectedAlgorithm === 'KANGAROO_SOBOL' || selectedAlgorithm === 'KANGAROO_ALIGNED' || selectedAlgorithm === 'KANGAROO_4WAY_GPR')) {
             console.log(`[Kangaroo] ℹ️ #${pid} için blokzincirde ifşa edilmiş açık anahtar bulunamadı. Desteklenen açık anahtarlı bulmacalar: #19, #23, #38, #57, #66, #67, #130, #135, #140, #145, #150, #155, #160`);
         }
     }
@@ -8424,7 +8371,7 @@ function generateKangarooKey(rangeStart, rangeEnd) {
                 if (derivedComp === actT.addr || derivedUncomp === actT.addr) {
                     console.log('🎉 [REAL KANGAROO WIN!] Özel Anahtar Bulundu ve Doğrulandı:', keyHex);
                     if (typeof stopWorkerPool === 'function') stopWorkerPool();
-                    handleWin(actT.id, keyHex, (derivedComp === actT.addr ? derivedComp : derivedUncomp), actT.addr, (selectedAlgorithm === 'KANGAROO_NOVA_SIMD' ? '🚀🦘 NOVA-V2 Kangaroo SIMD Çarpışması O(√N)' : (selectedAlgorithm === 'KANGAROO_KRONECKER' ? '⚡ 🦘 Kronecker-Kangaroo Çarpışması O(√N)' : (selectedAlgorithm === 'KANGAROO_SOBOL' ? '🦘📐 Sobol-Kangaroo Çarpışması O(√N)' : (selectedAlgorithm === 'KANGAROO_GLV' ? '⚡🦘 GLV-Kangaroo Çarpışması O(√N)' : (selectedAlgorithm === 'KANGAROO_MONTGOMERY' ? '🦘⚡ SIMD Montgomery Herd Çarpışması O(√N)' : (selectedAlgorithm === 'KANGAROO_ANCHOR' ? '🦘⚓ Evrensel Çapa & Birikimli Tuzak Çarpışması' : '🦘 Gerçek Pollard Kangaroo Çarpışması O(√N)')))))));
+                    handleWin(actT.id, keyHex, (derivedComp === actT.addr ? derivedComp : derivedUncomp), actT.addr, (selectedAlgorithm === 'KANGAROO_NOVA_SIMD' ? '🚀🦘 NOVA-V2 Kangaroo SIMD Çarpışması O(√N)' : (selectedAlgorithm === 'KANGAROO_KRONECKER' ? '⚡ 🦘 Kronecker-Kangaroo Çarpışması O(√N)' : (selectedAlgorithm === 'KANGAROO_SOBOL' ? '🦘📐 Sobol-Kangaroo Çarpışması O(√N)' : '🦘 Gerçek Pollard Kangaroo Çarpışması O(√N)'))));
                     return res.solvedKey;
                 } else {
                     console.warn('[Kangaroo] Çarpışma anahtarı hedef adres ile eşleşmedi (sahte alarm elendi):', derivedComp, 'beklenen:', actT.addr);
@@ -8769,9 +8716,9 @@ function huntBatch() {
             activeAlgo = selectedAlgorithm;
             const _allowMainMultiKang = typeof hasSelectedExposedPubkeys === 'function' && hasSelectedExposedPubkeys();
             const _isMainMultiOrCirc = Boolean(!_allowMainMultiKang && (isCircularMode || (typeof selectedPuzzleIds !== 'undefined' && selectedPuzzleIds && selectedPuzzleIds.size > 1) || (typeof unsolvedList !== 'undefined' && unsolvedList && unsolvedList.length > 1)));
-            if (_isMainMultiOrCirc && typeof activeAlgo === 'string' && (activeAlgo.startsWith('KANGAROO') || activeAlgo === 'GLV_LATTICE_2D')) {
+            if (_isMainMultiOrCirc && typeof activeAlgo === 'string' && (activeAlgo.startsWith('KANGAROO'))) {
                 const stdSel = document.getElementById('algoSelect');
-                activeAlgo = (stdSel && stdSel.value && !stdSel.value.startsWith('KANGAROO') && stdSel.value !== 'GLV_LATTICE_2D') ? stdSel.value : 'AUTO';
+                activeAlgo = (stdSel && stdSel.value && !stdSel.value.startsWith('KANGAROO')) ? stdSel.value : 'AUTO';
             }
             if (activeAlgo === 'WEAK_ENTROPY' && selectedEntropyBits === -1) {
                 activeAlgo = 'RANDOM';
@@ -8786,7 +8733,7 @@ function huntBatch() {
                 if (activeAlgo === 'WEAK_ENTROPY' && selectedEntropyBits === -1) {
                     activeAlgo = 'RANDOM';
                 }
-            } else if ((activeAlgo.startsWith('KANGAROO') || activeAlgo === 'GLV_LATTICE_2D') && (typeof isKangarooModeActive === 'function' && !isKangarooModeActive())) {
+            } else if ((activeAlgo.startsWith('KANGAROO')) && (typeof isKangarooModeActive === 'function' && !isKangarooModeActive())) {
                 const targetHasPub = activeTarget && (activeTarget.pubHex || (typeof EXPOSED_KANGAROO_PUBKEYS !== 'undefined' && EXPOSED_KANGAROO_PUBKEYS[activeTarget.id]));
                 if (!targetHasPub) {
                     const warnTargetId = activeTarget ? activeTarget.id : 'unknown';
@@ -8870,7 +8817,7 @@ function huntBatch() {
             // ----------------------------------------------------
             // 🤖 AŞAMA 2: SEÇİLEN ALGORİTMAYI BU UZAYDA ÇALIŞTIRMA
             // ----------------------------------------------------
-            if (activeAlgo.startsWith('KANGAROO') || activeAlgo === 'GLV_LATTICE_2D') {
+            if (activeAlgo.startsWith('KANGAROO')) {
                 currentKey = generateKangarooKey(subMin, subMax);
             } else if (activeAlgo === 'ROBERTS_R_SEQUENCE') {
                 currentKey = generateRobertsRKey(subMin, subMax);
@@ -8896,12 +8843,11 @@ function huntBatch() {
                 if (_mainUFreqShiftMin !== boundMin || _mainUFreqShiftMax !== boundMax) {
                     _mainUFreqShiftMin = boundMin; _mainUFreqShiftMax = boundMax;
                     mainUFreqStep++;
-                    const w0 = _buildMainHexFreqWord64(mainUFreqStep * 4n, 0);
-                    const w1 = _buildMainHexFreqWord64(mainUFreqStep * 4n + 1n, 0);
-                    const w2 = _buildMainHexFreqWord64(mainUFreqStep * 4n + 2n, 0);
-                    const w3 = _buildMainHexFreqWord64(mainUFreqStep * 4n + 3n, 0);
-                    const hotPair = MAIN_W_HEX_HOT_PAIRS_32[Number(mainUFreqStep & 31n)];
-                    const mask256 = (w0 << 192n) | (w1 << 128n) | (w2 << 64n) | ((w3 ^ (hotPair << 12n)) & 0xFFFFFFFFFFFFFFFFn);
+                    const w0 = _splitMix64Main((mainUFreqStep * 4n) ^ 0xD6E8FEB86659FD93n);
+                    const w1 = _splitMix64Main((mainUFreqStep * 4n + 1n) ^ 0x9E3779B97F4A7C15n);
+                    const w2 = _splitMix64Main((mainUFreqStep * 4n + 2n) ^ 0xBF58476D1CE4E5B9n);
+                    const w3 = _splitMix64Main((mainUFreqStep * 4n + 3n) ^ 0x94D049BB133111EBn);
+                    const mask256 = (w0 << 192n) | (w1 << 128n) | (w2 << 64n) | w3;
                     _mainUFreqShift = mask256 % (totalMainSpan + 1n);
                 }
                 const rawOff = (currentKey >= boundMin) ? (currentKey - boundMin) : 0n;
@@ -8977,9 +8923,7 @@ function huntBatch() {
                 const baseEnd   = toBigIntSafe(activeTarget.origEnd   || activeTarget.end);
                 const isNarrowed = isDualSliderActive && (lastBoundMin && lastBoundMax && (lastBoundMin > baseStart || lastBoundMax < baseEnd));
                 let algoPrefix = '';
-                if (activeAlgo === 'HEX_FREQ_DENSITY') {
-                    algoPrefix = '📊🔥 Frekans Hex Kafesi + ';
-                } else if (activeAlgo === 'ROBERTS_R_SEQUENCE') {
+                if (activeAlgo === 'ROBERTS_R_SEQUENCE') {
                     algoPrefix = '🌟 Plastik Oran (R_d) + ';
                 } else if (activeAlgo === 'HULL_DOBELL_LCG') {
                     algoPrefix = '🔢 Hull-Dobell Perm + ';
@@ -9022,12 +8966,6 @@ function huntBatch() {
                     algoPrefix = '🦘 Kangaroo';
                 } else if (activeAlgo === 'KANGAROO_SOBOL') {
                     algoPrefix = '🦘📐 Sobol-Kangaroo';
-                } else if (activeAlgo === 'KANGAROO_GLV') {
-                    algoPrefix = '⚡🦘 GLV-Kangaroo';
-                } else if (activeAlgo === 'KANGAROO_MONTGOMERY') {
-                    algoPrefix = '🦘⚡ SIMD Montgomery';
-                } else if (activeAlgo === 'KANGAROO_ANCHOR') {
-                    algoPrefix = '🦘⚓ Evrensel Çapa';
                 } else if (activeAlgo === 'KANGAROO_KRONECKER') {
                     algoPrefix = '⚡ 🦘 Kronecker-Kangaroo';
                 } else if (activeAlgo === 'MCMC') {
@@ -9042,15 +8980,6 @@ function huntBatch() {
                     document.getElementById('logRange').innerText = rangeText;
                 } else if (!isCircularMode && activeAlgo === 'KANGAROO_SOBOL') {
                     rangeText = '🦘📐 Sobol-Kangaroo Hibrit [Eliptik Eğri O(√N)]';
-                    document.getElementById('logRange').innerText = rangeText;
-                } else if (!isCircularMode && activeAlgo === 'KANGAROO_GLV') {
-                    rangeText = '⚡🦘 GLV-Kangaroo Hibrit [4-Way Endomorfizma O(√N)]';
-                    document.getElementById('logRange').innerText = rangeText;
-                } else if (!isCircularMode && activeAlgo === 'KANGAROO_MONTGOMERY') {
-                    rangeText = '🦘⚡ SIMD Montgomery Herd [64-Way Batch O(√N)]';
-                    document.getElementById('logRange').innerText = rangeText;
-                } else if (!isCircularMode && activeAlgo === 'KANGAROO_ANCHOR') {
-                    rangeText = '🦘⚓ Evrensel Çapa & Birikimli Tuzak Ağı [Kayıpsız Tuzaklar]';
                     document.getElementById('logRange').innerText = rangeText;
                 } else if (!isCircularMode && activeAlgo === 'KANGAROO_KRONECKER') {
                     rangeText = '⚡ 🦘 Kronecker-Kangaroo [8D İrrasyonel Kafes O(√N)]';
@@ -9113,9 +9042,6 @@ function huntBatch() {
                     'KANGAROO':          '🦘 Pollard Kangaroo',
                     'KANGAROO_NOVA_SIMD':'🚀🦘 NOVA-V2 Kangaroo SIMD',
                     'KANGAROO_SOBOL':    '🦘📐 Sobol-Kangaroo',
-                    'KANGAROO_GLV':      '⚡🦘 GLV-Kangaroo',
-                    'KANGAROO_MONTGOMERY': '⚡🚀 SIMD Montgomery',
-                    'KANGAROO_ANCHOR':   '🦘⚓ Evrensel Çapa',
                     'KANGAROO_ALIGNED':'🦘🧩 Hizalı Sürü',
                     'KANGAROO_4WAY_GPR':'🦘⚡ 4-Kanguru GPR',
                     'KANGAROO_KRONECKER':'⚡ 🦘 Kronecker-Kangaroo'
@@ -9533,7 +9459,7 @@ function clearWinAlert() {
         clearInterval(window._winTitleInterval);
         window._winTitleInterval = null;
     }
-    document.title = 'BTC puzzle v169';
+    document.title = 'BTC puzzle v178';
 }
 
 function copyWinKey(type = 'wif') {
@@ -10893,115 +10819,6 @@ const FastH = (function () {
             return _workerAligned511BijectionNext(_robertsBioMap, rangeStart, rangeEnd, W_PLASTIC_1);
         }
 
-        // 📊🔥 TAM DÖNGÜ BİİJEKSİYON + EVRENSEL CSPRNG YAPISAL FİLTRELİ HEX KAFESİ (Hamming + Wald-Wolfowitz + Shannon Tavanı + 511 Burst)
-        let _hexFreqKey = null;
-        let _hexFreqSubStep = 0;
-        let _hexFreqLastS = -1n;
-        let _hexFreqLastE = -1n;
-        let workerHexFreqStep = 1n;
-        let _hexFreqInit = false;
-        const _hexFreqStateMap = new Map();
-        function _hexFreqSplitMix64(x) {
-            let z = (x + 0x9E3779B97F4A7C15n) & 0xFFFFFFFFFFFFFFFFn;
-            z = ((z ^ (z >> 30n)) * 0xBF58476D1CE4E5B9n) & 0xFFFFFFFFFFFFFFFFn;
-            z = ((z ^ (z >> 27n)) * 0x94D049BB133111EBn) & 0xFFFFFFFFFFFFFFFFn;
-            return (z ^ (z >> 31n)) & 0xFFFFFFFFFFFFFFFFn;
-        }
-        function _wSwarPop64(x) {
-            let v = x & 0xFFFFFFFFFFFFFFFFn;
-            v = v - ((v >> 1n) & 0x5555555555555555n);
-            v = (v & 0x3333333333333333n) + ((v >> 2n) & 0x3333333333333333n);
-            v = (v + (v >> 4n)) & 0x0F0F0F0F0F0F0F0Fn;
-            return Number(((v * 0x0101010101010101n) & 0xFFFFFFFFFFFFFFFFn) >> 56n);
-        }
-        function _workerBuildHexFreqWord64(seedStep, wId) {
-            // Birleşik 3'lü CSPRNG Doğrulama Döngüsü (Sabit bit maskesiyle hane bozmak YOK; 3 kural aynı anda %0 ihlalle sağlanır)
-            let state = ((seedStep * 0x9E3779B97F4A7C15n) + (wId * 0xBF58476D1CE4E5B9n)) & 0xFFFFFFFFFFFFFFFFn;
-            while (true) {
-                // 1. Tam Periyotlu 64-bit SplitMix64 Biijeksiyonu (yeniden denemede bağımsız tek sabit 0xD1B54A32D192ED03n ile seedStep çakışması %0)
-                let z = state;
-                state = (state + 0xD1B54A32D192ED03n) & 0xFFFFFFFFFFFFFFFFn;
-                z = ((z ^ (z >> 30n)) * 0xBF58476D1CE4E5B9n) & 0xFFFFFFFFFFFFFFFFn;
-                z = ((z ^ (z >> 27n)) * 0x94D049BB133111EBn) & 0xFFFFFFFFFFFFFFFFn;
-                const rawWord = (z ^ (z >> 31n)) & 0xFFFFFFFFFFFFFFFFn;
-
-                // 2. Katman 1: Shannon Tek-Karakter Tavanı (16 hanede bir hex karakteri en fazla 4 kez geçebilir — %0 ihlal)
-                let word = 0n;
-                let nibCounts = 0n;
-                for (let i = 0; i < 16; i++) {
-                    const shift = BigInt((15 - i) * 4);
-                    let nib = (rawWord >> shift) & 15n;
-                    if (((nibCounts >> (nib * 4n)) & 15n) >= 4n) {
-                        for (let step = 1n; step < 16n; step++) {
-                            const alt = (nib + step * 7n) & 15n; // gcd(7, 16) = 1 ile tüm 16 karakteri tarar
-                            if (((nibCounts >> (alt * 4n)) & 15n) < 4n) {
-                                nib = alt;
-                                break;
-                            }
-                        }
-                    }
-                    nibCounts += (1n << (nib * 4n));
-                    word |= (nib << shift);
-                }
-
-                // 3. Katman 2 & 3 Birleşik Doğrulama: Hamming [25..39] VE Wald-Wolfowitz Bit-Geçiş [25..39]
-                // Bitleri sonradan maskeyle bozmak yerine her 3 kuralı aynı anda sağlayan kelimeyi doğrudan kabul et (~1.11 ortalama adım)
-                const pop = _wSwarPop64(word);
-                if (pop >= 25 && pop <= 39) {
-                    const transPop = _wSwarPop64(word ^ (word >> 1n));
-                    if (transPop >= 25 && transPop <= 39) {
-                        return word & 0xFFFFFFFFFFFFFFFFn;
-                    }
-                }
-            }
-        }
-        const W_HEX_HOT_PAIRS_32 = [
-            0x11n,0x11n,0x11n,0x11n, 0xbbn,0xbbn,0xbbn,0xbbn, 0x22n,0x22n,0x22n,0x22n,
-            0x33n,0x33n,0x33n, 0x44n,0x44n,0x44n, 0xeen,0xeen,0xeen, 0xccn,0xccn, 0x88n,0x88n,
-            0x55n, 0x77n, 0x00n, 0x66n, 0x99n, 0xaan, 0xffn
-        ];
-        const W_HEX_MARKOV_TABLE = [
-            [0x0n,0x1n,0x2n,0x3n,0x4n,0x5n,0x5n,0x6n,0x7n,0x7n,0x8n,0x9n,0x9n,0xan,0xbn,0xcn],
-            [0x0n,0x1n,0x1n,0x2n,0x3n,0x4n,0x5n,0x6n,0x7n,0x8n,0x8n,0x9n,0xan,0xan,0xbn,0xcn],
-            [0x0n,0x1n,0x2n,0x2n,0x3n,0x4n,0x5n,0x6n,0x7n,0x8n,0xan,0xbn,0xcn,0xdn,0xen,0xfn],
-            [0x0n,0x1n,0x2n,0x3n,0x3n,0x4n,0x5n,0x5n,0x6n,0x6n,0x7n,0x8n,0x9n,0xan,0xbn,0xcn],
-            [0x0n,0x1n,0x2n,0x3n,0x4n,0x4n,0x5n,0x6n,0x7n,0x8n,0x9n,0x9n,0xan,0xbn,0xcn,0xcn],
-            [0x0n,0x1n,0x2n,0x3n,0x4n,0x5n,0x6n,0x7n,0x8n,0x9n,0xan,0xbn,0xcn,0xcn,0xdn,0xen],
-            [0x0n,0x1n,0x2n,0x3n,0x4n,0x5n,0x6n,0x7n,0x8n,0x9n,0xan,0xbn,0xcn,0xdn,0xen,0xfn],
-            [0x0n,0x1n,0x2n,0x3n,0x4n,0x4n,0x5n,0x5n,0x6n,0x7n,0x8n,0x9n,0xan,0xan,0xbn,0xcn],
-            [0x0n,0x2n,0x3n,0x3n,0x3n,0x4n,0x5n,0x6n,0x7n,0x8n,0x9n,0xbn,0xcn,0xdn,0xdn,0xen],
-            [0x0n,0x0n,0x1n,0x1n,0x2n,0x3n,0x3n,0x4n,0x5n,0x6n,0x6n,0x6n,0x7n,0x9n,0xan,0xan],
-            [0x0n,0x1n,0x1n,0x1n,0x2n,0x3n,0x4n,0x5n,0x6n,0x7n,0x8n,0x9n,0xbn,0xcn,0xcn,0xdn],
-            [0x0n,0x1n,0x2n,0x2n,0x3n,0x4n,0x5n,0x6n,0x6n,0x7n,0x8n,0x8n,0x9n,0xan,0xbn,0xbn],
-            [0x0n,0x1n,0x2n,0x3n,0x4n,0x5n,0x5n,0x6n,0x7n,0x8n,0x9n,0xan,0xbn,0xcn,0xdn,0xen],
-            [0x0n,0x1n,0x1n,0x2n,0x3n,0x4n,0x4n,0x5n,0x5n,0x6n,0x6n,0x7n,0x8n,0x8n,0x9n,0x0n],
-            [0x0n,0x0n,0x1n,0x1n,0x2n,0x3n,0x4n,0x5n,0x6n,0x7n,0x8n,0x9n,0xan,0xbn,0xbn,0xcn],
-            [0x0n,0x1n,0x2n,0x2n,0x3n,0x4n,0x5n,0x6n,0x7n,0x8n,0x9n,0xan,0xbn,0xcn,0xcn,0xdn]
-        ];
-        function _workerTemperMT32(x) {
-            let y1 = (x ^ (x >> 11n)) & 0xFFFFFFFFn;
-            let y2 = (y1 ^ ((y1 << 7n) & 0x9D2C5680n)) & 0xFFFFFFFFn;
-            let y3 = (y2 ^ ((y2 << 15n) & 0xEFC60000n)) & 0xFFFFFFFFn;
-            return (y3 ^ (y3 >> 18n)) & 0xFFFFFFFFn;
-        }
-        function _workerBuildMarkovHexWord64(seedStep, wId) {
-            let h = ((seedStep * 0x9E3779B97F4A7C15n) ^ (wId * 0xBF58476D1CE4E5B9n) ^ 0xC11BB4488CC33221n) & 0xFFFFFFFFFFFFFFFFn;
-            const w0 = _workerTemperMT32(h & 0xFFFFFFFFn);
-            let h2 = ((h * 0xD1342543DE82EF95n) + 0x9E3779B97F4A7C15n) & 0xFFFFFFFFFFFFFFFFn;
-            const w1 = _workerTemperMT32((h2 >> 32n) & 0xFFFFFFFFn);
-            const prngWord = (w1 << 32n) | w0;
-            let prev = Number((h >> 60n) & 15n);
-            let markovWord = BigInt(prev) << 60n;
-            for (let i = 1; i < 16; i++) {
-                const shift = BigInt((15 - i) * 4);
-                h = ((h * 0xD1342543DE82EF95n) + 0x9E3779B97F4A7C15n + BigInt(i)) & 0xFFFFFFFFFFFFFFFFn;
-                const branch = Number((h >> 58n) & 15n);
-                const nib = W_HEX_MARKOV_TABLE[prev][branch];
-                markovWord |= (nib << shift);
-                prev = Number(nib);
-            }
-            return (prngWord ^ markovWord) & 0xFFFFFFFFFFFFFFFFn;
-        }
         // 🔢✨ HULL-DOBELL 511-BLOK TAM PERİYOTLU MODÜLER PERMÜTASYON (Sıfır Tekrar, Sıfır Bellek Sızıntısı, 511x Hızlandırmalı)
         let _workerHdState = null;
         const _workerHdStateMap = new Map();
@@ -11205,7 +11022,7 @@ const FastH = (function () {
     let _uFreqKey = null, _uFreqSig = '', _uFreqSubStep = 0, _uFreqStep = 0n;
     let _uFreqLastMin = null, _uFreqLastMax = null, _uFreqLastAlgo = '', _uFreqLastStrat = '';
     let _uFreqWorkerShift = 0n, _uFreqShiftMin = null, _uFreqShiftMax = null, _uFreqShiftWId = -1n;
-    const CLUSTER_SKIP = { SEQUENTIAL: 1, SEQ_BLOCK_JUMP: 1, STEINHAUS_PRIME_HILBERT: 1, ALIGNED_PERM: 1, HULL_DOBELL_LCG: 1, ROBERTS_R_SEQUENCE: 1 };
+    const CLUSTER_SKIP = { SEQ_BLOCK_JUMP: 1, STEINHAUS_PRIME_HILBERT: 1, ALIGNED_PERM: 1, HULL_DOBELL_LCG: 1, ROBERTS_R_SEQUENCE: 1 };
     let _seqKey = null, _seqSliceMin = 0n, _seqSliceMax = 0n;
     let _seqLastBMin = null, _seqLastBMax = null, _seqLastNumW = -1, _seqLastWId = -1, _seqLastStdRatio = NaN;
     let _seqActiveSig = '';
@@ -11283,10 +11100,10 @@ const FastH = (function () {
         return a;
     }
     function _seqBlkHexMask(stepN, wIdBig) {
-        const markov64 = _workerBuildMarkovHexWord64(stepN, wIdBig);
-        const freq64 = _workerBuildHexFreqWord64(stepN + 0x517CC1B727220A95n, wIdBig);
-        const hotPair = W_HEX_HOT_PAIRS_32[Number((stepN + wIdBig) & 31n)];
-        return (markov64 ^ (freq64 >> 4n) ^ (hotPair << 12n)) & 0xFFFFFFFFFFFFFFFFn;
+        let z = ((stepN * 0x9E3779B97F4A7C15n) ^ (wIdBig * 0xBF58476D1CE4E5B9n) ^ 0xD6E8FEB86659FD93n) & 0xFFFFFFFFFFFFFFFFn;
+        z = ((z ^ (z >> 30n)) * 0xBF58476D1CE4E5B9n) & 0xFFFFFFFFFFFFFFFFn;
+        z = ((z ^ (z >> 27n)) * 0x94D049BB133111EBn) & 0xFFFFFFFFFFFFFFFFn;
+        return (z ^ (z >> 31n)) & 0xFFFFFFFFFFFFFFFFn;
     }
     function _seqBlkHexMask256(stepN, wIdBig) {
         const b = stepN * 4n;
@@ -11639,8 +11456,6 @@ const FastH = (function () {
             _workerPuzzleAlgoStateMap.set(_workerLastPuzzleStateId, {
                 kronecker: workerKroneckerStep,
                 roberts: workerRobertsRStep,
-                hexFreq: workerHexFreqStep,
-                hexFreqKey: _hexFreqKey,
                 sobol: workerSobolStep,
                 sSobol: workerScrambledSobolStep,
                 halton: workerHaltonStep,
@@ -11666,9 +11481,6 @@ const FastH = (function () {
         if (saved) {
             workerKroneckerStep = saved.kronecker;
             workerRobertsRStep = saved.roberts;
-            workerHexFreqStep = saved.hexFreq;
-            _hexFreqKey = saved.hexFreqKey;
-            _hexFreqSubStep = R_BLOCK_BURST;
             workerSobolStep = saved.sobol;
             workerScrambledSobolStep = saved.sSobol;
             workerHaltonStep = saved.halton;
@@ -11691,9 +11503,6 @@ const FastH = (function () {
             const pSalt = parseInt(key.replace(/[^\d]/g, ''), 10) || 1;
             workerKroneckerStep = BigInt(workerId) * 10007n + BigInt(pSalt * 13);
             workerRobertsRStep = 1n + BigInt(workerId * 5003 + pSalt * 17);
-            workerHexFreqStep = 1n + BigInt(workerId * 6007 + pSalt * 19);
-            _hexFreqKey = null;
-            _hexFreqSubStep = 0;
             workerSobolStep = 1 + workerId + pSalt * 23 * Number(workerStrideN());
             workerScrambledSobolStep = 1 + workerId + pSalt * 29 * Number(workerStrideN());
             workerHaltonStep = 1n + BigInt(workerId) + BigInt(pSalt * 31) * BigInt(workerStrideN());
@@ -11827,9 +11636,7 @@ const FastH = (function () {
     }
     const WORKER_AUTO_ALGO_LIST = [
         'STEINHAUS_PRIME_HILBERT',
-        'SEQUENTIAL',
         'SEQ_BLOCK_JUMP',
-        'SEQ_HASH160_PM',
         'NOVA_V2_SIMD',
         'NOVA_V2_FEISTEL',
     'NOVA_ORBIT_D6',
@@ -11933,11 +11740,7 @@ const FastH = (function () {
         else if (activeAlgo === 'KANGAROO_4WAY_GPR') herdMode = 'GPR_4WAY';
         else if (activeAlgo === 'KANGAROO_ALIGNED') herdMode = 'ALIGNED_HERD';
         else if (activeAlgo === 'KANGAROO_KRONECKER') herdMode = 'KRONECKER_LATTICE';
-        else if (activeAlgo === 'GLV_LATTICE_2D') herdMode = 'GLV_LATTICE_2D';
         else if (activeAlgo === 'KANGAROO_SOBOL') herdMode = 'SOBOL_HYBRID';
-        else if (activeAlgo === 'KANGAROO_GLV') herdMode = 'GLV_HYBRID';
-        else if (activeAlgo === 'KANGAROO_MONTGOMERY') herdMode = 'MONTGOMERY_HERD';
-        else if (activeAlgo === 'KANGAROO_ANCHOR') herdMode = 'GLOBAL_ANCHOR';
 
         const KangarooClass = (typeof self !== 'undefined' && typeof self.RealPollardKangaroo === 'function')
             ? self.RealPollardKangaroo
@@ -11947,8 +11750,7 @@ const FastH = (function () {
             : ((typeof self !== 'undefined' && self.NovaWasmEngine && typeof self.NovaWasmEngine.NovaKangarooSimdEngine === 'function')
                 ? self.NovaWasmEngine.NovaKangarooSimdEngine
                 : ((typeof NovaKangarooSimdEngine === 'function') ? NovaKangarooSimdEngine : null));
-        const isGlvKangW = (herdMode === 'GLV_HYBRID' || herdMode === 'GLV_LATTICE_2D');
-        const wantNovaKang = (!isGlvKangW && Boolean(NovaKangClass));
+        const wantNovaKang = Boolean(NovaKangClass);
         const TargetKangClass = wantNovaKang ? NovaKangClass : KangarooClass;
 
         // 🔬 COPPERSMITH / LLL ANALİTİK KÖK TARAMASI (0(1) Süper Hızlı Analiz)
@@ -12079,17 +11881,9 @@ const FastH = (function () {
                     ? `🚀🦘 Worker #${workerId} NOVA-V2 Kangaroo SIMD (${workerKangarooEngine ? workerKangarooEngine.M : 512}-Herd O(√N))`
                     : ((cfg && cfg.selectedAlgorithm === 'KANGAROO_KRONECKER')
                         ? `⚡ 🦘 Worker #${workerId} Kronecker-Kangaroo O(√N)`
-                        : ((cfg && cfg.selectedAlgorithm === 'GLV_LATTICE_2D')
-                            ? `🌐⚡ Worker #${workerId} 2D Latis GLV (Gaudry-Schost) O(√N)`
-                            : ((cfg && cfg.selectedAlgorithm === 'KANGAROO_SOBOL')
+                        : ((cfg && cfg.selectedAlgorithm === 'KANGAROO_SOBOL')
                                 ? `🦘📐 Worker #${workerId} Sobol-Kangaroo O(√N)`
-                                : ((cfg && cfg.selectedAlgorithm === 'KANGAROO_GLV')
-                                    ? `⚡🦘 Worker #${workerId} GLV-Kangaroo O(√N)`
-                                    : ((cfg && cfg.selectedAlgorithm === 'KANGAROO_MONTGOMERY')
-                                        ? `⚡🚀 Worker #${workerId} SIMD Montgomery Herd O(√N)`
-                                        : ((cfg && cfg.selectedAlgorithm === 'KANGAROO_ANCHOR')
-                                                ? `🦘⚓ Worker #${workerId} Evrensel Çapa Kangaroo`
-                                                : `🦘 Worker #${workerId} Pollard Kangaroo O(√N)`))))))
+                                : `🦘 Worker #${workerId} Pollard Kangaroo O(√N)`))
             });
             isWorking = false;
             return;
@@ -12113,17 +11907,9 @@ const FastH = (function () {
                 ? ('🚀🦘 NOVA-V2 Kangaroo SIMD [' + (workerKangarooEngine ? (workerKangarooEngine.role + ' ' + workerKangarooEngine.M + '-Herd') : 'v128 Comba') + ' O(√N)]')
                 : ((cfg && cfg.selectedAlgorithm === 'KANGAROO_KRONECKER')
                     ? ('⚡ 🦘 Kronecker-Kangaroo [' + (workerKangarooEngine ? workerKangarooEngine.role : '8D İrrasyonel') + ' O(√N)]')
-                    : ((cfg && cfg.selectedAlgorithm === 'GLV_LATTICE_2D')
-                        ? ('🌐⚡ 2D Latis GLV [' + (workerKangarooEngine ? workerKangarooEngine.role : 'Gaudry-Schost') + ' O(√N)]')
-                        : ((cfg && cfg.selectedAlgorithm === 'KANGAROO_SOBOL')
+                    : ((cfg && cfg.selectedAlgorithm === 'KANGAROO_SOBOL')
                             ? ('🦘📐 Sobol-Kangaroo [' + (workerKangarooEngine ? workerKangarooEngine.role : 'Quasi-Herd') + ' O(√N)]')
-                            : ((cfg && cfg.selectedAlgorithm === 'KANGAROO_GLV')
-                                ? ('⚡🦘 GLV-Kangaroo [' + (workerKangarooEngine ? workerKangarooEngine.role : '4-Way GLV') + ' O(√N)]')
-                                : ((cfg && cfg.selectedAlgorithm === 'KANGAROO_MONTGOMERY')
-                                    ? ('⚡🚀 SIMD Montgomery [' + (workerKangarooEngine ? workerKangarooEngine.role : '64-Herd') + ' O(√N)]')
-                                    : ((cfg && cfg.selectedAlgorithm === 'KANGAROO_ANCHOR')
-                                        ? ('🦘⚓ Evrensel Çapa [' + (workerKangarooEngine ? workerKangarooEngine.role : 'Kayıpsız') + ']')
-                                        : ('🦘 Pollard Kangaroo [' + (workerKangarooEngine ? workerKangarooEngine.role : 'Sürü') + ' O(√N)]')))))));
+                            : ('🦘 Pollard Kangaroo [' + (workerKangarooEngine ? workerKangarooEngine.role : 'Sürü') + ' O(√N)]')));
             self.postMessage({
                 type: 'progress',
                 workerId: workerId,
@@ -12314,7 +12100,6 @@ const FastH = (function () {
             const co = _parseBigIntHexSafe(c.co); if (co !== null) workerCoprimeStep = co;
             const kr = _parseBigIntHexSafe(c.kr); if (kr !== null) workerKroneckerStep = kr;
             const rr = _parseBigIntHexSafe(c.rr); if (rr !== null) workerRobertsRStep = rr;
-            const hf = _parseBigIntHexSafe(c.hf); if (hf !== null) workerHexFreqStep = hf;
         }
     }
 
@@ -12391,8 +12176,7 @@ const FastH = (function () {
             we: workerWeylStep.toString(16),
             co: workerCoprimeStep.toString(16),
             kr: workerKroneckerStep.toString(16),
-            rr: workerRobertsRStep.toString(16),
-            hf: workerHexFreqStep.toString(16)
+            rr: workerRobertsRStep.toString(16)
         };
         return { glv, qf, seq, uperm, seqblk, sh, rob, hd, nv2, ctr };
     }
@@ -12609,7 +12393,6 @@ const FastH = (function () {
                 ], tgtSig);
             }
         }
-        // SEQ_HASH160_PM: ±y simetrisiyle sadece [s,e] içindeki P±iG anahtarlarını tarar, GLV λ-yansımaları hiç üretilmez.
         const enableGlv6x = forceNoGlv ? false : (hasCustomPool || (span > (1n << 120n)));
 
         const math = self.SiriusAltMath;
@@ -13021,7 +12804,7 @@ const FastH = (function () {
             activeRunner = workerNovaRunner;
         }
 
-        const isLinearMode = (modeStr === 'NOVA_V2_SIMD' || modeStr === 'SEQ_HASH160_PM' || modeStr === 'SEQUENTIAL');
+        const isLinearMode = (modeStr === 'NOVA_V2_SIMD');
         const useFeistel = !isLinearMode;
         const modeTag = (isLinearMode ? 'NV2L_' : 'NV2B_') + modeStr + (useOrbitD6 ? '_D6' : '');
         _lastWorkerActiveAlgo = modeStr;
@@ -13068,6 +12851,16 @@ const FastH = (function () {
                 } else if (nvStdStrat === 'MSB9_EMP83' || nvStdRatio === -9.0) {
                     const ppm = 137000n + (h1 % 692000n);
                     stratBlockOffset = (totalBlocksBig * ppm) / 1000000n;
+                    hasStratOffset = true;
+                } else if (nvStdStrat === 'AUTO' || nvStdRatio === -1.0) {
+                    const latPpm = (globalWIdBig * 1000000n / globalTotalWBig) + 100000n;
+                    stratBlockOffset = (totalBlocksBig * (latPpm % 1000000n)) / 1000000n;
+                    hasStratOffset = true;
+                } else if (nvStdStrat === 'HEX_FREQ_FULL' || nvStdRatio === -3.0) {
+                    stratBlockOffset = (totalBlocksBig * ((h1 ^ h2) & 0xFFFFFFFFn)) >> 32n;
+                    hasStratOffset = true;
+                } else if (nvStdStrat === 'SEQ_BLOCK_PERM' || nvStdRatio === -8.0) {
+                    stratBlockOffset = (totalBlocksBig * (h2 & 0xFFFFFFFFn)) >> 32n;
                     hasStratOffset = true;
                 }
 
@@ -13145,6 +12938,14 @@ const FastH = (function () {
                     h = (h ^ (h >> 31n)) & 0xFFFFFFFFFFFFFFFFn;
                     const ppm = 137000n + (h % 692000n);
                     offset = (wSpan * ppm) / 1000000n;
+                } else if (nvStdStrat === 'AUTO' || nvStdRatio === -1.0) {
+                    const latPpm = (globalWIdBig * 1000000n / globalTotalWBig) + 100000n;
+                    offset = (wSpan * (latPpm % 1000000n)) / 1000000n;
+                } else if (nvStdStrat === 'DYNAMIC' || nvStdRatio === -7.0 || nvStdStrat === 'HEX_FREQ_FULL' || nvStdRatio === -3.0 || nvStdStrat === 'SEQ_BLOCK_PERM' || nvStdRatio === -8.0) {
+                    let h = (workerSessionSeed64() ^ 0xD6E8FEB86659FD93n ^ (globalWIdBig * 0x9E3779B97F4A7C15n)) & 0xFFFFFFFFFFFFFFFFn;
+                    h = ((h ^ (h >> 30n)) * 0xBF58476D1CE4E5B9n) & 0xFFFFFFFFFFFFFFFFn;
+                    h = (h ^ (h >> 31n)) & 0xFFFFFFFFFFFFFFFFn;
+                    offset = (wSpan * (h & 0xFFFFFFFFn)) >> 32n;
                 }
                 let startKey = wMin + offset;
                 if (startKey > wMax) startKey = wMin;
@@ -13161,9 +12962,28 @@ const FastH = (function () {
                     wMin,
                     wMax,
                     cursorKey: startKey,
+                    isDynamic: (nvStdStrat === 'DYNAMIC' || nvStdRatio === -7.0),
+                    dynStep: 0,
+                    dynStartMs: Date.now(),
                 };
             }
             workerNovaStateMap.set(sig, st);
+        }
+        if (st && st.isDynamic && !st.useFeistel && (st.wMax - st.wMin) > 67108864n) {
+            const nowDyn = Date.now();
+            if ((nowDyn - (st.dynStartMs || 0)) >= 15000) {
+                st.dynStep = (st.dynStep || 0) + 1;
+                st.dynStartMs = nowDyn;
+                const dSpan = st.wMax - st.wMin + 1n;
+                const dStep = BigInt(st.dynStep);
+                let dh = (workerSessionSeed64() ^ 0xD6E8FEB86659FD93n ^ (dStep * 0x9E3779B97F4A7C15n) ^ (globalWIdBig * 0x94D049BB133111EBn)) & 0xFFFFFFFFFFFFFFFFn;
+                dh = ((dh ^ (dh >> 30n)) * 0xBF58476D1CE4E5B9n) & 0xFFFFFFFFFFFFFFFFn;
+                dh = ((dh ^ (dh >> 27n)) * 0x94D049BB133111EBn) & 0xFFFFFFFFFFFFFFFFn;
+                dh = (dh ^ (dh >> 31n)) & 0xFFFFFFFFFFFFFFFFn;
+                let nextK = st.wMin + ((dSpan * dh) >> 64n);
+                if (nextK > st.wMax) nextK = st.wMin;
+                st.cursorKey = nextK;
+            }
         }
 
         if (useMultiTargetBloom) {
@@ -13297,8 +13117,6 @@ const FastH = (function () {
             'NOVA_V2_SIMD': '🚀⚡ NOVA-V2 Comba SIMD (4-Çapa HASH160)',
             'NOVA_V2_FEISTEL': '🚀🎲 NOVA-V2 Feistel Comba SIMD (4-Çapa Blok)',
             'NOVA_ORBIT_D6': '🪐⚡ NOVA-ORBIT D6 (6-Yörünge ±k, ±λk, ±λ²k SIMD)',
-            'SEQ_HASH160_PM': '➡️🎯 Sıralı Hash160 (NOVA-V2 4-Çapa SIMD)',
-            'SEQUENTIAL': '➡️ Ardışık Dilim (NOVA-V2 4-Çapa SIMD)',
             'STEINHAUS_PRIME_HILBERT': '⚡🌀 Steinhaus + Hilbert (NOVA-V2 SIMD)',
             'SEQ_BLOCK_JUMP': '🔀 Blok-Sıçramalı (NOVA-V2 4-Çapa SIMD)',
             'ALIGNED_PERM': '🧩 Hizalı Permütasyon (NOVA-V2 SIMD)',
@@ -13347,8 +13165,8 @@ const FastH = (function () {
     }
 
     const _NOVA_STD_FAST_SET = new Set([
-        'NOVA_V2_SIMD', 'NOVA_V2_FEISTEL', 'NOVA_ORBIT_D6', 'SEQ_HASH160_PM',
-        'SEQUENTIAL', 'STEINHAUS_PRIME_HILBERT', 'SEQ_BLOCK_JUMP',
+        'NOVA_V2_SIMD', 'NOVA_V2_FEISTEL', 'NOVA_ORBIT_D6',
+        'STEINHAUS_PRIME_HILBERT', 'SEQ_BLOCK_JUMP',
         'ALIGNED_PERM', 'ROBERTS_R_SEQUENCE', 'HULL_DOBELL_LCG',
         'GLV_6X_BIDIR'
     ]);
@@ -13399,7 +13217,7 @@ const FastH = (function () {
             if (_NOVA_STD_FAST_SET.has(novaDispatchAlgo) || novaDispatchAlgo === 'GLV_6X_BIDIR') {
                 if (workerRunNovaV2Batch(glvTarget, isEffectivePrefix, novaDispatchAlgo)) return;
             }
-            if (curAlgo === 'GLV_6X_BIDIR' || curAlgo === 'SPHERICAL_ORBITAL' || curAlgo === 'SEQ_HASH160_PM' || curAlgo === 'NOVA_V2_SIMD' || curAlgo === 'NOVA_V2_FEISTEL') {
+            if (curAlgo === 'GLV_6X_BIDIR' || curAlgo === 'SPHERICAL_ORBITAL' || curAlgo === 'NOVA_V2_SIMD' || curAlgo === 'NOVA_V2_FEISTEL') {
                 if (workerRunGlv6xBatch(glvTarget, isEffectivePrefix, isQuantumFusion, forceNoGlv)) return;
             }
         }
@@ -13409,7 +13227,7 @@ const FastH = (function () {
             isMultiOrCircular && cfg.unsolvedList && cfg.unsolvedList.length > 0 &&
             cfg.unsolvedList.every(p => p && (p.pubHex || p.pubkeyHex || pubMapW[p.id] || pubMapW[String(p.id)]))
         );
-        const isKangaroo = (!isMultiOrCircular || allMultiExposed) && (f.startsWith('KANGAROO') || f === 'GLV_LATTICE_2D' || (cfg && cfg.selectedAlgorithm && (cfg.selectedAlgorithm.startsWith('KANGAROO') || cfg.selectedAlgorithm === 'GLV_LATTICE_2D')));
+        const isKangaroo = (!isMultiOrCircular || allMultiExposed) && (f.startsWith('KANGAROO') || (cfg && cfg.selectedAlgorithm && (cfg.selectedAlgorithm.startsWith('KANGAROO'))));
 
         if (isKangaroo) {
             const actT = (isMultiOrCircular && allMultiExposed)
@@ -13734,7 +13552,7 @@ const FastH = (function () {
             let fastFallbackDone = false;
             for (let i = 0; i < batchSize; i++) {
                 let workerActiveAlgo = cfg.selectedAlgorithm;
-                if (workerActiveAlgo && (workerActiveAlgo.startsWith('KANGAROO') || workerActiveAlgo === 'GLV_LATTICE_2D')) {
+                if (workerActiveAlgo && (workerActiveAlgo.startsWith('KANGAROO'))) {
                     workerActiveAlgo = 'AUTO';
                 }
                 if (workerActiveAlgo === 'AUTO') {
@@ -13760,7 +13578,7 @@ const FastH = (function () {
                     if (!fastIsFreq && _fastSeqStartOffset > 0n) {
                         currentKey = boundMin + ((((currentKey - boundMin + _fastSeqStartOffset) % effMod) + effMod) % effMod);
                     }
-                } else if (workerActiveAlgo === 'SEQUENTIAL' || workerActiveAlgo === 'SEQ_BLOCK_JUMP') {
+                } else if (workerActiveAlgo === 'SEQ_BLOCK_JUMP') {
                     const useBlkJump = (workerActiveAlgo === 'SEQ_BLOCK_JUMP' || fastIsFreq);
                     currentKey = useBlkJump
                         ? workerSeqBlockJumpNextKey(boundMin, boundMax, fastNumW, workerId, fastIsFreq)
@@ -13792,7 +13610,7 @@ const FastH = (function () {
                         if (fastIsFreq) {
                             const rawOff = (currentKey >= boundMin) ? (currentKey - boundMin) : 0n;
                             currentKey = boundMin + ((rawOff + _uFreqWorkerShift) % effMod);
-                        } else if (preLatticeOffset > 0n && workerActiveAlgo !== 'HEX_FREQ_DENSITY') {
+                        } else if (preLatticeOffset > 0n) {
                             currentKey = boundMin + (((currentKey - boundMin + preLatticeOffset) % effMod + effMod) % effMod);
                         } else if (currentKey < boundMin || currentKey > boundMax) {
                             currentKey = boundMin + (((currentKey - boundMin) % effMod + effMod) % effMod);
@@ -13819,9 +13637,6 @@ const FastH = (function () {
                                 const _takeBlocks = Math.min(_effClusterN - 1, _remBlocks);
                                 _cluNext = currentKey + SEQ_STRIDE;
                                 _cluLeft = _takeBlocks;
-                                if (workerActiveAlgo === 'HEX_FREQ_DENSITY' && _hexFreqKey !== null && _takeBlocks < (_effClusterN - 1)) {
-                                    _hexFreqKey -= BigInt((_effClusterN - 1) - _takeBlocks) * SEQ_STRIDE;
-                                }
                             }
                         } else {
                             _cluLeft = 0;
@@ -13854,9 +13669,7 @@ const FastH = (function () {
                         ? ('[0x' + boundMin.toString(16).substring(0, 3) + '..-0x' + boundMax.toString(16).substring(0, 3) + '..]')
                         : '🌐 Tam Aralık';
                     currentRangeText = cfg.isCircularMode ? ('#' + activeTarget.id + ' | ' + pDesc) : pDesc;
-                    const dispKey = (workerActiveAlgo === 'HEX_FREQ_DENSITY')
-                        ? currentKey
-                        : ((maxPosS > 0) ? (currentKey + BigInt(maxPosS)) : ((maxNegS > 0) ? (currentKey - BigInt(maxNegS)) : currentKey));
+                    const dispKey = (maxPosS > 0) ? (currentKey + BigInt(maxPosS)) : ((maxNegS > 0) ? (currentKey - BigInt(maxNegS)) : currentKey);
                     lastKeyHex = ((dispKey >= boundMin && dispKey <= boundMax) ? dispKey : currentKey).toString(16).padStart(64, '0');
                     workerPersistentLastKey = lastKeyHex;
                 }
@@ -13871,7 +13684,7 @@ const FastH = (function () {
             let currentKey = 0n;
 
             let workerActiveAlgo = cfg.selectedAlgorithm;
-            if (isMultiOrCircular && workerActiveAlgo && (workerActiveAlgo.startsWith('KANGAROO') || workerActiveAlgo === 'GLV_LATTICE_2D')) {
+            if (isMultiOrCircular && workerActiveAlgo && (workerActiveAlgo.startsWith('KANGAROO'))) {
                 workerActiveAlgo = 'AUTO';
             }
             if (workerActiveAlgo === 'AUTO') {
@@ -13886,7 +13699,7 @@ const FastH = (function () {
                 workerActiveAlgo = 'RANDOM';
             }
             _lastWorkerActiveAlgo = workerActiveAlgo;
-            if (workerActiveAlgo === 'KANGAROO' || workerActiveAlgo === 'KANGAROO_NOVA_SIMD' || workerActiveAlgo === 'GLV_LATTICE_2D' || workerActiveAlgo === 'KANGAROO_KRONECKER' || workerActiveAlgo === 'KANGAROO_SOBOL' || workerActiveAlgo === 'KANGAROO_GLV' || workerActiveAlgo === 'KANGAROO_MONTGOMERY' || workerActiveAlgo === 'KANGAROO_ANCHOR' || workerActiveAlgo === 'KANGAROO_ALIGNED' || workerActiveAlgo === 'KANGAROO_4WAY_GPR') {
+            if (workerActiveAlgo === 'KANGAROO' || workerActiveAlgo === 'KANGAROO_NOVA_SIMD' || workerActiveAlgo === 'KANGAROO_KRONECKER' || workerActiveAlgo === 'KANGAROO_SOBOL' || workerActiveAlgo === 'KANGAROO_ALIGNED' || workerActiveAlgo === 'KANGAROO_4WAY_GPR') {
                 const targetObj = (typeof activeTarget !== 'undefined' && activeTarget) ? activeTarget : (cfg && cfg.activeTarget ? cfg.activeTarget : null);
                 const targetId = targetObj ? targetObj.id : null;
                 const tNum = targetId !== null ? parseInt(targetId, 10) : null;
@@ -13910,13 +13723,13 @@ const FastH = (function () {
             // 🎯 AŞAMA 1: ARAMA UZAYI VE ALT-ARALIK [subMin, subMax] BELİRLEME
             // (Grid / Ön Ek / Hex / Dilim / Fizik / Kaos)
             // ----------------------------------------------------
-            let subMin = (hasAutoWorkerSlice && workerActiveAlgo !== 'SEQUENTIAL' && workerActiveAlgo !== 'SEQ_BLOCK_JUMP' && workerActiveAlgo !== 'STEINHAUS_PRIME_HILBERT') ? autoSliceMin : boundMin;
-            let subMax = (hasAutoWorkerSlice && workerActiveAlgo !== 'SEQUENTIAL' && workerActiveAlgo !== 'SEQ_BLOCK_JUMP' && workerActiveAlgo !== 'STEINHAUS_PRIME_HILBERT') ? autoSliceMax : boundMax;
+            let subMin = (hasAutoWorkerSlice && workerActiveAlgo !== 'SEQ_BLOCK_JUMP' && workerActiveAlgo !== 'STEINHAUS_PRIME_HILBERT') ? autoSliceMin : boundMin;
+            let subMax = (hasAutoWorkerSlice && workerActiveAlgo !== 'SEQ_BLOCK_JUMP' && workerActiveAlgo !== 'STEINHAUS_PRIME_HILBERT') ? autoSliceMax : boundMax;
 
             const isEffectiveGrid   = (f === 'GRID'   || mode === 'GRID'   || (cfg.isGridFilterActive !== false && (cfg.userGridCell !== undefined && cfg.userGridCell !== null || cfg.isGridAutoJump)));
             const _isFreqFocus = (cfg && (cfg.stdBaseStrategy === 'HEX_FREQ_FULL' || cfg.stdAlgorithmStartOffsetRatio === -3.0));
             const _isSeqBlockPermFocus = (cfg && (cfg.stdBaseStrategy === 'SEQ_BLOCK_PERM' || cfg.stdAlgorithmStartOffsetRatio === -8.0));
-            const _isSeqBijective = (workerActiveAlgo === 'SEQUENTIAL' || workerActiveAlgo === 'SEQ_BLOCK_JUMP' || workerActiveAlgo === 'STEINHAUS_PRIME_HILBERT');
+            const _isSeqBijective = (workerActiveAlgo === 'SEQ_BLOCK_JUMP' || workerActiveAlgo === 'STEINHAUS_PRIME_HILBERT');
             const _useFreqBurst = (_isFreqFocus && !_isSeqBijective && !CLUSTER_SKIP[workerActiveAlgo] && !isEffectivePrefix && !isEffectiveGrid && effRange > 1024n);
             const _cluElig = (CLUSTER_N > 1 && !CLUSTER_SKIP[workerActiveAlgo] && !isEffectivePrefix && !isEffectiveGrid && !_useFreqBurst && !_isSeqBlockPermFocus);
             let _cluCont = false;
@@ -13963,7 +13776,7 @@ const FastH = (function () {
                     const hMax = toBigIntSafe(cfg.userHexEnd);
                     subMin = (hMin < boundMin) ? boundMin : (hMin > boundMax ? boundMin : hMin);
                     subMax = (hMax > boundMax) ? boundMax : (hMax < subMin ? boundMax : hMax);
-                } else if (workerActiveAlgo === 'STEINHAUS_PRIME_HILBERT' || workerActiveAlgo === 'ALIGNED_PERM' || workerActiveAlgo === 'HULL_DOBELL_LCG' || workerActiveAlgo === 'HEX_FREQ_DENSITY' || workerActiveAlgo === 'ROBERTS_R_SEQUENCE' || workerActiveAlgo === 'SEQUENTIAL' || workerActiveAlgo === 'SEQ_BLOCK_JUMP' || workerActiveAlgo === 'KRONECKER_LATTICE' || workerActiveAlgo === 'SCRAMBLED_SOBOL' || workerActiveAlgo === 'SOBOL' || workerActiveAlgo === 'HALTON' || workerActiveAlgo === 'WEYL_GOLDEN' || workerActiveAlgo === 'COPRIME_STRIDE' || workerActiveAlgo === 'CHAOS' || workerActiveAlgo === 'HILBERT' || workerActiveAlgo === 'WEAK_ENTROPY' || workerActiveAlgo === 'ADDR_HOP_SWEEP' || workerActiveAlgo === 'LEVY_FLIGHT' || workerActiveAlgo === 'CONTINUED_FRACTIONS' || workerActiveAlgo === 'ULAM_SPIRAL' || workerActiveAlgo === 'RANDOM' || workerActiveAlgo === 'KANGAROO_4WAY_GPR' || workerActiveAlgo === 'KANGAROO_NOVA_SIMD' || workerActiveAlgo === 'KANGAROO' || workerActiveAlgo === 'GLV_LATTICE_2D' || workerActiveAlgo === 'KANGAROO_KRONECKER' || workerActiveAlgo === 'KANGAROO_SOBOL' || workerActiveAlgo === 'KANGAROO_GLV' || workerActiveAlgo === 'KANGAROO_MONTGOMERY' || workerActiveAlgo === 'KANGAROO_ANCHOR' || workerActiveAlgo === 'KANGAROO_ALIGNED') {
+                } else if (workerActiveAlgo === 'STEINHAUS_PRIME_HILBERT' || workerActiveAlgo === 'ALIGNED_PERM' || workerActiveAlgo === 'HULL_DOBELL_LCG' || workerActiveAlgo === 'ROBERTS_R_SEQUENCE' || workerActiveAlgo === 'SEQ_BLOCK_JUMP' || workerActiveAlgo === 'KRONECKER_LATTICE' || workerActiveAlgo === 'SCRAMBLED_SOBOL' || workerActiveAlgo === 'SOBOL' || workerActiveAlgo === 'HALTON' || workerActiveAlgo === 'WEYL_GOLDEN' || workerActiveAlgo === 'COPRIME_STRIDE' || workerActiveAlgo === 'CHAOS' || workerActiveAlgo === 'HILBERT' || workerActiveAlgo === 'WEAK_ENTROPY' || workerActiveAlgo === 'ADDR_HOP_SWEEP' || workerActiveAlgo === 'LEVY_FLIGHT' || workerActiveAlgo === 'CONTINUED_FRACTIONS' || workerActiveAlgo === 'ULAM_SPIRAL' || workerActiveAlgo === 'RANDOM' || workerActiveAlgo === 'KANGAROO_4WAY_GPR' || workerActiveAlgo === 'KANGAROO_NOVA_SIMD' || workerActiveAlgo === 'KANGAROO' || workerActiveAlgo === 'KANGAROO_KRONECKER' || workerActiveAlgo === 'KANGAROO_SOBOL' || workerActiveAlgo === 'KANGAROO_ALIGNED') {
                     // subMin ve subMax zaten tam uzay veya autoSliceMin..autoSliceMax olarak ayarlandı; %0.01 fizik daraltmasına girmez
                 } else if (mode === 'PERCENT') {
                     if (cfg.sliceModeActive && effRange > 50000000n) {
@@ -14015,11 +13828,6 @@ const FastH = (function () {
                 currentKey = generateWorkerRobertsRKey(subMin, subMax);
             } else if (workerActiveAlgo === 'HULL_DOBELL_LCG') {
                 currentKey = generateWorkerHullDobellKey(subMin, subMax);
-            } else if (workerActiveAlgo === 'SEQUENTIAL') {
-                const nW = (cfg.isOrthogonalWorker ? 1 : (cfg.totalWorkers || 1));
-                currentKey = _isFreqFocus
-                    ? workerSeqBlockJumpNextKey(boundMin, boundMax, nW, workerId, true)
-                    : workerSequentialNextKey(boundMin, boundMax, nW, workerId);
             } else if (workerActiveAlgo === 'STEINHAUS_PRIME_HILBERT') {
                 currentKey = workerSteinhausHilbertNextKey(boundMin, boundMax, (cfg.isOrthogonalWorker ? 1 : (cfg.totalWorkers || 1)), workerId);
             } else if (workerActiveAlgo === 'SEQ_BLOCK_JUMP') {
@@ -14063,14 +13871,19 @@ const FastH = (function () {
                     }
                 } else if (isStdLattice) {
                     // 🧠 OTO KAFES (Latis Izgarası): Her çekirdek (workerId) arama uzayına homojen matematiksel kafes örgüsüyle yerleştirilir!
-                    // Not: SEQUENTIAL birden fazla worker varsa aralığı zaten ayrık dilimlere böler.
                     // Üzerine ikinci kez workerId tabanlı kafes ofseti eklemek dilimleri üst üste bindirir; bu nedenle atlanır.
                     const numW = (cfg && cfg.totalWorkers && cfg.totalWorkers > 1) ? BigInt(cfg.totalWorkers) : 1n;
-                    if (!hasAutoWorkerSlice && (numW === 1n || (workerActiveAlgo !== 'SEQUENTIAL' && workerActiveAlgo !== 'SEQ_BLOCK_JUMP' && workerActiveAlgo !== 'STEINHAUS_PRIME_HILBERT' && workerActiveAlgo !== 'HEX_FREQ_DENSITY'))) {
+                    if (!hasAutoWorkerSlice && (numW === 1n || (workerActiveAlgo !== 'SEQ_BLOCK_JUMP' && workerActiveAlgo !== 'STEINHAUS_PRIME_HILBERT'))) {
                         const wId = BigInt(typeof workerId !== 'undefined' ? workerId : 0);
                         const latticeOffset = (effRange * ((wId * 1000000n / numW) + 100000n)) / 1000000n;
                         currentKey = boundMin + ((currentKey - boundMin + latticeOffset) % (effRange + 1n));
                     }
+                } else if (cfg && (cfg.stdBaseStrategy === 'DYNAMIC' || stdRatio === -7.0)) {
+                    const dynEpoch = BigInt(Math.floor(Date.now() / 15000));
+                    const wId = BigInt(typeof workerId !== 'undefined' ? workerId : 0);
+                    const dynShift = _seqBlkHexMask256(dynEpoch + workerSessionSeed64(), wId) % (effRange + 1n);
+                    const rawOff = (currentKey >= boundMin) ? (currentKey - boundMin) : 0n;
+                    currentKey = boundMin + ((rawOff + dynShift) % (effRange + 1n));
                 } else if (stdRatio > 0.0) {
                     const stdStartOffset = (effRange * BigInt(Math.round(stdRatio * 1000000))) / 1000000n;
                     currentKey = boundMin + ((currentKey - boundMin + stdStartOffset) % (effRange + 1n));
@@ -14089,22 +13902,8 @@ const FastH = (function () {
                         const safeQMin = qMin + padSteps;
                         const safeQMax = qMax - padSteps;
                         const safeSpan = (safeQMax - safeQMin) + 1n;
-                        if (workerActiveAlgo === 'SEQUENTIAL') {
-                            const nWorkers = BigInt(cfg && cfg.totalWorkers && cfg.totalWorkers > 1 ? cfg.totalWorkers : 1);
-                            const wIdx = BigInt(typeof workerId !== 'undefined' ? workerId : 0) % nWorkers;
-                            const curSig = boundMin.toString(16) + ':' + boundMax.toString(16) + ':' + cleanSfx + ':' + nWorkers + ':' + wIdx;
-                            const wSliceLen = safeSpan > nWorkers ? (safeSpan / nWorkers) : 1n;
-                            const wQMin = safeQMin + wSliceLen * wIdx;
-                            const wQMax = (wIdx === nWorkers - 1n) ? safeQMax : (wQMin + wSliceLen - 1n);
-
-                            if (curSig !== self._sfxSeqSig) { self._sfxSeqSig = curSig; self._sfxSeqQ = null; }
-                            if (self._sfxSeqQ === null || self._sfxSeqQ > wQMax) self._sfxSeqQ = wQMin;
-                            q = self._sfxSeqQ;
-                            self._sfxSeqQ += 511n;
-                        } else {
-                            // Birebir Modüler İzdüşüm (Zero-Clamp): Kenar kilitlenmesi ve tekrarı %100 önler
+                                                    // Birebir Modüler İzdüşüm (Zero-Clamp): Kenar kilitlenmesi ve tekrarı %100 önler
                             q = safeQMin + (((currentKey - boundMin) % safeSpan) + safeSpan) % safeSpan;
-                        }
                     } else {
                         q = qMin + (((currentKey - boundMin) % qSpan) + qSpan) % qSpan;
                     }
@@ -14184,7 +13983,7 @@ const FastH = (function () {
             let anchorPt = null;
             if (inst) {
                 try {
-                    if (isSeqBlockPerm || workerActiveAlgo === 'SEQUENTIAL' || workerActiveAlgo === 'SEQ_BLOCK_JUMP' || workerActiveAlgo === 'STEINHAUS_PRIME_HILBERT' || workerActiveAlgo === 'ALIGNED_PERM' || workerActiveAlgo === 'ADDR_HOP_SWEEP' || workerActiveAlgo === 'HULL_DOBELL_LCG' || workerActiveAlgo === 'HEX_FREQ_DENSITY' || workerActiveAlgo === 'ROBERTS_R_SEQUENCE' || workerActiveAlgo === 'KRONECKER_LATTICE' || _cluElig || _useFreqBurst) anchorPt = workerSeqAnchor(inst, currentKey);
+                    if (isSeqBlockPerm || workerActiveAlgo === 'SEQ_BLOCK_JUMP' || workerActiveAlgo === 'STEINHAUS_PRIME_HILBERT' || workerActiveAlgo === 'ALIGNED_PERM' || workerActiveAlgo === 'ADDR_HOP_SWEEP' || workerActiveAlgo === 'HULL_DOBELL_LCG' || workerActiveAlgo === 'ROBERTS_R_SEQUENCE' || workerActiveAlgo === 'KRONECKER_LATTICE' || _cluElig || _useFreqBurst) anchorPt = workerSeqAnchor(inst, currentKey);
                     if (!anchorPt) anchorPt = workerFixedBaseAnchor(inst, currentKey);   // sabit-tabanlı çapa (öz-denetimli)
                     if (!anchorPt) {
                         lastKeyHex = currentKey.toString(16).padStart(64, '0');
@@ -14405,8 +14204,7 @@ const FastH = (function () {
                 }
                 }
                 if (i === batchSize - 1) {
-                    const dispKey = (workerActiveAlgo === 'HEX_FREQ_DENSITY') ? currentKey : curKey;
-                    lastKeyHex = ((dispKey >= boundMin && dispKey <= boundMax) ? dispKey : currentKey).toString(16).padStart(64, '0');
+                    lastKeyHex = ((curKey >= boundMin && curKey <= boundMax) ? curKey : currentKey).toString(16).padStart(64, '0');
                     workerPersistentLastKey = lastKeyHex;
                 }
             }
@@ -14534,9 +14332,6 @@ const FastH = (function () {
             _robertsKey = null;
             _robertsSubStep = 0;
             workerRobertsRStep = 1n + BigInt(workerId * 5003);
-            _hexFreqKey = null;
-            _hexFreqSubStep = 0;
-            workerHexFreqStep = 1n + BigInt(workerId * 6007);
             _bsgsKey = null;
             _bsgsBoundSig = '';
             workerKangarooStepCount = workerId * 31;
@@ -15059,8 +14854,8 @@ function getCurrentWorkerConfig() {
         swarmIndex: (typeof currentSwarmIndex !== 'undefined') ? currentSwarmIndex : 0,
         swarmTotal: (typeof currentSwarmTotal !== 'undefined') ? currentSwarmTotal : 1,
         activeRangeMode: activeRangeMode,
-        selectedAlgorithm: (!(typeof hasSelectedExposedPubkeys === 'function' && hasSelectedExposedPubkeys()) && (isCircularMode || (typeof selectedPuzzleIds !== 'undefined' && selectedPuzzleIds && selectedPuzzleIds.size > 1)) && typeof selectedAlgorithm === 'string' && (selectedAlgorithm.startsWith('KANGAROO') || selectedAlgorithm === 'GLV_LATTICE_2D'))
-            ? ((document.getElementById('algoSelect') && document.getElementById('algoSelect').value && !document.getElementById('algoSelect').value.startsWith('KANGAROO') && document.getElementById('algoSelect').value !== 'GLV_LATTICE_2D') ? document.getElementById('algoSelect').value : 'AUTO')
+        selectedAlgorithm: (!(typeof hasSelectedExposedPubkeys === 'function' && hasSelectedExposedPubkeys()) && (isCircularMode || (typeof selectedPuzzleIds !== 'undefined' && selectedPuzzleIds && selectedPuzzleIds.size > 1)) && typeof selectedAlgorithm === 'string' && (selectedAlgorithm.startsWith('KANGAROO')))
+            ? ((document.getElementById('algoSelect') && document.getElementById('algoSelect').value && !document.getElementById('algoSelect').value.startsWith('KANGAROO')) ? document.getElementById('algoSelect').value : 'AUTO')
             : selectedAlgorithm,
         autoAlgoList: (typeof autoAlgoList !== 'undefined' && Array.isArray(autoAlgoList) && autoAlgoList.length > 0) ? autoAlgoList : null,
         selectedEntropyBits: selectedEntropyBits,
@@ -15120,7 +14915,7 @@ function getCurrentWorkerConfig() {
                 if (stdAlgorithmStartOffsetRatio === -1.0) return 'AUTO';
                 if (stdAlgorithmStartOffsetRatio === 0.0) return 'START_0';
                 if (Math.abs(stdAlgorithmStartOffsetRatio - 0.05) < 0.01) return 'LOW_05';
-                if (Math.abs(stdAlgorithmStartOffsetRatio - 0.10) < 0.01) return 'LOW_BASE';
+                if (Math.abs(stdAlgorithmStartOffsetRatio - 0.10) < 0.01) return 'AUTO';
                 if (Math.abs(stdAlgorithmStartOffsetRatio - 0.25) < 0.01) return 'Q1_25';
                 if (Math.abs(stdAlgorithmStartOffsetRatio - 0.5) < 0.01) return 'CENTER';
                 if (Math.abs(stdAlgorithmStartOffsetRatio - 0.382) < 0.01) return 'GOLDEN_LOW';
@@ -15442,10 +15237,9 @@ function startWebGpuForCurrentConfig() {
                 },
                 onTraps: function(traps) {
                     if (!isRunning || !Array.isArray(traps) || traps.length === 0) return;
-                    if (typeof workerPool !== 'undefined' && Array.isArray(workerPool)) {
-                        for (let wi = 0; wi < workerPool.length; wi++) {
-                            try { workerPool[wi].postMessage({ cmd: 'addRhoTraps', traps }); } catch (_) {}
-                        }
+                    // O(1) merkezi birleştirme: GPU tuzaklarını yalnızca merkez Worker #0'a aktar
+                    if (typeof workerPool !== 'undefined' && Array.isArray(workerPool) && workerPool[0]) {
+                        try { workerPool[0].postMessage({ cmd: 'addRhoTraps', traps }); } catch (_) {}
                     }
                 },
                 onProgress: function(stepsDone) {
@@ -16168,11 +15962,25 @@ function handleWorkerMessage(e) {
         }
         if (data.type === 'rho_traps' && Array.isArray(data.traps) && data.traps.length > 0) {
             if (!isRunning) return;
-            // O(W) Merkezi DP birleştirme: tüm worker'ların tuzakları Worker #0'daki ortak tabloda çarpıştırılır (O(W^2) mesaj fırtınasını önler)
+            // O(W) Merkezi DP birleştirme: tüm worker'ların tuzakları Worker #0'daki ortak tabloda çarpıştırılır
             if (Array.isArray(workerPool) && workerPool.length > 1 && data.workerId !== 0 && workerPool[0]) {
                 try {
                     workerPool[0].postMessage({ cmd: 'addRhoTraps', traps: data.traps });
                 } catch (_) {}
+            }
+            // Çift yönlü CPU -> GPU Rho tuzak paylaşımı (CPU tuzağı GPU tuzağıyla anında çarpışabilir)
+            if (window._webGpuRhoEngine && window.siriusWebGpu && window.siriusWebGpu.running && !window._webGpuRhoEngine.isSolved) {
+                for (let ri = 0; ri < data.traps.length; ri++) {
+                    const tr = data.traps[ri];
+                    if (window._webGpuRhoEngine.addRemoteTrap(tr.dpKeyHex, tr) && window._webGpuRhoEngine.solvedKey) {
+                        const keyHex = window._webGpuRhoEngine.solvedKey.toString(16).padStart(64, '0');
+                        const st = window._webGpuRhoEngine.solvedTarget || currentTarget || {};
+                        const derivedAddr = typeof privkeyToAddress === 'function' ? privkeyToAddress(keyHex) : (st.addr || '');
+                        if (typeof stopWorkerPool === 'function') stopWorkerPool();
+                        handleWin(st.id || 0, keyHex, derivedAddr, st.addr || derivedAddr, (st.reward || '') + ' [⚡ CPU+GPU Rho]');
+                        break;
+                    }
+                }
             }
             return;
         }
@@ -16460,9 +16268,7 @@ function toggleHunter(isRemoteSync = false) {
                 if (logAlgo) {
                     const autoNamesShort = {
                         'STEINHAUS_PRIME_HILBERT': '⚡🌀 Steinhaus Asal + Hilbert',
-                        'SEQUENTIAL': '➡️ Ardışık Dilim',
                         'SEQ_BLOCK_JUMP': '🔀 Blok-Sıçramalı Ardışık',
-                        'SEQ_HASH160_PM': '➡️🎯 Sıralı Hash160 (P±iG)',
                         'NOVA_V2_SIMD': '🚀⚡ NOVA-V2 Comba SIMD',
                         'NOVA_V2_FEISTEL': '🚀🎲 NOVA-V2 Feistel SIMD',
                         'NOVA_ORBIT_D6': '🪐⚡ NOVA-ORBIT D6 (6-Yörünge)',
@@ -16913,9 +16719,7 @@ window.clearSwarmMeshTraps = clearSwarmMeshTraps;
 const ALL_AUTO_ALGO_DEFS = [
     // ⚡ Yalnızca Seçkin 511-Montgomery / %0 Tekrarlı Hızlı Motorlar
     { id: 'STEINHAUS_PRIME_HILBERT', name: 'Steinhaus Altın Asal + Hilbert', icon: '⚡🌀', cat: '511', badge: '⚡ 2.0+ M/s', color: '#fbbf24', desc: '131k blok içi tam hız ardışık + bloklar arası Steinhaus Altın Asal & 2-Adik Hilbert bijeksiyonu (%0 tekrar, min boşluk)' },
-    { id: 'SEQUENTIAL', name: 'Ardışık Dilim (Sequential)', icon: '➡️', cat: '511', badge: '⚡ 2.0+ M/s', color: '#34d399', desc: 'Kesintisiz tek affin geçişli ardışık dilim taraması' },
     { id: 'SEQ_BLOCK_JUMP', name: 'Blok-Sıçramalı Ardışık', icon: '🔀', cat: '511', badge: '⚡ 2.0+ M/s', color: '#10b981', desc: '131k anahtarlık blok içi ardışık + bloklar arası aralarında asal altın oran sıçraması (%0 tekrar)' },
-    { id: 'SEQ_HASH160_PM', name: 'Sıralı Hash160 (P±iG)', icon: '➡️🎯', cat: '511', badge: '2 Anahtar/EC', color: '#38bdf8', desc: 'PubKey gerektirmez: sadece [min,max] aralığındaki ardışık P±iG anahtarlarını tek modüler terslemeyle tarar (#71–#74 için ideal)' },
     { id: 'NOVA_V2_SIMD', name: 'NOVA-V2 Comba SIMD', icon: '🚀⚡', cat: '511', badge: '⚡ 4-Çapa SIMD', color: '#f472b6', desc: 'PubKey gerektirmez: 4-Çapa SoA 10×26 Comba v128 SIMD + kayıtçı-kopyasız SHA-256 + 7-tur budamalı RIPEMD-160 (1.36x hızlı)' },
     { id: 'NOVA_V2_FEISTEL', name: 'NOVA-V2 Feistel SIMD', icon: '🚀🎲', cat: '511', badge: '🎲 Biyektif 4-Çapa', color: '#e879f9', desc: 'PubKey gerektirmez: NOVA-V2 Comba SIMD çekirdeği üzerinde biyektif Feistel / Weyl makro-blok permütasyonu' },
     { id: 'NOVA_ORBIT_D6', name: 'NOVA-ORBIT D6', icon: '🪐⚡', cat: '511', badge: '6-Yörünge SIMD', color: '#c084fc', desc: 'PubKey gerektirmez: CM otomorfizması ile ±k, ±λk, ±λ²k 6 yörüngeyi tek EC noktasından üretip 512 KB Bloom havuzunda tarar' },
@@ -16927,9 +16731,7 @@ const ALL_AUTO_ALGO_DEFS = [
 
 const DEFAULT_AUTO_ALGO_LIST = [
     'STEINHAUS_PRIME_HILBERT',
-    'SEQUENTIAL',
     'SEQ_BLOCK_JUMP',
-    'SEQ_HASH160_PM',
     'NOVA_V2_SIMD',
     'NOVA_V2_FEISTEL',
     'NOVA_ORBIT_D6',

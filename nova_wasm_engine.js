@@ -4388,8 +4388,6 @@
             if (this._lockedNumGroups && this.options.numGroups) {
                 return Math.max(1, Math.min(256, Number(this.options.numGroups) | 0));
             }
-            const hm = (this.options && this.options.herdMode) || '';
-            if (hm === 'MONTGOMERY_HERD') return 128;
             const spanBits = this.span.toString(2).length;
             return spanBits <= 42 ? 64 : 128;
         }
