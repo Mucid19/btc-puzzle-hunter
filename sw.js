@@ -1,4 +1,4 @@
-const CACHE_NAME = 'btc-puzzle-v183';
+const CACHE_NAME = 'btc-puzzle-v235';
 const ASSETS = [
   './',
   './index.html',
@@ -43,6 +43,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   // Sadece kendi origin'imiz: blockchain/mempool API çağrıları ve CDN'lere dokunma
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/api/')) return;
 
   e.respondWith(
     fetch(req, { cache: 'no-store' })

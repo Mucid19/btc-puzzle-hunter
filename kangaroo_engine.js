@@ -384,6 +384,8 @@ class RealPollardKangaroo {
         for (let i = 0; i < JUMP_COUNT; i++) {
             let jVal = (rawWeights[i] * targetTotalSum) / (sumWeights > 0n ? sumWeights : 1n);
             if (jVal <= 0n) jVal = 1n;
+            // gcd(jumps) === 1 garantisi: ilk zıplamayı tek tutarak çift-kafes kilitlenmesini önle
+            if (i === 0 && (jVal & 1n) === 0n) jVal += 1n;
             this.jumps.push(jVal);
             if (this._jumpLo36) {
                 this._jumpLo36[i] = Number(jVal & 0xFFFFFFFFFn);
@@ -1151,11 +1153,17 @@ class RealPollardKangaroo {
             return (m & 1n) === 0n ? (m >> 1n) : ((m * INV2_N) % SECP256K1_N);
         };
         for (const { sumBounds, halfSpan } of boundsList) {
+            const mid = sumBounds >> 1n;
+            for (const bc of baseCandidates) {
+                candidates.push(((mid + bc) % SECP256K1_N + SECP256K1_N) % SECP256K1_N);
+                candidates.push(((mid - bc) % SECP256K1_N + SECP256K1_N) % SECP256K1_N);
+            }
             for (const dDiff of [wDist - tDist, tDist - wDist, tDist + wDist, -(tDist + wDist)]) {
                 candidates.push(modHalfN(sumBounds + dDiff));
                 candidates.push(modHalfN(sumBounds - halfSpan + dDiff));
                 candidates.push(modHalfN(sumBounds + halfSpan + dDiff));
                 candidates.push(modHalfN(sumBounds - (halfSpan * 2n) + dDiff));
+                candidates.push(((mid + modHalfN(dDiff)) % SECP256K1_N + SECP256K1_N) % SECP256K1_N);
             }
         }
 
@@ -1722,12 +1730,12 @@ class RealPollardKangaroo {
         this.wildDist = this.kangDist[M - 1];
 
         const curD = this.kangDist[0];
-        const candidateKey = this.rangeMin + (curD % (this.span > 0n ? this.span : 1n));
+        const hasRealTame = (this.role !== 'WILD' && curD >= this.rangeMin && curD <= this.rangeMax);
 
         return {
             status: 'STEP',
             solvedKey: null,
-            lastKey: candidateKey.toString(16).padStart(64, '0'),
+            lastKey: hasRealTame ? curD.toString(16).padStart(64, '0') : '',
             steps: this.totalSteps,
             stepsDelta: cycles * M,
             trapCount: this.tameTraps.size + this.wildTraps.size

@@ -34,6 +34,22 @@
     // Bellek ici yedek depo (Node.js veya gizli sekme/localStorage kisitli ortamlar icin)
     const memoryStorage = new Map();
 
+    function isSolvedPuzzleId(puzzleId) {
+        try {
+            const raw = String(puzzleId || '').trim();
+            if (!raw || raw.toLowerCase() === 'ilave') return false;
+            const n = parseInt(raw, 10);
+            if (!Number.isFinite(n) || n < 1) return false;
+            if (root && Array.isArray(root.ALL_PUZZLES)) {
+                const pz = root.ALL_PUZZLES.find(p => Number(p.id) === n);
+                if (pz && String(pz.status || '').toUpperCase() === 'SOLVED') return true;
+            }
+            return (n <= 70) || (n <= 135 && n % 5 === 0);
+        } catch (_) {
+            return false;
+        }
+    }
+
     function storageGet(key) {
         try {
             if (root && root.localStorage) {
@@ -249,6 +265,10 @@
             if (this.activeBitsByPuzzle.has(pid)) {
                 return this.activeBitsByPuzzle.get(pid);
             }
+            if (isSolvedPuzzleId(pid)) {
+                this.activeBitsByPuzzle.set(pid, DEFAULT_BITS);
+                return DEFAULT_BITS;
+            }
             const raw = storageGet(this._bitsPrefKey(pid));
             const b = normalizeBits(raw || DEFAULT_BITS);
             this.activeBitsByPuzzle.set(pid, b);
@@ -256,6 +276,8 @@
         }
 
         _saveState(state, skipMerge = false) {
+            // Test amacli cozulmus bulmacalar (#1-#70, #75..#135) hicbir zaman kalici kaydedilmez (saf RAM)
+            if (isSolvedPuzzleId(state.puzzleId)) return;
             const key = this._stateKey(state.puzzleId, state.bits);
             // Coklu sekme cakisma korumasi: ayni epoch icinde baska sekmenin isaretledigi bloklari (1 veya 2) koru
             if (!skipMerge) {
@@ -303,7 +325,7 @@
             }
 
             const key = this._stateKey(pid, bits);
-            const raw = storageGet(key);
+            const raw = isSolvedPuzzleId(pid) ? null : storageGet(key);
             let state = null;
             if (raw) {
                 try {

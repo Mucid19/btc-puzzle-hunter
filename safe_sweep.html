@@ -1757,17 +1757,30 @@ function onDestAddressChanged() {
         if (state.srcAddress && addr === state.srcAddress) {
             throw new Error('Hedef adres kaynak bulmaca adresiyle aynı olamaz');
         }
-        typeEl.innerHTML = `<span class="tag tag-ok">✅ ${res.type}</span>`;
+        typeEl.textContent = '';
+        const okTag = document.createElement('span');
+        okTag.className = 'tag tag-ok';
+        okTag.textContent = '✅ ' + res.type;
+        typeEl.appendChild(okTag);
         spkEl.textContent = bytesToHex(res.scriptPubKey);
+        stripEl.textContent = '';
         if (addr.length > 16) {
             const p1 = addr.slice(0, 8), p2 = addr.slice(8, -8), p3 = addr.slice(-8);
-            stripEl.innerHTML = `<span class="av-start">${p1}</span><span class="av-mid">${p2}</span><span class="av-end">${p3}</span> <span class="muted">(İlk 8 / Son 8'i donanım cüzdanınızla teyit edin)</span>`;
+            const s1 = document.createElement('span'); s1.className = 'av-start'; s1.textContent = p1;
+            const s2 = document.createElement('span'); s2.className = 'av-mid'; s2.textContent = p2;
+            const s3 = document.createElement('span'); s3.className = 'av-end'; s3.textContent = p3;
+            const s4 = document.createElement('span'); s4.className = 'muted'; s4.textContent = " (İlk 8 / Son 8'i donanım cüzdanınızla teyit edin)";
+            stripEl.append(s1, s2, s3, s4);
         } else {
             stripEl.textContent = addr;
         }
         stripEl.classList.remove('hidden');
     } catch (err) {
-        typeEl.innerHTML = `<span class="tag tag-err">❌ ${err.message}</span>`;
+        typeEl.textContent = '';
+        const errTag = document.createElement('span');
+        errTag.className = 'tag tag-err';
+        errTag.textContent = '❌ ' + (err && err.message ? err.message : String(err));
+        typeEl.appendChild(errTag);
         spkEl.textContent = '—';
         stripEl.classList.add('hidden');
     }
@@ -1846,6 +1859,18 @@ function signAndVerifyTransaction() {
         const destInfo = addressToScriptPubKey(destAddr);
         const estBytes = estimateP2PKHBytes(selected.length, destInfo.scriptPubKey.length, state.compressed);
         const feeSats = computeDesiredFee(estBytes);
+        const totalIn = selected.reduce((a, u) => a + BigInt(u.value), 0n);
+        if (totalIn > 0n && feeSats * 10n > totalIn) {
+            const pct = (Number(feeSats * 10000n / totalIn) / 100).toFixed(2);
+            const typed = (typeof window !== 'undefined' && typeof window.prompt === 'function')
+                ? window.prompt(
+                    `⚠️ YÜKSEK ÜCRET ENGELİ!\n\nSeçilen madenci ücreti (${feeSats} sat / ${formatBtc(feeSats)} BTC) toplam bakiyenin %${pct}'ini aşıyor.\nBitcoin işlemleri geri alınamaz.\n\nYine de imzalamak için büyük harfle ONAYLA yazın:`
+                )
+                : '';
+            if ((typed || '').trim() !== 'ONAYLA') {
+                throw new Error(`Yüksek ücret (%${pct}) elle onaylanmadığı için imzalama durduruldu`);
+            }
+        }
         const nSeq = parseInt(document.getElementById('nSeqSelect').value, 16) >>> 0;
 
         const signed = buildAndSignP2PKH({

@@ -338,7 +338,8 @@
             this.span = this.rangeMax >= this.rangeMin ? (this.rangeMax - this.rangeMin + 1n) : 1n;
             this.workerId = Number(options.workerId || 0);
             this.totalWorkers = Math.max(1, Number(options.totalWorkers || 1));
-            this.maxTableSize = Math.min(262144, Math.max(256, Number(options.maxTableSize || 65536)));
+            this.forWebGpu = Boolean(options.forWebGpu);
+            this.maxTableSize = Math.min(1048576, Math.max(256, Number(options.maxTableSize || 65536)));
             this.isInitialized = false;
             this.isSolved = false;
             this.solvedKey = null;
@@ -353,7 +354,7 @@
             this.S = BigInt(this.M) * 2n;
 
             this._jsCheckedCur = false;
-            this._novaApi = (typeof global !== 'undefined' && global.NovaWasmEngine) ? global.NovaWasmEngine : null;
+            this._novaApi = (!this.forWebGpu && typeof global !== 'undefined' && global.NovaWasmEngine) ? global.NovaWasmEngine : null;
             this._novaBsgs = null;
             if (this._novaApi && typeof this._novaApi.compileNovaBsgsModule === 'function' && typeof this._novaApi.jacBatchToAffine === 'function') {
                 try {
@@ -375,19 +376,24 @@
             this._wasm = this._novaBsgs ? null : createWasmKangarooCore();
 
             // L1 Bloom + L2 exact 64-bit x -> j Map (j*G yalnızca M'e bağlıdır -> zıplamalarda 0 ms önbellek!)
-            const cachedBaby = _BSGS_BABY_CACHE.get(this.M);
+            // GPU 1M modu: 2 MB Register-Blocked 4-Bit Bloom (tek u32 okuma, %99.76 VRAM atlama, %0 yanlış negatif!)
+            const wantGpuBloom4 = Boolean(this.forWebGpu || this.M > 65536);
+            const cacheKey = this.M + (wantGpuBloom4 ? ':G4' : '');
+            const cachedBaby = _BSGS_BABY_CACHE.get(cacheKey);
             if (cachedBaby) {
                 this.bloom = cachedBaby.bloom;
+                this.gpuBloom4 = cachedBaby.gpuBloom4 || null;
                 this.babyMap = cachedBaby.babyMap;
             } else {
                 this.bloom = new Uint32Array(1 << 16);
+                this.gpuBloom4 = wantGpuBloom4 ? new Uint32Array(524288) : null; // 2 MB (524.288 u32, mask 0x7FFFF)
                 this.babyMap = new Map();
                 this._buildBabyTable();
                 if (_BSGS_BABY_CACHE.size >= 4) {
                     const oldestKey = _BSGS_BABY_CACHE.keys().next().value;
                     _BSGS_BABY_CACHE.delete(oldestKey);
                 }
-                _BSGS_BABY_CACHE.set(this.M, { bloom: this.bloom, babyMap: this.babyMap });
+                _BSGS_BABY_CACHE.set(cacheKey, { bloom: this.bloom, gpuBloom4: this.gpuBloom4, babyMap: this.babyMap });
             }
             if (this._novaBsgs) {
                 this._novaBsgs.m32.set(this.bloom, this._novaBsgs.mem.BLOOM_BUF >> 2);
@@ -403,6 +409,12 @@
             this.bloom[h1 >>> 5] |= (1 << (h1 & 31));
             this.bloom[h2 >>> 5] |= (1 << (h2 & 31));
             this.bloom[h3 >>> 5] |= (1 << (h3 & 31));
+            if (this.gpuBloom4) {
+                const g1 = (lo32 ^ Math.imul(hi32, 0x9E3779B1)) >>> 0;
+                const g2 = (hi32 ^ Math.imul(lo32, 0x85EBCA6B)) >>> 0;
+                const bmask = (1 << (g1 >>> 27)) | (1 << (g2 >>> 27)) | (1 << ((g2 >>> 22) & 31)) | (1 << ((g1 >>> 22) & 31));
+                this.gpuBloom4[g1 & 0x7FFFF] |= bmask;
+            }
             const x64 = BigInt(lo32 >>> 0) | (BigInt(hi32 >>> 0) << 32n);
             if (!this.babyMap.has(x64)) {
                 this.babyMap.set(x64, j);

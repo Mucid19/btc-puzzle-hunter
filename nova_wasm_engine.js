@@ -4893,6 +4893,8 @@
                 }
                 if (yA === -1 || yB === -1) {
                     if (this._tryKey(m + modHalfN(wBDistModN - wADistModN))) return true;
+                    if (this._tryKey(m + modHalfN(wADistModN - wBDistModN))) return true;
+                    if (this._tryKey(m + modHalfN(wADistModN + wBDistModN))) return true;
                 }
             }
             return false;
@@ -5155,12 +5157,12 @@
             this._foldAccumulatorsIfNeeded();
             const w0 = readSigned128(this.m64[this.mem.KD_LO >> 3], this.m64[this.mem.KD_HI >> 3]);
             const curD0 = modN(this.mid + this.initDist[0] + w0);
-            const candidateKey = this.rangeMin + (curD0 % (this.span > 0n ? this.span : 1n));
+            const hasRealTame = (this.isWild && this.isWild[0] === 0 && curD0 >= this.rangeMin && curD0 <= this.rangeMax);
 
             return {
                 status: 'STEP',
                 solvedKey: null,
-                lastKey: candidateKey.toString(16).padStart(64, '0'),
+                lastKey: hasRealTame ? curD0.toString(16).padStart(64, '0') : '',
                 steps: this.totalSteps,
                 stepsDelta: doneSteps,
                 trapCount: this.tameTraps.size + this.wildTraps.size,

@@ -17,3 +17,12 @@ desktop.ini
 # Scratch & Logs
 *.log
 scratch/
+
+# Python cache & local OpenCL runtime state / DP caches (X-3333M OpSec)
+__pycache__/
+*.pyc
+sirius_ocl_checkpoints_v1.json
+sirius_mode_checkpoints.json
+sirius_block_ledger.json
+dp_cache/
+*.dpbin
