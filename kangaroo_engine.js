@@ -545,21 +545,11 @@ class RealPollardKangaroo {
 
     static strategyPpm(strategy) {
         switch (strategy) {
+            case 'CENTER':
+            case 'START_50': return 500000n;
             case 'START_0':
-            case 'SAF':
-            case 'PURE':
-            case 'PURE_START': return 0n;
-            case 'LOW_05':     return 50000n;
-            case 'Q1_25':      return 250000n;
-            case 'GOLDEN_LOW': return 382000n;
-            case 'CENTER':     return 500000n;
-            case 'GOLDEN_HIGH':return 618000n;
-            case 'Q3_75':      return 750000n;
-            case 'HIGH_85':    return 850000n;
-            case 'HIGH_ROOF':  return 900000n;
-            case 'AUTO':
             default:
-                return 100000n;
+                return 0n;
         }
     }
 
@@ -626,6 +616,81 @@ class RealPollardKangaroo {
         }
         if (strategy === 'HEX_FREQ_FULL') {
             return RealPollardKangaroo._uniformRand256(seed64 ^ 0x4B414E4752414E44n) % span;
+        }
+        if (strategy === 'TENSOR_4D') {
+            // v240 4D Roberts-R4 (phi_4^5 = phi_4 + 1) multi-scale quasi-random offset
+            const idx = Number((seed64 & 0xFFFFn) + 1n);
+            const s0 = (Number((seed64 >> 16n) & 0xFFFFn) + 0.5) / 65536.0;
+            const s1 = (Number((seed64 >> 32n) & 0xFFFFn) + 0.5) / 65536.0;
+            const s2 = (Number((seed64 >> 48n) & 0xFFFFn) + 0.5) / 65536.0;
+            const u0 = (s0 + idx * 0.8191725133961644) % 1.0;
+            const u1 = (s1 + idx * 0.6710436067037893) % 1.0;
+            const u2 = (s2 + idx * 0.5497004779019703) % 1.0;
+            const u3 = (0.5 + idx * 0.4502995220980297) % 1.0;
+            const S32 = 4294967296.0;
+            const f128 = (BigInt(Math.floor(u0 * S32)) << 96n)
+                | (BigInt(Math.floor(u1 * S32)) << 64n)
+                | (BigInt(Math.floor(u2 * S32)) << 32n)
+                | BigInt(Math.floor(u3 * S32));
+            return (f128 * span) >> 128n;
+        }
+        if (strategy === 'FANO_7D') {
+            // v253 7B Fano-R7 (PG(2,2) 7-triple) scrambled 224-bit multi-scale offset
+            const idx = Number((seed64 & 0xFFFFn) + 1n);
+            let h = (seed64 ^ 0x46414E4F37443135n ^ (BigInt(idx) * 0x9E3779B97F4A7C15n)) & 0xFFFFFFFFFFFFFFFFn;
+            const S32 = 4294967296.0;
+            const a7 = [0.91159234, 0.83100060, 0.75753378, 0.69056202, 0.62951105, 0.57385745, 0.52312406];
+            const fanoTriples = [[0,1,3],[1,2,4],[2,3,5],[3,4,6],[4,5,0],[5,6,1],[6,0,2]];
+            let f224 = 0n;
+            for (let k = 0; k < 7; k++) {
+                h = (h + 0x9E3779B97F4A7C15n) & 0xFFFFFFFFFFFFFFFFn;
+                let z = h;
+                z = ((z ^ (z >> 30n)) * 0xBF58476D1CE4E5B9n) & 0xFFFFFFFFFFFFFFFFn;
+                z = ((z ^ (z >> 27n)) * 0x94D049BB133111EBn) & 0xFFFFFFFFFFFFFFFFn;
+                z = (z ^ (z >> 31n)) & 0xFFFFFFFFFFFFFFFFn;
+                const tr = fanoTriples[k];
+                const aMix = (a7[tr[0]] + 0.5 * a7[tr[1]] + 0.25 * a7[tr[2]]) % 1.0;
+                const u = ((Number(z & 0xFFFFFFFFn) / S32) + idx * aMix) % 1.0;
+                f224 = (f224 << 32n) | BigInt(Math.floor(u * S32));
+            }
+            return (f224 * span) >> 224n;
+        }
+        if (strategy === 'TWIN_26D') {
+            // v254 26B İkizkod (7+19 · CRT-133) scrambled 224-bit multi-scale offset
+            const idx = Number((seed64 & 0xFFFFn) + 1n);
+            let h = (seed64 ^ 0x5457494E32364437n ^ (BigInt(idx) * 0x9E3779B97F4A7C15n)) & 0xFFFFFFFFFFFFFFFFn;
+            const S32 = 4294967296.0;
+            const phi26 = 1.0265048941462673;
+            let f224 = 0n;
+            for (let k = 0; k < 7; k++) {
+                h = (h + 0x9E3779B97F4A7C15n) & 0xFFFFFFFFFFFFFFFFn;
+                let z = h;
+                z = ((z ^ (z >> 30n)) * 0xBF58476D1CE4E5B9n) & 0xFFFFFFFFFFFFFFFFn;
+                z = ((z ^ (z >> 27n)) * 0x94D049BB133111EBn) & 0xFFFFFFFFFFFFFFFFn;
+                z = (z ^ (z >> 31n)) & 0xFFFFFFFFFFFFFFFFn;
+                const aMix = (Math.pow(phi26, -(20 + k)) + 0.5 * Math.pow(phi26, -(1 + ((k * 3) % 19))) + 0.25 * Math.pow(phi26, -(1 + ((k * 7 + 5) % 19)))) % 1.0;
+                const u = ((Number(z & 0xFFFFFFFFn) / S32) + idx * aMix) % 1.0;
+                f224 = (f224 << 32n) | BigInt(Math.floor(u * S32));
+            }
+            return (f224 * span) >> 224n;
+        }
+        if (strategy === 'LEE_19D') {
+            // v242 19B Lee-Kafes scrambled multi-scale offset
+            const idx = Number((seed64 & 0xFFFFn) + 1n);
+            let h = (seed64 ^ 0x4C45453139443339n ^ (BigInt(idx) * 0x9E3779B97F4A7C15n)) & 0xFFFFFFFFFFFFFFFFn;
+            const S32 = 4294967296.0;
+            const a19 = [0.9650705, 0.8988673, 0.8091234, 0.6798512];
+            let f128 = 0n;
+            for (let q = 0; q < 4; q++) {
+                h = (h + 0x9E3779B97F4A7C15n) & 0xFFFFFFFFFFFFFFFFn;
+                let z = h;
+                z = ((z ^ (z >> 30n)) * 0xBF58476D1CE4E5B9n) & 0xFFFFFFFFFFFFFFFFn;
+                z = ((z ^ (z >> 27n)) * 0x94D049BB133111EBn) & 0xFFFFFFFFFFFFFFFFn;
+                z = (z ^ (z >> 31n)) & 0xFFFFFFFFFFFFFFFFn;
+                const u = ((Number(z & 0xFFFFFFFFn) / S32) + idx * a19[q]) % 1.0;
+                f128 = (f128 << 32n) | BigInt(Math.floor(u * S32));
+            }
+            return (f128 * span) >> 128n;
         }
         if (strategy === 'FEISTEL_PRP' || strategy === 'SEQ_BLOCK_PERM') {
             const numBlocks = span > 4096n ? 4096n : span;

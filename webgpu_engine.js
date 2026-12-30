@@ -1568,7 +1568,7 @@ struct KangParams {
 @group(0) @binding(1) var<storage, read_write> kangX: array<u32>;
 @group(0) @binding(2) var<storage, read_write> kangY: array<u32>;
 @group(0) @binding(3) var<storage, read_write> kangDist: array<u32>;
-@group(0) @binding(4) var<storage, read> kangHerd: array<u32>;
+@group(0) @binding(4) var<storage, read_write> kangHerd: array<u32>;
 @group(0) @binding(5) var<storage, read> kJumpX: array<u32>;
 @group(0) @binding(6) var<storage, read> kJumpY: array<u32>;
 @group(0) @binding(7) var<storage, read> kJumpDist: array<u32>;
@@ -1695,7 +1695,11 @@ fn kang_update_dist(kid: u32, totalKangs: u32, jb: u32, isNeg: bool) {
 fn kang_step_one(kid: u32, totalKangs: u32, invDx: array<u32, 8>, zp: array<u32, 8>) {
   let px = kang_load_x(kid, totalKangs);
   let py = kang_load_y(kid, totalKangs);
-  let ji = kang_jump_idx_pt(px);
+  let hState = kangHerd[kid];
+  var ji = kang_jump_idx_pt(px);
+  if (params.useSotaNeg != 0u && (hState & 0x80000000u) != 0u) {
+    ji = (ji + 1u) & 63u;
+  }
   let jx = wgJumpX[ji];
   let isNeg = (params.useSotaNeg != 0u) && ((py[0] & 1u) != 0u);
   var jy = wgJumpY[ji];
@@ -1715,18 +1719,38 @@ fn kang_step_one(kid: u32, totalKangs: u32, invDx: array<u32, 8>, zp: array<u32,
     let slot = atomicAdd(&dpOut[0], 1u);
     if (slot < ${MAX_DP_OUT}u) {
       let ob = 1u + slot * 17u;
-      atomicStore(&dpOut[ob], kangHerd[kid]);
+      atomicStore(&dpOut[ob], select(hState, hState & 0x3Fu, params.useSotaNeg != 0u));
       for (var i: u32 = 0u; i < 8u; i = i + 1u) {
         atomicStore(&dpOut[ob + 1u + i], nx[i]);
         atomicStore(&dpOut[ob + 9u + i], kangDist[i * totalKangs + kid]);
       }
     }
   }
+
+  // v245 2-Cycle + 4/6-Cycle Escape in ±J mode (0 extra VRAM, packs prev1/prev2/hist/esc in kangHerd[kid])
+  if (params.useSotaNeg != 0u) {
+    let nextJi = kang_jump_idx_pt(nx);
+    let nextNeg = ny[0] & 1u;
+    let curSym = (select(0u, 1u, isNeg) << 6u) | ji;
+    let nxtSym = (nextNeg << 6u) | nextJi;
+    let escNxtSym = (nextNeg << 6u) | ((nextJi + 1u) & 63u);
+    let p1 = (hState >> 6u) & 0x7Fu;
+    let p2 = (hState >> 13u) & 0x7Fu;
+    let hist = (hState >> 20u) & 3u;
+    let is2Cycle = (nxtSym == (curSym ^ 0x40u));
+    let is4Cycle = (hist >= 2u) && (curSym == (p2 ^ 0x40u)) && (escNxtSym != (p1 ^ 0x40u)) && (escNxtSym != (curSym ^ 0x40u));
+    let doEsc = select(0u, 1u, is2Cycle || is4Cycle);
+    let newHist = select(1u, 2u, hist >= 1u);
+    kangHerd[kid] = (doEsc << 31u) | (newHist << 20u) | (p1 << 13u) | (curSym << 6u) | (hState & 0x3Fu);
+  }
 }
 
 fn kang_dx(kid: u32, totalKangs: u32) -> array<u32, 8> {
   let px = kang_load_x(kid, totalKangs);
-  let ji = kang_jump_idx_pt(px);
+  var ji = kang_jump_idx_pt(px);
+  if (params.useSotaNeg != 0u && (kangHerd[kid] & 0x80000000u) != 0u) {
+    ji = (ji + 1u) & 63u;
+  }
   var dx = fe_sub(wgJumpX[ji], px);
   if (kang_is_zero(dx)) { dx = fe_one(); }
   return dx;
@@ -2067,7 +2091,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
     class SiriusHybridWorkQueue {
         constructor(targetId, minK, maxK, cfg) {
             this.targetId = String(targetId || '0');
-            this.persistAllowed = !isSolvedPuzzleIdWebGpu(this.targetId);
+            this.persistAllowed = !isSolvedPuzzleIdWebGpu(this.targetId) && !(cfg && cfg.persistCkpt === false);
             this.minK = minK;
             this.maxK = maxK;
             this.rangeLen = maxK >= minK ? (maxK - minK + 1n) : 1n;
@@ -2089,6 +2113,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
             this.sig = this.targetId + '|' + minK.toString(16) + '|' + maxK.toString(16) + '|' + this.algoMode + '|16M';
 
             this.nextSuperIdx = 0n;
+            this._gpuReportedCycle = 0n;
             this._cpuSuperMin = null;
             this._cpuSuperMax = null;
             this._cpuSubIdx = this.subSlicesPerSuper;
@@ -2096,6 +2121,9 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
             this.cpuSlices = 0;
             this._lastSaveMs = 0;
             this._load();
+            if (this.numSuperBlocks > 0n && this.nextSuperIdx >= this.numSuperBlocks) {
+                this._gpuReportedCycle = this.nextSuperIdx / this.numSuperBlocks;
+            }
         }
 
         _load() {
@@ -2156,15 +2184,30 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
             if (!this.enabled) return null;
             const b = this._allocNextSuperBlock();
             this.gpuBlocks++;
+            const newCycle = (this.numSuperBlocks > 0n) ? (this.nextSuperIdx / this.numSuperBlocks) : 0n;
+            let wrapped = false;
+            if (newCycle > this._gpuReportedCycle) {
+                this._gpuReportedCycle = newCycle;
+                wrapped = true;
+            }
             return {
                 minK: b.minK,
                 maxK: b.maxK,
                 minHex: b.minK.toString(16),
                 maxHex: b.maxK.toString(16),
                 superIdx: b.seqIdx,
+                numSuperBlocks: this.numSuperBlocks,
+                wrapped: wrapped,
                 blockId: b.permB,
                 size: b.maxK - b.minK + 1n
             };
+        }
+
+        getCycleProgress() {
+            if (!this.enabled || this.numSuperBlocks <= 0n || this.nextSuperIdx <= 0n) return 0;
+            const rem = this.nextSuperIdx % this.numSuperBlocks;
+            if (rem === 0n) return 0.99;
+            return Math.min(0.999, Math.max(0, Number((rem * 10000n) / this.numSuperBlocks) / 10000));
         }
 
         claimCpuSlice() {
@@ -2251,6 +2294,86 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
         return x;
     }
 
+    function gpuRobertsR4Offset(idxBig, widthBig, seed64) {
+        if (widthBig <= 1n) return 0n;
+        const idx = Number((idxBig & 0x3FFFFFFFn) + 1n);
+        const s0 = (Number(seed64 & 0xFFFFn) + 0.5) / 65536.0;
+        const s1 = (Number((seed64 >> 16n) & 0xFFFFn) + 0.5) / 65536.0;
+        const s2 = (Number((seed64 >> 32n) & 0xFFFFn) + 0.5) / 65536.0;
+        const s3 = (Number((seed64 >> 48n) & 0xFFFFn) + 0.5) / 65536.0;
+        const u0 = (s0 + idx * 0.8191725133961644) % 1.0;
+        const u1 = (s1 + idx * 0.6710436067037893) % 1.0;
+        const u2 = (s2 + idx * 0.5497004779019703) % 1.0;
+        const u3 = (s3 + idx * 0.4502995220980297) % 1.0;
+        const S32 = 4294967296.0;
+        const f128 = (BigInt(Math.floor(u0 * S32)) << 96n)
+            | (BigInt(Math.floor(u1 * S32)) << 64n)
+            | (BigInt(Math.floor(u2 * S32)) << 32n)
+            | BigInt(Math.floor(u3 * S32));
+        return (f128 * widthBig) >> 128n;
+    }
+
+    function gpuFano7Offset(idxBig, widthBig, seed64) {
+        if (widthBig <= 1n) return 0n;
+        const idx = Number((idxBig & 0x3FFFFFFFn) + 1n);
+        let h = (seed64 ^ 0x46414E4F37443135n ^ (BigInt(idx) * 0x9E3779B97F4A7C15n)) & 0xFFFFFFFFFFFFFFFFn;
+        const S32 = 4294967296.0;
+        const a7 = [0.91159234, 0.83100060, 0.75753378, 0.69056202, 0.62951105, 0.57385745, 0.52312406];
+        const fanoTriples = [[0,1,3],[1,2,4],[2,3,5],[3,4,6],[4,5,0],[5,6,1],[6,0,2]];
+        let f224 = 0n;
+        for (let k = 0; k < 7; k++) {
+            h = (h + 0x9E3779B97F4A7C15n) & 0xFFFFFFFFFFFFFFFFn;
+            let z = h;
+            z = ((z ^ (z >> 30n)) * 0xBF58476D1CE4E5B9n) & 0xFFFFFFFFFFFFFFFFn;
+            z = ((z ^ (z >> 27n)) * 0x94D049BB133111EBn) & 0xFFFFFFFFFFFFFFFFn;
+            z = (z ^ (z >> 31n)) & 0xFFFFFFFFFFFFFFFFn;
+            const tr = fanoTriples[k];
+            const aMix = (a7[tr[0]] + 0.5 * a7[tr[1]] + 0.25 * a7[tr[2]]) % 1.0;
+            const u = ((Number(z & 0xFFFFFFFFn) / S32) + idx * aMix) % 1.0;
+            f224 = (f224 << 32n) | BigInt(Math.floor(u * S32));
+        }
+        return (f224 * widthBig) >> 224n;
+    }
+
+    function gpuTwin26Offset(idxBig, widthBig, seed64) {
+        if (widthBig <= 1n) return 0n;
+        const idx = Number((idxBig & 0x3FFFFFFFn) + 1n);
+        let h = (seed64 ^ 0x5457494E32364437n ^ (BigInt(idx) * 0x9E3779B97F4A7C15n)) & 0xFFFFFFFFFFFFFFFFn;
+        const S32 = 4294967296.0;
+        const phi26 = 1.0265048941462673;
+        let f224 = 0n;
+        for (let k = 0; k < 7; k++) {
+            h = (h + 0x9E3779B97F4A7C15n) & 0xFFFFFFFFFFFFFFFFn;
+            let z = h;
+            z = ((z ^ (z >> 30n)) * 0xBF58476D1CE4E5B9n) & 0xFFFFFFFFFFFFFFFFn;
+            z = ((z ^ (z >> 27n)) * 0x94D049BB133111EBn) & 0xFFFFFFFFFFFFFFFFn;
+            z = (z ^ (z >> 31n)) & 0xFFFFFFFFFFFFFFFFn;
+            const aMix = (Math.pow(phi26, -(20 + k)) + 0.5 * Math.pow(phi26, -(1 + ((k * 3) % 19))) + 0.25 * Math.pow(phi26, -(1 + ((k * 7 + 5) % 19)))) % 1.0;
+            const u = ((Number(z & 0xFFFFFFFFn) / S32) + idx * aMix) % 1.0;
+            f224 = (f224 << 32n) | BigInt(Math.floor(u * S32));
+        }
+        return (f224 * widthBig) >> 224n;
+    }
+
+    function gpuLee19Offset(idxBig, widthBig, seed64) {
+        if (widthBig <= 1n) return 0n;
+        const idx = Number((idxBig & 0x3FFFFFFFn) + 1n);
+        let h = (seed64 ^ 0x4C45453139443339n ^ (BigInt(idx) * 0x9E3779B97F4A7C15n)) & 0xFFFFFFFFFFFFFFFFn;
+        const S32 = 4294967296.0;
+        const a19 = [0.9650705, 0.8988673, 0.8091234, 0.6798512];
+        let f128 = 0n;
+        for (let q = 0; q < 4; q++) {
+            h = (h + 0x9E3779B97F4A7C15n) & 0xFFFFFFFFFFFFFFFFn;
+            let z = h;
+            z = ((z ^ (z >> 30n)) * 0xBF58476D1CE4E5B9n) & 0xFFFFFFFFFFFFFFFFn;
+            z = ((z ^ (z >> 27n)) * 0x94D049BB133111EBn) & 0xFFFFFFFFFFFFFFFFn;
+            z = (z ^ (z >> 31n)) & 0xFFFFFFFFFFFFFFFFn;
+            const u = ((Number(z & 0xFFFFFFFFn) / S32) + idx * a19[q]) % 1.0;
+            f128 = (f128 << 32n) | BigInt(Math.floor(u * S32));
+        }
+        return (f128 * widthBig) >> 128n;
+    }
+
     function computeWebGpuAnchorBase(cfg, minK, maxK, keysPerDisp, isSmallRange, dynStepOpt = 0) {
         const rangeLen = maxK >= minK ? (maxK - minK + 1n) : 1n;
         const safeMaxK = (maxK >= minK && (maxK - minK) >= BigInt(keysPerDisp)) ? (maxK - BigInt(keysPerDisp)) : minK;
@@ -2270,8 +2393,56 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
 
         let candidate = null;
         const selAlgo = (cfg && cfg.selectedAlgorithm) ? String(cfg.selectedAlgorithm) : '';
-        const isDefaultStartStrat = (stdStrat === 'START_0' || stdStrat === 'PURE_POS' || stdStrat === 'AUTO' || !stdStrat);
-        if ((stdStrat === 'SEQ_BLOCK_PERM' || stdRatio === -8.0 || selAlgo === 'FEISTEL_PRP' || (isDefaultStartStrat && selAlgo === 'NOVA_V2_FEISTEL')) && !isSmallRange) {
+        const isDefaultStartStrat = (stdStrat === 'START_0' || !stdStrat);
+        if ((stdStrat === 'TENSOR_4D' || stdRatio === -10.0) && !isSmallRange) {
+            // 🧊🌌 v241 4B Roberts-R4 (phi_4^5 = phi_4 + 1) çok-ölçekli WebGPU çapa & makro-blok dağıtımı
+            const blockSz = BigInt(Math.max(1, keysPerDisp)) * 16n;
+            const numBlocks = rangeLen / blockSz;
+            const r4Idx = (epoch * totalTabs * totalSlots) + (tabIdx * totalSlots) + gpuSlot + BigInt(Math.max(0, Number(dynStepOpt) || 0));
+            const r4Seed = (seed64 ^ (minK & 0xFFFFFFFFFFFFFFFFn)) & 0xFFFFFFFFFFFFFFFFn;
+            if (numBlocks >= 2n) {
+                const blk = gpuRobertsR4Offset(r4Idx, numBlocks, r4Seed);
+                candidate = minK + blk * blockSz;
+            } else {
+                candidate = minK + gpuRobertsR4Offset(r4Idx, rangeLen, r4Seed);
+            }
+        } else if ((stdStrat === 'FANO_7D' || stdRatio === -12.0) && !isSmallRange) {
+            // 💠🌌 v253 7B Fano-R7 (PG(2,2) 7-üçlü) çok-ölçekli WebGPU çapa & makro-blok dağıtımı
+            const blockSz = BigInt(Math.max(1, keysPerDisp)) * 16n;
+            const numBlocks = rangeLen / blockSz;
+            const fIdx = (epoch * totalTabs * totalSlots) + (tabIdx * totalSlots) + gpuSlot + BigInt(Math.max(0, Number(dynStepOpt) || 0));
+            const fSeed = (seed64 ^ (minK & 0xFFFFFFFFFFFFFFFFn)) & 0xFFFFFFFFFFFFFFFFn;
+            if (numBlocks >= 2n) {
+                const blk = gpuFano7Offset(fIdx, numBlocks, fSeed);
+                candidate = minK + blk * blockSz;
+            } else {
+                candidate = minK + gpuFano7Offset(fIdx, rangeLen, fSeed);
+            }
+        } else if ((stdStrat === 'TWIN_26D' || stdRatio === -13.0) && !isSmallRange) {
+            // ♊🌌 v254 26B İkizkod (7+19 · CRT-133) çok-ölçekli WebGPU çapa & makro-blok dağıtımı
+            const blockSz = BigInt(Math.max(1, keysPerDisp)) * 16n;
+            const numBlocks = rangeLen / blockSz;
+            const twIdx = (epoch * totalTabs * totalSlots) + (tabIdx * totalSlots) + gpuSlot + BigInt(Math.max(0, Number(dynStepOpt) || 0));
+            const twSeed = (seed64 ^ (minK & 0xFFFFFFFFFFFFFFFFn)) & 0xFFFFFFFFFFFFFFFFn;
+            if (numBlocks >= 2n) {
+                const blk = gpuTwin26Offset(twIdx, numBlocks, twSeed);
+                candidate = minK + blk * blockSz;
+            } else {
+                candidate = minK + gpuTwin26Offset(twIdx, rangeLen, twSeed);
+            }
+        } else if ((stdStrat === 'LEE_19D' || stdRatio === -11.0) && !isSmallRange) {
+            // ✴️🌌 v242 19B Lee-Kafes çok-ölçekli WebGPU çapa & makro-blok dağıtımı
+            const blockSz = BigInt(Math.max(1, keysPerDisp)) * 16n;
+            const numBlocks = rangeLen / blockSz;
+            const lIdx = (epoch * totalTabs * totalSlots) + (tabIdx * totalSlots) + gpuSlot + BigInt(Math.max(0, Number(dynStepOpt) || 0));
+            const lSeed = (seed64 ^ (minK & 0xFFFFFFFFFFFFFFFFn)) & 0xFFFFFFFFFFFFFFFFn;
+            if (numBlocks >= 2n) {
+                const blk = gpuLee19Offset(lIdx, numBlocks, lSeed);
+                candidate = minK + blk * blockSz;
+            } else {
+                candidate = minK + gpuLee19Offset(lIdx, rangeLen, lSeed);
+            }
+        } else if ((stdStrat === 'SEQ_BLOCK_PERM' || stdRatio === -8.0 || selAlgo === 'FEISTEL_PRP' || (isDefaultStartStrat && selAlgo === 'NOVA_V2_FEISTEL')) && !isSmallRange) {
             // 🔐⚡ WebGPU BLOK ARDIŞIK BİİJEKSİYON (FEISTEL-PRP / NOVA_V2_FEISTEL): Bloklar arası 4-tur Feistel permütasyonu (%0 tekrar)
             const blockSz = BigInt(Math.max(1, keysPerDisp)) * 16n;
             const numBlocks = rangeLen / blockSz;
@@ -2337,30 +2508,6 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                 const r128 = (x << 64n) | x2;
                 candidate = minK + ((rangeLen * r128) >> 128n);
             }
-        } else if ((stdStrat === 'CUSTOM_HEX' || stdRatio === -6.0) && cfg && cfg.customFocusHex) {
-            try {
-                const rawHex = BigInt('0x' + String(cfg.customFocusHex).replace(/^0x/i, ''));
-                const clamped = (rawHex >= minK && rawHex <= maxK) ? rawHex : (minK + (((rawHex - minK) % rangeLen + rangeLen) % rangeLen));
-                const spanBig = BigInt(keysPerDisp);
-                if (clamped >= minK + spanBig) {
-                    candidate = clamped - spanBig;
-                } else {
-                    candidate = minK + (((clamped - minK) + (rangeLen >> 1n)) % rangeLen);
-                }
-            } catch (_) { candidate = null; }
-        } else if (stdStrat === 'VAN_DER_CORPUT' || stdRatio === -4.0) {
-            const vdcIdx = Number((epoch * totalTabs * totalSlots) + (tabIdx * totalSlots) + gpuSlot + 1n);
-            const frac = BigInt(gpuVanDerCorput32(vdcIdx));
-            candidate = minK + ((rangeLen * frac) >> 32n);
-        } else if (stdStrat === 'WEYL_EPOCH' || stdRatio === -5.0) {
-            const wIdx = (epoch * totalTabs * totalSlots) + (tabIdx * totalSlots) + gpuSlot + 1n;
-            const frac = ((wIdx * GPU_PHI64) + (seed64 * 0xBF58476D1CE4E5B9n)) & 0xFFFFFFFFFFFFFFFFn;
-            candidate = minK + ((rangeLen * frac) >> 64n);
-        } else if (stdStrat === 'AUTO' || stdRatio === -1.0) {
-            const latFrac = (gpuSlot * 1000000n / totalSlots) + 100000n;
-            const eShift = BigInt(gpuVanDerCorput32(Number((epoch * totalTabs + tabIdx) & 0xFFFFFFFFn)));
-            const latOff = ((rangeLen * latFrac) / 1000000n + ((rangeLen * eShift) >> 36n)) % rangeLen;
-            candidate = minK + latOff;
         } else if (stdStrat === 'MSB9_EMP83' || stdRatio === -9.0) {
             // 🧬 83-Anahtar Ampirik Profili: Q10–Q90 (%13.7–%82.9) çekirdek bandı (%80) + tam uzay (%20) + MSB-9 (bit n-10 = 0) hizalama
             let h = (seed64 ^ 0x51A10583A9B7C3D1n ^ ((epoch + BigInt(Math.max(0, Number(dynStepOpt) || 0))) * GPU_PHI64) ^ ((tabIdx * totalSlots + gpuSlot) * 0x94D049BB133111EBn)) & 0xFFFFFFFFFFFFFFFFn;
@@ -3313,8 +3460,14 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                     this._syncDispAdv();
 
                     let targetIdx = 0;
+                    const allowPersistCursor = !(cfg && cfg.persistCkpt === false);
                     const targetCursorMap = new Map();
-                    this._cursorLoadInto(targetCursorMap); // önceki oturumlardan kayıtlı GPU konumları
+                    const targetScannedMap = new Map();
+                    const targetRangeLenMap = new Map();
+                    const wrappedTargetsSet = new Set();
+                    if (allowPersistCursor) {
+                        this._cursorLoadInto(targetCursorMap); // önceki oturumlardan kayıtlı GPU konumları
+                    }
                     if (!this._pageHideBound && typeof window !== 'undefined' && window.addEventListener) {
                         this._pageHideBound = true;
                         window.addEventListener('pagehide', () => { try { this._cursorFlush(true); } catch (_) {} });
@@ -3342,7 +3495,12 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                             : ((cfg && cfg.selectedAlgorithm) ? String(cfg.selectedAlgorithm) : 'AUTO');
                         this.activeAlgo = curGpuAlgo;
                         const iterCfg = isAutoAlgoMode ? Object.assign({}, cfg, { selectedAlgorithm: curGpuAlgo }) : cfg;
-                        const tgt = targets[targetIdx % targets.length];
+                        const curTgtSlot = targetIdx % targets.length;
+                        if (targets.length > 1 && wrappedTargetsSet.size > 0 && wrappedTargetsSet.size < targets.length && wrappedTargetsSet.has(curTgtSlot)) {
+                            targetIdx++;
+                            continue;
+                        }
+                        const tgt = targets[curTgtSlot];
                         this.activeTargetId = (tgt && tgt.id !== undefined) ? tgt.id : null;
                         this.activeTargetCount = targets.length;
                         let tStart = BigInt('0x' + (tgt.start || '1').replace(/^0x/i, ''));
@@ -3363,10 +3521,24 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                         } else if (cfg.isDualSliderActive && tEnd > tStart) {
                             const minStep = (typeof cfg.sliderMinStep === 'number' && cfg.sliderMinStep > 0) ? BigInt(Math.round(cfg.sliderMinStep)) : 0n;
                             const maxStep = (typeof cfg.sliderMaxStep === 'number' && cfg.sliderMaxStep < 1000000000000) ? BigInt(Math.round(cfg.sliderMaxStep)) : 1000000000000n;
-                            if (minStep > 0n || maxStep < 1000000000000n) {
+                            const sHex = cfg.sliderMinHex ? BigInt('0x' + String(cfg.sliderMinHex).replace(/^0x/i, '')) : null;
+                            const eHex = cfg.sliderMaxHex ? BigInt('0x' + String(cfg.sliderMaxHex).replace(/^0x/i, '')) : null;
+                            const microSpan = (sHex !== null && eHex !== null && eHex > sHex) ? (eHex - sHex) : 0n;
+                            if (sHex !== null && eHex !== null && sHex >= tStart && eHex <= tEnd && eHex > sHex) {
+                                tStart = sHex;
+                                tEnd = eHex;
+                            } else if (minStep > 0n || maxStep < 1000000000000n) {
                                 const spanAll = tEnd - tStart;
-                                const sMin = tStart + (spanAll * minStep) / 1000000000000n;
-                                const sMax = tStart + (spanAll * maxStep) / 1000000000000n;
+                                let sMin = tStart + (spanAll * minStep) / 1000000000000n;
+                                let sMax = tStart + (spanAll * maxStep) / 1000000000000n;
+                                if (sMax <= sMin || (maxStep - minStep <= 1n && microSpan > 0n && microSpan < (sMax - sMin))) {
+                                    if (microSpan > 0n) {
+                                        sMax = (sMin + microSpan <= tEnd) ? (sMin + microSpan) : tEnd;
+                                        if (sMax <= sMin) sMin = (sMax > tStart + microSpan) ? (sMax - microSpan) : tStart;
+                                    } else {
+                                        sMax = (sMin + 1n <= tEnd) ? (sMin + 1n) : tEnd;
+                                    }
+                                }
                                 if (sMax > sMin) {
                                     tStart = sMin;
                                     tEnd = sMax;
@@ -3423,7 +3595,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                             if (b > maxK) b = maxK;
                             return b;
                         };
-                        const stratTag = (cfg && cfg.stdBaseStrategy) ? String(cfg.stdBaseStrategy) : 'PURE_POS';
+                        const stratTag = (cfg && cfg.stdBaseStrategy) ? String(cfg.stdBaseStrategy) : 'START_0';
                         const rawAlgoInfo = resolveGpuAlgoMode(iterCfg);
                         const algoInfo = (isAutoAlgoMode && !rawAlgoInfo.isBlockJump)
                             ? { mode: 'FEISTEL_PRP', label: 'Oto Feistel-PRP Blok (P±iG)', isBlockJump: true, preferGlv: false }
@@ -3590,6 +3762,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                                 ? Math.min(targetBatch, Math.max(1, Math.ceil(Number(maxK - curBase + 1n) / keysPerDisp)))
                                 : targetBatch;
                         };
+                        if (!claimedBlock) {
+                            targetRangeLenMap.set(curTgtSlot, rangeLen);
+                        }
+                        let curTargetScanned = claimedBlock ? 0n : (targetScannedMap.get(curTgtSlot) || 0n);
 
                         let pending = null;
                         let inflightNext = null;
@@ -3607,8 +3783,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                             // Çift Tamponlama (Pipelining): GPU bir sonraki batch'i işlerken CPU mevcut batch'i okur!
                             let nextPending = null;
                             const preCheckNow = performance.now();
+                            const willFinishTargetOnPending = Boolean(!claimedBlock && (curTargetScanned + BigInt(pending.batchKeys)) >= rangeLen);
                             const canPipelineNext = useDoubleBuf && this.running && mySession === this._sessionId
                                 && anchorBase <= maxK
+                                && !willFinishTargetOnPending
                                 && dispatchesSinceReanchor < MAX_DISPATCHES_PER_ANCHOR
                                 && !(targets.length > 1 && (preCheckNow - targetSliceStartMs) >= multiPuzzleSliceMs)
                                 && !(isDynamicMode && !isSmallDynRange && (preCheckNow - dynAnchorStartMs) >= gpuDynDwellMs)
@@ -3689,12 +3867,41 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                             }
 
                             const lastKey = batchAnchor + BigInt(batchKeys - 1);
+                            let rangeProgFrac = 0;
+                            if (claimedBlock) {
+                                const nSup = claimedBlock.numSuperBlocks || 1n;
+                                const supRem = claimedBlock.superIdx % nSup;
+                                const inBlk = rangeLen > 0n ? Math.min(1, Number(((batchAnchor - minK + BigInt(batchKeys)) * 1000n) / rangeLen) / 1000) : 1;
+                                const baseFrac = claimedBlock.wrapped
+                                    ? Math.max(0.95, Number(((nSup - 1n) * 10000n) / nSup) / 10000)
+                                    : (Number((supRem * 10000n) / nSup) / 10000);
+                                const stepFrac = (nSup <= 1000000000n) ? (inBlk / Number(nSup)) : 0;
+                                rangeProgFrac = Math.min(0.999, Math.max(0, baseFrac + stepFrac));
+                            } else {
+                                curTargetScanned += BigInt(batchKeys);
+                                targetScannedMap.set(curTgtSlot, curTargetScanned);
+                                let sumFrac = 0;
+                                const tTotal = Math.max(1, targets.length);
+                                for (let ti = 0; ti < tTotal; ti++) {
+                                    if (wrappedTargetsSet.has(ti)) {
+                                        sumFrac += 1.0;
+                                    } else {
+                                        const sc = targetScannedMap.get(ti) || 0n;
+                                        const rl = targetRangeLenMap.get(ti) || 0n;
+                                        if (sc > 0n && rl > 0n) {
+                                            sumFrac += Math.min(1.0, Number((sc * 10000n) / rl) / 10000);
+                                        }
+                                    }
+                                }
+                                rangeProgFrac = Math.min(0.999, Math.max(0, sumFrac / tTotal));
+                            }
+                            this.rangeProgress = rangeProgFrac;
                             if (callbacks && typeof callbacks.onProgress === 'function') {
-                                callbacks.onProgress(effCheckedKeys, lastKey > maxK ? maxK : lastKey, this.gpuSpeed);
+                                callbacks.onProgress(effCheckedKeys, lastKey > maxK ? maxK : lastKey, this.gpuSpeed, rangeProgFrac);
                             }
 
-                            // Tamamlanan batch'in bitişini kalıcı kaydet (ortak kuyruk, dinamik mod ve küçük aralıklar hariç)
-                            if (!claimedBlock && !isDynamicMode && !isSmallRange) {
+                            // Tamamlanan batch'in bitişini kalıcı kaydet (ortak kuyruk, oto-zıplama, dinamik mod ve küçük aralıklar hariç)
+                            if (allowPersistCursor && !claimedBlock && !isDynamicMode && !isSmallRange) {
                                 let _nb = batchAnchor + BigInt(batchKeys);
                                 if (_nb > maxK) _nb = maxK;
                                 this._cursorNote(tgtCursorKey, _nb, wrappedToStart, startAtMid);
@@ -3704,27 +3911,41 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                             inflightNext = null;
 
                             if (!pending) {
-                                if (isSmallRange && anchorBase > maxK && startAtMid && !wrappedToStart) {
+                                const checkNowMs = performance.now();
+                                const hitRangeEnd = anchorBase > maxK;
+                                const hitTargetDone = (!claimedBlock && curTargetScanned >= rangeLen) || (claimedBlock && hitRangeEnd && Boolean(claimedBlock.wrapped));
+                                if (!hitTargetDone && isSmallRange && hitRangeEnd && startAtMid && !wrappedToStart) {
                                     wrappedToStart = true;
                                     anchorBase = sanitizeAnchorBase(minK);
                                     if (!(await this._fillAnchors(anchorBase, numThreads, mySession))) return;
                                 } else {
-                                    const checkNowMs = performance.now();
-                                    const hitRangeEnd = anchorBase > maxK;
                                     const hitReanchor = dispatchesSinceReanchor >= MAX_DISPATCHES_PER_ANCHOR;
                                     const hitSliceSwitch = (targets.length > 1 && (checkNowMs - targetSliceStartMs) >= multiPuzzleSliceMs);
                                     const hitDynDwell = Boolean(isDynamicMode && !isSmallDynRange && (checkNowMs - dynAnchorStartMs) >= gpuDynDwellMs);
                                     const hitAutoRotate = Boolean(isAutoAlgoMode && targets.length === 1 && !isDynamicMode && !isSmallDynRange && (checkNowMs - sliceStartMs) >= 15000);
-                                    if (hitRangeEnd || hitReanchor || hitSliceSwitch || hitDynDwell || hitAutoRotate) {
-                                        if (hitRangeEnd && !claimedBlock) {
-                                            this.wrapCount = (this.wrapCount || 0) + 1;
-                                            if (callbacks && typeof callbacks.onRangeWrap === 'function') {
-                                                try { callbacks.onRangeWrap(this.wrapCount, tgt); } catch (_) {}
+                                    if (hitTargetDone || hitRangeEnd || hitReanchor || hitSliceSwitch || hitDynDwell || hitAutoRotate) {
+                                        if (hitTargetDone) {
+                                            if (claimedBlock) {
+                                                this.wrapCount = (this.wrapCount || 0) + 1;
+                                                if (callbacks && typeof callbacks.onRangeWrap === 'function') {
+                                                    try { callbacks.onRangeWrap(this.wrapCount, tgt); } catch (_) {}
+                                                }
+                                            } else {
+                                                targetScannedMap.set(curTgtSlot, 0n);
+                                                wrappedTargetsSet.add(curTgtSlot);
+                                                if (wrappedTargetsSet.size >= targets.length) {
+                                                    wrappedTargetsSet.clear();
+                                                    this.wrapCount = (this.wrapCount || 0) + 1;
+                                                    if (callbacks && typeof callbacks.onRangeWrap === 'function') {
+                                                        try { callbacks.onRangeWrap(this.wrapCount, tgt); } catch (_) {}
+                                                    }
+                                                }
                                             }
                                         }
+                                        if (!this.running || mySession !== this._sessionId) return;
                                         if (claimedBlock) {
                                             // Ortak CPU+GPU kuyruğu: mevcut süper-blok bitti, dış döngüde sıradaki bloğu çek
-                                        } else if (activeAlgoBlockJump && (hitReanchor || hitRangeEnd)) {
+                                        } else if (activeAlgoBlockJump && (hitReanchor || hitRangeEnd || hitTargetDone)) {
                                             targetCursorMap.set(tgtCursorKey, {
                                                 anchorBase: null,
                                                 wrappedToStart: false,
@@ -3747,7 +3968,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                                                 sanitizeAnchorBase
                                             });
                                         }
-                                        if (targets.length > 1 && (hitSliceSwitch || hitRangeEnd)) {
+                                        if (targets.length > 1 && (hitSliceSwitch || hitRangeEnd || hitTargetDone)) {
                                             targetIdx++;
                                             targetSliceStartMs = checkNowMs;
                                         }
