@@ -148,13 +148,13 @@
 ## 5. Kanıt Torbası — SHA-256 Bütünlük Özetleri (İlk 16 Hane)
 
 ```text
-50bdcba16529e92c  index.html
-1fd499c81797e9c5  sirius_opencl_bridge.py
-08374a30a1cf61af  webgpu_engine.js
+9eee476e6fa9a5e2  index.html
+5f6c8887865975dd  sirius_opencl_bridge.py
+42cd2675620619cd  webgpu_engine.js
 8901cd53071290c3  nova_wasm_engine.js
 29a15a19f27378f9  kangaroo_engine.js
 655b83354757565d  alt_engines.js
-eaa574da98d80f0e  feistel_bayesian_engine.js
+2f563d0cd8194954  feistel_bayesian_engine.js
 dc0de0de303d9392  safe_sweep.html
 4397027042f421eb  sw.js
 898793fe798e8497  manifest.json
@@ -162,7 +162,7 @@ f3564e4af8614807  BASLAT.bat
 21c01a1923a98e58  all_160_puzzles.json
 0b692e243742e07c  solved_puzzles_data.json
 2acc7ca921ffcf4b  cozulen_bulmacalar_konumlari.txt
-7c5e69203b7dc5bd  README.md
+b13f72bd3e85bc27  README.md
 f7611ae913455fd9  CHANGELOG.md
 d97c840a8de6e75f  .gitignore
 d3fadde5aefa9b4c  LICENSE
