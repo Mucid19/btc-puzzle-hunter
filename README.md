@@ -4,7 +4,7 @@
 
 Zero-dependency **Bitcoin Puzzle Transaction** cryptanalysis & search suite powered by a **Native 64-Bit OpenCL Polaris GPU Bridge**, **WebGPU WGSL Compute Shaders**, **Custom `v128` SIMD WebAssembly (`NOVA-V2`)**, **Pollard's Kangaroo / Dual-Bank Mega-BSGS / GLV-6x Rho**, and a **0%-Collision Bayesian Space Tracker**.
 
-> Search engines run locally in the browser or on a loopback-only (`127.0.0.1`) OpenCL bridge — Windows, Linux, macOS, or mobile PWA. No CUDA SDK, npm toolchain, or pip packages required. Optional network features: balance lookups (`index.html`: blockchain.info, blockstream.info, mempool.space) and UTXO lookup + broadcast in `safe_sweep.html` (private keys never leave the device; only public addresses and the signed `rawHex` are sent).
+> Runs **100% offline / loopback-only** on Windows, Linux, macOS, or mobile PWA. No CUDA SDK, npm toolchain, or pip packages required.
 
 ---
 
@@ -46,7 +46,7 @@ Zero-dependency **Bitcoin Puzzle Transaction** cryptanalysis & search suite powe
   - **Steinhaus Golden-Ratio Prime Stride (`PRIME_WEYL`)**, **2-Adic Hilbert Curve (`HILBERT_2ADIC`)**, **Hybrid 2-Adic + 4-Round Feistel (`HYBRID_2ADIC_FEISTEL`)**, **Pure Feistel**, and **Van der Corput (`VDC2`)**.
 - **Interactive Space Heatmap:** Live block coverage map with **54 solved puzzle position overlays (`#30–#70`, `#75–#135`)**, Anti-Herding edge deferral, external pool range exclusion, and multi-tab `localStorage` merge protection.
 
-### 5. Anti-Bot Safe Sweep (`safe_sweep.html`)
+### 5. Offline Anti-Bot Safe Sweep (`safe_sweep.html`)
 - **Zero-Dependency Standalone Air-Gap HTML:** Double-click `safe_sweep.html` directly in your browser (no server needed).
 - **Streamlined 3-Step Flow:** Paste discovered private key (Hex/WIF) → enter your destination Bitcoin address (`bc1q...`, `bc1p...`, `1...`, `3...`) → sign locally with **RFC 6979 deterministic ECDSA + BIP-62/146 Low-S + strict BIP-66 DER** (with mandatory manual `ONAYLA` guard if fee > 10%) and submit directly to **MARA Slipstream** private mempool (use manual UTXO JSON paste for true air-gap OpSec).
 
@@ -83,10 +83,10 @@ If you ever discover a private key for an active Bitcoin Puzzle, **never broadca
 | `feistel_bayesian_engine.js` | 0%-collision distributors (`PRIME_WEYL`, `HILBERT_2ADIC`, `FEISTEL`, `VDC2`), heatmap & DP planner |
 | `kangaroo_engine.js` | Pollard's Kangaroo `O(√N)` browser/worker solver engine |
 | `alt_engines.js` | Browser BSGS + Bloom (cached Baby-Table), Multi-Target Rho, and GLV-6x engines |
-| `safe_sweep.html` | Standalone Anti-Bot Safe Sweep tool (local RFC 6979 / BIP-66 DER signing → MARA Slipstream broadcast; needs network for UTXO lookup and broadcast) |
+| `safe_sweep.html` | Standalone offline Anti-Bot Safe Sweep tool (RFC 6979 / BIP-66 DER → MARA Slipstream) |
 | `all_160_puzzles.json` | All 160 Bitcoin Puzzle addresses, bit ranges, and status (`83 SOLVED` / `77 UNSOLVED`) |
 | `solved_puzzles_data.json` | Verified private keys & normalized positions for 54 solved puzzles (`#30–#70`, `#75–#135`) |
-| `sw.js` / `manifest.json` | Offline PWA Service Worker (`btc-puzzle-v254`, `no-store` network-first, `/api/` bypassed) |
+| `sw.js` / `manifest.json` | Offline PWA Service Worker (`btc-puzzle-v254-r2`, `no-store` network-first, `/api/` bypassed) |
 | `BASLAT.bat` | One-click Windows launcher (`python -B sirius_opencl_bridge.py 8000`) |
 | `KONTROL_LISTESI.md` | **X-Files Verification Dossier (`#X-3333M`)** — live test matrix, limits & SHA-256 manifest |
 | `CHANGELOG.md` | Complete release history through `v254` |
