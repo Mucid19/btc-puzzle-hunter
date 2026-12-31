@@ -1,4 +1,4 @@
-const CACHE_NAME = 'btc-puzzle-v254-r2';
+const CACHE_NAME = 'btc-puzzle-v254-r8';
 const ASSETS = [
   './',
   './index.html',

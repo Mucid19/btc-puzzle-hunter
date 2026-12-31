@@ -40,7 +40,7 @@
     <script src="kangaroo_engine.js?v=v48"></script>
     <script src="webgpu_engine.js?v=v254.1"></script>
     <script src="alt_engines.js?v=v8"></script>
-    <script src="feistel_bayesian_engine.js?v=v6"></script>
+    <script src="feistel_bayesian_engine.js?v=v8"></script>
     <script src="nova_wasm_engine.js?v=v11"></script>
     <style>
         :root {
@@ -1519,12 +1519,12 @@
 
             <!-- ⏱️ Süre Bazlı Daraltma (Aktif Motor Hızına Göre) -->
             <div style="display:flex; flex-direction:column; gap:3px;">
-                <span style="font-size:9.5px; color:#34d399; font-weight:700;">⏱️ Süreye Göre Daralt (Kanguru / Mega-BSGS / Std):</span>
+                <span style="font-size:9.5px; color:#34d399; font-weight:700;">⏱️ Süreye Göre Daralt (Kanguru / Mega-BSGS / Std): <span id="narrowDurSelLbl" style="color:#fde68a; font-weight:800;"></span></span>
                 <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:3px;">
-                    <button type="button" class="mini-preset-pill" onclick="narrowSliderToDuration(10, 'AUTO', true)" title="Aktif motor hızına göre ~10 sn'lik pencereye daralt (Kanguru ~2^61.6)" style="color:#6ee7b7; border-color:#059669; background:#064e3b;">⚡ 10 sn</button>
-                    <button type="button" class="mini-preset-pill" onclick="narrowSliderToDuration(60, 'AUTO', true)" title="Aktif motor hızına göre ~1 dk'lık pencereye daralt (Kanguru ~2^66.8 · Mega-BSGS ~2^65.4)" style="color:#a7f3d0; border-color:#10b981; background:#065f46; font-weight:bold;">⏱️ 1 dk</button>
-                    <button type="button" class="mini-preset-pill" onclick="narrowSliderToDuration(300, 'AUTO', true)" title="Aktif motor hızına göre ~5 dk'lık pencereye daralt (Kanguru ~2^71.4)" style="color:#6ee7b7; border-color:#059669; background:#064e3b;">⏱️ 5 dk</button>
-                    <button type="button" class="mini-preset-pill" onclick="narrowSliderToDuration(3600, 'AUTO', true)" title="Aktif motor hızına göre ~1 saatlik pencereye daralt (Kanguru ~2^78.6)" style="color:#6ee7b7; border-color:#059669; background:#064e3b;">⏱️ 1 sa</button>
+                    <button type="button" class="mini-preset-pill narrow-dur-pill" data-dur="10" onclick="narrowSliderToDuration(10, 'AUTO', true)" title="Aktif motor hızına göre ~10 sn'lik pencereye daralt (Kanguru ~2^61.6)" style="color:#6ee7b7; border-color:#059669; background:#064e3b;">⚡ 10 sn</button>
+                    <button type="button" class="mini-preset-pill narrow-dur-pill" data-dur="60" onclick="narrowSliderToDuration(60, 'AUTO', true)" title="Aktif motor hızına göre ~1 dk'lık pencereye daralt (Kanguru ~2^66.8 · Mega-BSGS ~2^65.4)" style="color:#a7f3d0; border-color:#10b981; background:#065f46; font-weight:bold;">⏱️ 1 dk</button>
+                    <button type="button" class="mini-preset-pill narrow-dur-pill" data-dur="300" onclick="narrowSliderToDuration(300, 'AUTO', true)" title="Aktif motor hızına göre ~5 dk'lık pencereye daralt (Kanguru ~2^71.4)" style="color:#6ee7b7; border-color:#059669; background:#064e3b;">⏱️ 5 dk</button>
+                    <button type="button" class="mini-preset-pill narrow-dur-pill" data-dur="3600" onclick="narrowSliderToDuration(3600, 'AUTO', true)" title="Aktif motor hızına göre ~1 saatlik pencereye daralt (Kanguru ~2^78.6)" style="color:#6ee7b7; border-color:#059669; background:#064e3b;">⏱️ 1 sa</button>
                 </div>
             </div>
 
@@ -1752,10 +1752,9 @@
                     <div id="groupAutoSliderSpeed" class="auto-slider-speed-group" style="flex:0 0 auto; padding:2px 4px; gap:4px;">
                         <input type="number" id="autoSliderTimeVal" min="0.2" max="9999" step="any" value="10" onchange="onAutoSliderTimeChange(false)" oninput="onAutoSliderTimeChange(true)" title="Kaydıraç Adım Süresi (en düşük 0.2 sn / 200 ms)" style="width:46px; height:20px; background:#0f172a; color:#38bdf8; border:1px solid #334155; border-radius:4px; font-size:11px; font-family:monospace; font-weight:bold; text-align:center; padding:0 4px; outline:none; box-sizing:border-box;">
                         <span id="autoSliderAutoProg" title="Oto (Bitince Zıpla): Seçili pencere %100 tarandığında (Kanguru/Rho: 2.0×√W) anında sonraki bloğa sıçrar" style="display:none; width:46px; height:20px; background:#0f172a; color:#34d399; border:1px solid #334155; border-radius:4px; font-size:11px; font-family:monospace; font-weight:bold; align-items:center; justify-content:center; box-sizing:border-box; user-select:none;">Oto</span>
-                        <select id="autoSliderTimeUnit" onchange="onAutoSliderTimeChange(false)" title="Zaman Birimi (Oto: Bitince Zıpla / ms / sn / dk / sa)" style="width:46px; height:20px; background:#0f172a; color:#e2e8f0; border:1px solid #334155; border-radius:4px; font-size:11px; font-family:monospace; padding:0 2px; outline:none; cursor:pointer; box-sizing:border-box;">
-                            <option value="AUTO" title="Pencere taraması bitince otomatik zıpla">Oto</option>
-                            <option value="1">ms</option>
-                            <option value="1000" selected>sn</option>
+                        <select id="autoSliderTimeUnit" onchange="onAutoSliderTimeChange(false)" title="Zaman Birimi (Oto: Bitince Zıpla / sn / dk / sa)" style="width:46px; height:20px; background:#0f172a; color:#e2e8f0; border:1px solid #334155; border-radius:4px; font-size:11px; font-family:monospace; padding:0 2px; outline:none; cursor:pointer; box-sizing:border-box;">
+                            <option value="AUTO" selected title="Pencere taraması bitince otomatik zıpla">Oto</option>
+                            <option value="1000">sn</option>
                             <option value="60000">dk</option>
                             <option value="3600000">sa</option>
                         </select>
@@ -2314,6 +2313,7 @@ function updateSliderUI() {
 
 function onHexSliderChange(type) {
     if (isSliderSyncBusy) return;
+    _narrowUserDisabled = true;
     if (typeof _activeNarrowDurationSec !== 'undefined' && _activeNarrowDurationSec !== null) {
         _activeNarrowDurationSec = null;
         if (typeof _userPinnedMicroSpan !== 'undefined') _userPinnedMicroSpan = null;
@@ -2651,8 +2651,51 @@ let _autoFinishWarnedWideKey = '';
 let _autoFinishLegacyBridgeNotified = false;
 let _userPinnedMicroSpan = null;
 let _activeNarrowDurationSec = null;
+// ⏱️ Seçili süre (varsayılan 10 sn, kalıcı) ve kullanıcı bilinçli olarak daraltmayı kapattı mı?
+let _selectedNarrowDurationSec = (function () {
+    try { const v = Number(localStorage.getItem('sirius_narrow_dur')); if ([10, 60, 300, 3600].indexOf(v) >= 0) return v; } catch (_) {}
+    return 10;
+})();
+let _narrowUserDisabled = false;
+(function () {
+    const initPills = () => { try { updateDurationNarrowBtnStyle(); } catch (_) {} };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initPills);
+    else setTimeout(initPills, 0);
+})();
+
+function updateNarrowDurationPills() {
+    const applied = (_activeNarrowDurationSec && _activeNarrowDurationSec > 0) ? _activeNarrowDurationSec : null;
+    const sel = applied || (_narrowUserDisabled ? null : _selectedNarrowDurationSec);
+    document.querySelectorAll('.narrow-dur-pill').forEach((p) => {
+        if (p.dataset.origStyle === undefined) p.dataset.origStyle = p.getAttribute('style') || '';
+        if (p.dataset.origText === undefined) p.dataset.origText = p.textContent.trim();
+        const isSel = (sel !== null && Number(p.dataset.dur) === sel);
+        p.setAttribute('style', p.dataset.origStyle);
+        p.classList.toggle('active', isSel);
+        if (isSel) {
+            p.style.background = applied ? '#10b981' : '#065f46';
+            p.style.color = '#ffffff';
+            p.style.borderColor = applied ? '#fde68a' : '#34d399';
+            p.style.borderStyle = applied ? 'solid' : 'dashed';
+            p.style.boxShadow = applied ? '0 0 10px rgba(16,185,129,0.9)' : 'none';
+            p.style.fontWeight = '800';
+            p.textContent = p.dataset.origText;
+        } else {
+            p.textContent = p.dataset.origText;
+        }
+    });
+    const lbl = document.getElementById('narrowDurSelLbl');
+    if (lbl) {
+        lbl.textContent = '';
+        const unitSel = document.getElementById('autoSliderTimeUnit');
+        if (unitSel && unitSel.value !== 'AUTO') {
+            lbl.textContent = '⚠️ Zaman birimi sabit saat: pencere dolunca değil her ' + (document.getElementById('autoSliderTimeVal') || { value: '?' }).value + ' ' + unitSel.options[unitSel.selectedIndex].text + ' zıplar → birimi "Oto" yapın';
+        }
+    }
+}
 
 function updateDurationNarrowBtnStyle() {
+    if (typeof updateNarrowDurationPills === 'function') { try { updateNarrowDurationPills(); } catch (_) {} }
     const btn = document.getElementById('btnNarrow1Min');
     if (!btn) return;
     const isOn = Boolean(_activeNarrowDurationSec && _activeNarrowDurationSec > 0);
@@ -2677,6 +2720,7 @@ function updateDurationNarrowBtnStyle() {
 function toggleDurationNarrowBtn() {
     if (_activeNarrowDurationSec && _activeNarrowDurationSec > 0) {
         _activeNarrowDurationSec = null;
+        _narrowUserDisabled = true;
         _userPinnedMicroSpan = null;
         _autoFinishWarnedWideKey = '';
         const bounds = (typeof getHexTargetBounds === 'function') ? getHexTargetBounds() : null;
@@ -2715,7 +2759,7 @@ function toggleDurationNarrowBtn() {
         }
         return;
     }
-    narrowSliderToDuration(10, 'AUTO', false);
+    narrowSliderToDuration(_selectedNarrowDurationSec || 10, 'AUTO', false);
 }
 
 const AUTO_SLIDER_SPEEDS = {
@@ -2833,6 +2877,29 @@ function resetAutoFinishWindowProgress() {
     syncAutoSliderTimeInputVisibility(0);
 }
 
+// ⏱️ Oto (Bitince Zıpla): Seçili süre penceresi her zaman geçerli olsun.
+// - Süre hiç uygulanmamışsa (başlangıç, bulmaca değişimi, kırpma sıfırlama) seçili süreyi (varsayılan 10 sn) uygular.
+// - Pencere basılma anındaki tahmini hızla hesaplandığından, canlı hız belirgin değiştiyse pencereyi canlı hıza göre yeniden ayarlar.
+function ensureSelectedDurationWindow(allowRefit) {
+    try {
+        if (_narrowUserDisabled || !isAutoSliderOnFinishMode()) return;
+        if (typeof isSliderSyncBusy !== 'undefined' && isSliderSyncBusy) return;
+        const dur = (_activeNarrowDurationSec && _activeNarrowDurationSec > 0) ? _activeNarrowDurationSec : _selectedNarrowDurationSec;
+        if (!(dur > 0)) return;
+        if (!_activeNarrowDurationSec) {
+            narrowSliderToDuration(dur, 'AUTO', false);
+            return;
+        }
+        if (!allowRefit) return;
+        if (typeof sliderMinHex !== 'bigint' || typeof sliderMaxHex !== 'bigint' || sliderMaxHex <= sliderMinHex) return;
+        const win = computeEngineWindowForDuration(dur, { mode: 'AUTO' });
+        const cur = sliderMaxHex - sliderMinHex;
+        if (!win || typeof win.span !== 'bigint' || win.span <= 0n) return;
+        const ratio = Number((cur * 1000n) / win.span) / 1000;
+        if (ratio < 0.6 || ratio > 1.7) narrowSliderToDuration(dur, 'AUTO', false);
+    } catch (_) {}
+}
+
 function onEngineRangeCompleted(reason = 'EXACT_100', meta = null) {
     if (typeof isRunning === 'undefined' || !isRunning || !isAutoSliderActive || !isAutoSliderOnFinishMode()) return false;
     const now = Date.now();
@@ -2848,6 +2915,7 @@ function onEngineRangeCompleted(reason = 'EXACT_100', meta = null) {
         return true;
     }
     _lastAutoFinishJumpAt = now;
+    ensureSelectedDurationWindow(true);
     resetAutoFinishWindowProgress();
     stepAutoSlider();
     return true;
@@ -2936,6 +3004,7 @@ function onAutoSliderTimeChange(isTyping = false) {
         localStorage.setItem('sirius_slider_time_unit', String(info.unit));
     } catch (_) {}
     syncAutoSliderTimeInputVisibility();
+    try { updateNarrowDurationPills(); } catch (_) {}
     if (isAutoSliderActive) {
         autoSliderSpeed = 'CUSTOM';
         if (typeof isRunning !== 'undefined' && isRunning) {
@@ -2973,12 +3042,27 @@ function onAutoSliderTimeChange(isTyping = false) {
         const savedUnit = localStorage.getItem('sirius_slider_time_unit');
         const valEl = document.getElementById('autoSliderTimeVal');
         const unitEl = document.getElementById('autoSliderTimeUnit');
-        if (unitEl && (savedUnit === 'AUTO' || savedUnit === '1' || savedUnit === '1000' || savedUnit === '60000' || savedUnit === '3600000')) unitEl.value = savedUnit;
+        if (unitEl && (savedUnit === 'AUTO' || savedUnit === '1000' || savedUnit === '60000' || savedUnit === '3600000')) unitEl.value = savedUnit;
+        // "ms" birimi kaldırıldı: eski kayıt varsa Oto'ya çevir (ms cinsinden kayıtlı değer sn olarak yanlış yorumlanmasın)
+        if (unitEl && savedUnit === '1') {
+            unitEl.value = 'AUTO';
+            localStorage.setItem('sirius_slider_time_unit', 'AUTO');
+            localStorage.setItem('sirius_slider_time_val', '10');
+        }
+        // Tek seferlik geçiş: eski varsayılan "sn" sabit saattir (pencere dolsa da dolmasa da her N sn zıplar) -> Oto (Bitince Zıpla)
+        if (unitEl && localStorage.getItem('sirius_unit_migr_oto1') !== '1') {
+            localStorage.setItem('sirius_unit_migr_oto1', '1');
+            if (!savedUnit || savedUnit === '1000') {
+                unitEl.value = 'AUTO';
+                localStorage.setItem('sirius_slider_time_unit', 'AUTO');
+            }
+        }
         const restoredMin = (unitEl && unitEl.value === '1') ? 200 : ((unitEl && (unitEl.value === '1000' || unitEl.value === 'AUTO')) ? 0.2 : 0.05);
-        const parsedSavedVal = savedVal ? parseFloat(String(savedVal).replace(',', '.')) : NaN;
+        const parsedSavedVal = (savedUnit === '1') ? 10 : (savedVal ? parseFloat(String(savedVal).replace(',', '.')) : NaN);
         if (valEl && !isNaN(parsedSavedVal)) valEl.value = String(Math.max(restoredMin, Math.min(9999, parsedSavedVal)));
         getCustomAutoSliderMs();
         syncAutoSliderTimeInputVisibility();
+        try { updateNarrowDurationPills(); } catch (_) {}
     } catch (_) {}
 })();
 
@@ -3473,6 +3557,7 @@ function startAutoSliderTimer() {
     const timing = getAutoSliderIntervalAndStep();
     if (timing.isAutoFinish) {
         currentAutoSliderIntervalMs = 0;
+        ensureSelectedDurationWindow(true);
         resetAutoFinishWindowProgress();
         checkAutoFinishWindowSafety(false);
         return;
@@ -4138,6 +4223,11 @@ function narrowSliderToDuration(durationSec = 10, modeOverride = 'AUTO', fromPop
 
     _userPinnedMicroSpan = clampedFull ? null : ((newMax > newMin) ? (newMax - newMin) : 1n);
     _activeNarrowDurationSec = clampedFull ? null : Math.max(0.2, Number(durationSec) || 10);
+    _narrowUserDisabled = false;
+    if ([10, 60, 300, 3600].indexOf(Number(durationSec)) >= 0) {
+        _selectedNarrowDurationSec = Number(durationSec);
+        try { localStorage.setItem('sirius_narrow_dur', String(_selectedNarrowDurationSec)); } catch (_) {}
+    }
     _autoFinishWarnedWideKey = '';
     if (typeof updateDurationNarrowBtnStyle === 'function') updateDurationNarrowBtnStyle();
     if (typeof resetAutoFinishWindowProgress === 'function') resetAutoFinishWindowProgress();

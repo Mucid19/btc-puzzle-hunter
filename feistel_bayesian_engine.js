@@ -713,7 +713,7 @@
     <button type="button" id="btnBayesClose" style="background:#1e293b;color:#cbd5e1;border:1px solid #334155;border-radius:8px;padding:5px 11px;cursor:pointer;font-size:12px;font-weight:700;">✕ Kapat</button>
   </div>
 
-  <div id="bayesKpiGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin-bottom:12px;"></div>
+  <div id="bayesKpiGrid" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:12px;"></div>
 
   <div style="background:#090f1f;border:1px solid #1e293b;border-radius:10px;padding:10px;margin-bottom:12px;">
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:6px;">
@@ -986,9 +986,9 @@
             { l: 'Zıplama', v: jumpTxt, c: '#fbbf24' }
         ];
         document.getElementById('bayesKpiGrid').innerHTML = kpis.map(k =>
-            `<div style="background:#131c31;border:1px solid #1e293b;border-radius:8px;padding:8px 10px;">
-               <div style="font-size:10px;color:#94a3b8;text-transform:uppercase;">${k.l}</div>
-               <div style="font-size:14.5px;font-weight:700;color:${k.c};margin-top:2px;">${k.v}</div>
+            `<div style="background:#131c31;border:1px solid #1e293b;border-radius:7px;padding:4px 7px;line-height:1.25;min-width:0;overflow:hidden;" title="${k.l}: ${k.v}">
+               <div style="font-size:9px;color:#94a3b8;text-transform:uppercase;">${k.l}</div>
+               <div style="font-size:12.5px;font-weight:700;color:${k.c};margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${k.v}</div>
              </div>`
         ).join('');
 

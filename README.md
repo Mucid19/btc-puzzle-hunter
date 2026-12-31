@@ -86,7 +86,7 @@ If you ever discover a private key for an active Bitcoin Puzzle, **never broadca
 | `safe_sweep.html` | Standalone offline Anti-Bot Safe Sweep tool (RFC 6979 / BIP-66 DER → MARA Slipstream) |
 | `all_160_puzzles.json` | All 160 Bitcoin Puzzle addresses, bit ranges, and status (`83 SOLVED` / `77 UNSOLVED`) |
 | `solved_puzzles_data.json` | Verified private keys & normalized positions for 54 solved puzzles (`#30–#70`, `#75–#135`) |
-| `sw.js` / `manifest.json` | Offline PWA Service Worker (`btc-puzzle-v254-r2`, `no-store` network-first, `/api/` bypassed) |
+| `sw.js` / `manifest.json` | Offline PWA Service Worker (`btc-puzzle-v254-r8`, `no-store` network-first, `/api/` bypassed) |
 | `BASLAT.bat` | One-click Windows launcher (`python -B sirius_opencl_bridge.py 8000`) |
 | `KONTROL_LISTESI.md` | **X-Files Verification Dossier (`#X-3333M`)** — live test matrix, limits & SHA-256 manifest |
 | `CHANGELOG.md` | Complete release history through `v254` |
