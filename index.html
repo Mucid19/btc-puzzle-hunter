@@ -1329,18 +1329,19 @@
             }
             #gpuIntensitySelect {
                 font-size: 8px !important;
-                max-width: 44px !important;
+                width: 40px !important;
+                max-width: 40px !important;
                 padding: 0 1px !important;
                 height: 20px !important;
             }
             .row-hw-prefix > .hw-prefix-right {
                 flex: 1 1 auto !important;
-                max-width: 112px !important;
+                max-width: 144px !important;
                 min-width: 0 !important;
             }
             .row-hw-prefix #blockPrefix {
-                max-width: 100% !important;
-                width: 100% !important;
+                max-width: 76px !important;
+                width: auto !important;
                 height: 24px !important;
                 padding: 1px 2px !important;
                 gap: 1px !important;
@@ -1467,14 +1468,6 @@
 
         <!-- 🎯 HASSAS KAYDIRAÇ ARALIĞI GİRİŞ POPOVER'I -->
         <div id="popManualRange" onclick="event.stopPropagation()" style="display:none; position:fixed; z-index:999999; width:286px; background:#0b1320; border:1.5px solid #0284c7; box-shadow:0 12px 28px rgba(0,0,0,0.85), 0 0 16px rgba(2,132,199,0.35); border-radius:8px; padding:8px 10px; flex-direction:column; gap:6px; font-family:sans-serif; box-sizing:border-box;">
-            <!-- Başlık -->
-            <div style="display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #1e293b; padding-bottom:5px;">
-                <span style="font-size:11px; font-weight:bold; color:#38bdf8; display:flex; align-items:center; gap:4px;">
-                    🎯 Kaydıraç Aralığı (% Girin)
-                </span>
-                <button type="button" onclick="closeManualRangePopover()" style="background:transparent; border:none; color:#94a3b8; font-size:13px; font-weight:bold; cursor:pointer; line-height:1; padding:0 3px;" title="Kapat">✕</button>
-            </div>
-
             <!-- Giriş Alanları -->
             <div style="display:flex; align-items:center; gap:4px;">
                 <div style="display:flex; align-items:center; background:#1e293b; border:1px solid #334155; border-radius:4px; padding:2px 5px; flex:1;">
@@ -1493,12 +1486,12 @@
             <div style="display:flex; flex-direction:column; gap:3px;">
                 <span style="font-size:9.5px; color:#38bdf8; font-weight:700;">❄️ Hiç Çözüm Olmayan 6 Boşluk (54 Puzzle):</span>
                 <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:3px;">
-                    <button type="button" class="mini-preset-pill" onclick="applyManualRangePreset(51.49, 62.20)" title="1. En Büyük Boşluk: %51.49 – %62.20 (Genişlik: %10.71 | #115 ile #130 arası)" style="color:#38bdf8; border-color:#0284c7; background:#0c4a6e; font-weight:bold;">#1 %51.5-62.2</button>
-                    <button type="button" class="mini-preset-pill" onclick="applyManualRangePreset(0.72, 6.94)" title="2. Boşluk: %0.72 – %6.94 (Genişlik: %6.22)" style="color:#7dd3fc; border-color:#0369a1; background:#082f49;">#2 %0.72-6.94</button>
-                    <button type="button" class="mini-preset-pill" onclick="applyManualRangePreset(87.25, 91.85)" title="3. Boşluk: %87.25 – %91.85 (Genişlik: %4.60)" style="color:#7dd3fc; border-color:#0369a1; background:#082f49;">#3 %87.3-91.9</button>
-                    <button type="button" class="mini-preset-pill" onclick="applyManualRangePreset(82.89, 87.25)" title="4. Boşluk: %82.89 – %87.25 (Genişlik: %4.36)" style="color:#7dd3fc; border-color:#0369a1; background:#082f49;">#4 %82.9-87.3</button>
-                    <button type="button" class="mini-preset-pill" onclick="applyManualRangePreset(71.21, 75.13)" title="5. Boşluk: %71.21 – %75.13 (Genişlik: %3.92 | #135 ile #44 arası)" style="color:#7dd3fc; border-color:#0369a1; background:#082f49;">#5 %71.2-75.1</button>
-                    <button type="button" class="mini-preset-pill" onclick="applyManualRangePreset(19.32, 22.73)" title="6. Boşluk: %19.32 – %22.73 (Genişlik: %3.41 | #75 ile #56 arası)" style="color:#7dd3fc; border-color:#0369a1; background:#082f49;">#6 %19.3-22.7</button>
+                    <button type="button" class="mini-preset-pill" onclick="applyManualRangePreset(51.49, 62.20)" title="1. En Büyük Boşluk: %51.49 – %62.20 (Genişlik: %10.71 | #115 ile #130 arası)" style="color:#38bdf8; border-color:#0284c7; background:#0c4a6e; font-weight:bold;">%51.5-62.2</button>
+                    <button type="button" class="mini-preset-pill" onclick="applyManualRangePreset(0.72, 6.94)" title="2. Boşluk: %0.72 – %6.94 (Genişlik: %6.22)" style="color:#7dd3fc; border-color:#0369a1; background:#082f49;">%0.72-6.94</button>
+                    <button type="button" class="mini-preset-pill" onclick="applyManualRangePreset(87.25, 91.85)" title="3. Boşluk: %87.25 – %91.85 (Genişlik: %4.60)" style="color:#7dd3fc; border-color:#0369a1; background:#082f49;">%87.3-91.9</button>
+                    <button type="button" class="mini-preset-pill" onclick="applyManualRangePreset(82.89, 87.25)" title="4. Boşluk: %82.89 – %87.25 (Genişlik: %4.36)" style="color:#7dd3fc; border-color:#0369a1; background:#082f49;">%82.9-87.3</button>
+                    <button type="button" class="mini-preset-pill" onclick="applyManualRangePreset(71.21, 75.13)" title="5. Boşluk: %71.21 – %75.13 (Genişlik: %3.92 | #135 ile #44 arası)" style="color:#7dd3fc; border-color:#0369a1; background:#082f49;">%71.2-75.1</button>
+                    <button type="button" class="mini-preset-pill" onclick="applyManualRangePreset(19.32, 22.73)" title="6. Boşluk: %19.32 – %22.73 (Genişlik: %3.41 | #75 ile #56 arası)" style="color:#7dd3fc; border-color:#0369a1; background:#082f49;">%19.3-22.7</button>
                 </div>
             </div>
 
@@ -1510,21 +1503,22 @@
                     <button type="button" class="mini-preset-pill" onclick="applyManualRangePreset(0, 100)" title="Tam Uzay (%0 - %100)">🌐 Tam Uzay (%0-100)</button>
                 </div>
                 <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:3px;">
-                    <button type="button" class="mini-preset-pill" onclick="applyManualRangePreset(0, 25)" title="Q1 (1. Çeyrek: 12 Çözüm / %22.2)">Q1 %0-25</button>
-                    <button type="button" class="mini-preset-pill" onclick="applyManualRangePreset(25, 50)" title="Q2 (2. Çeyrek: 15 Çözüm / %27.8)">Q2 %25-50</button>
-                    <button type="button" class="mini-preset-pill" onclick="applyManualRangePreset(50, 75)" title="Q3 (3. Çeyrek: 13 Çözüm / %24.1)">Q3 %50-75</button>
-                    <button type="button" class="mini-preset-pill" onclick="applyManualRangePreset(75, 100)" title="Q4 (4. Çeyrek: 14 Çözüm / %25.9)">Q4 %75-100</button>
+                    <button type="button" class="mini-preset-pill" onclick="applyManualRangePreset(0, 25)" title="Q1 (1. Çeyrek: 12 Çözüm / %22.2)">%0-25</button>
+                    <button type="button" class="mini-preset-pill" onclick="applyManualRangePreset(25, 50)" title="Q2 (2. Çeyrek: 15 Çözüm / %27.8)">%25-50</button>
+                    <button type="button" class="mini-preset-pill" onclick="applyManualRangePreset(50, 75)" title="Q3 (3. Çeyrek: 13 Çözüm / %24.1)">%50-75</button>
+                    <button type="button" class="mini-preset-pill" onclick="applyManualRangePreset(75, 100)" title="Q4 (4. Çeyrek: 14 Çözüm / %25.9)">%75-100</button>
                 </div>
             </div>
 
-            <!-- ⏱️ Süre Bazlı Daraltma (Aktif Motor Hızına Göre) -->
+            <!-- 🔢 Bit Bazlı Daraltma (19/38/57/76 bit + özel bit girişi) -->
             <div style="display:flex; flex-direction:column; gap:3px;">
-                <span style="font-size:9.5px; color:#34d399; font-weight:700;">⏱️ Süreye Göre Daralt (Kanguru / Mega-BSGS / Std): <span id="narrowDurSelLbl" style="color:#fde68a; font-weight:800;"></span></span>
-                <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:3px;">
-                    <button type="button" class="mini-preset-pill narrow-dur-pill" data-dur="10" onclick="narrowSliderToDuration(10, 'AUTO', true)" title="Aktif motor hızına göre ~10 sn'lik pencereye daralt (Kanguru ~2^61.6)" style="color:#6ee7b7; border-color:#059669; background:#064e3b;">⚡ 10 sn</button>
-                    <button type="button" class="mini-preset-pill narrow-dur-pill" data-dur="60" onclick="narrowSliderToDuration(60, 'AUTO', true)" title="Aktif motor hızına göre ~1 dk'lık pencereye daralt (Kanguru ~2^66.8 · Mega-BSGS ~2^65.4)" style="color:#a7f3d0; border-color:#10b981; background:#065f46; font-weight:bold;">⏱️ 1 dk</button>
-                    <button type="button" class="mini-preset-pill narrow-dur-pill" data-dur="300" onclick="narrowSliderToDuration(300, 'AUTO', true)" title="Aktif motor hızına göre ~5 dk'lık pencereye daralt (Kanguru ~2^71.4)" style="color:#6ee7b7; border-color:#059669; background:#064e3b;">⏱️ 5 dk</button>
-                    <button type="button" class="mini-preset-pill narrow-dur-pill" data-dur="3600" onclick="narrowSliderToDuration(3600, 'AUTO', true)" title="Aktif motor hızına göre ~1 saatlik pencereye daralt (Kanguru ~2^78.6)" style="color:#6ee7b7; border-color:#059669; background:#064e3b;">⏱️ 1 sa</button>
+                <span style="font-size:9.5px; color:#38bdf8; font-weight:700;">🔢 Bit Daralt (2<sup>N</sup>):</span>
+                <div style="display:grid; grid-template-columns:repeat(5, 1fr); gap:3px;">
+                    <button type="button" class="mini-preset-pill narrow-bit-pill" data-bits="19" onclick="narrowSliderToBits(19)" title="Pencereyi 19 bit daralt (2^19 = 524.288 anahtar)" style="color:#fde68a; border-color:#d97706; background:#78350f;">19 bit</button>
+                    <button type="button" class="mini-preset-pill narrow-bit-pill" data-bits="38" onclick="narrowSliderToBits(38)" title="Pencereyi 38 bit daralt (2^38 anahtar)" style="color:#6ee7b7; border-color:#059669; background:#064e3b;">38 bit</button>
+                    <button type="button" class="mini-preset-pill narrow-bit-pill" data-bits="57" onclick="narrowSliderToBits(57)" title="Pencereyi 57 bit daralt (2^57 anahtar)" style="color:#a7f3d0; border-color:#10b981; background:#065f46; font-weight:bold;">57 bit</button>
+                    <button type="button" class="mini-preset-pill narrow-bit-pill" data-bits="76" onclick="narrowSliderToBits(76)" title="Pencereyi 76 bit daralt (2^76 anahtar)" style="color:#6ee7b7; border-color:#059669; background:#064e3b;">76 bit</button>
+                    <input type="number" id="inpCustomNarrowBits" min="1" max="256" step="1" placeholder="Bit" title="Özel bit sayısı girin (1–256) ve Enter'a basın" onchange="applyCustomNarrowBits()" onkeydown="if(event.key==='Enter'){event.preventDefault(); applyCustomNarrowBits();}" style="width:100%; min-width:0; box-sizing:border-box; background:#0f172a; color:#e2e8f0; border:1px solid #334155; border-radius:4px; font-size:10px; font-family:monospace; font-weight:700; text-align:center; padding:2px 2px; outline:none;">
                 </div>
             </div>
 
@@ -1594,23 +1588,30 @@
                     <span id="kangarooSwarmTrapCount" onclick="showSwarmMeshModal()" style="background:#0f172a; border:1px solid #06b6d4; color:#38bdf8; font-size:9px; padding:2px 5px; border-radius:4px; font-family:monospace; font-weight:bold; white-space:nowrap; cursor:pointer;" title="Sürü Tarafından Kaydedilen Distinguished Point (Tuzak) Sayısı — Ağ Durumunu Görmek İçin Tıklayın">📍 0</span>
                     <span id="kangarooSwarmTabCountBadge" onclick="showSwarmMeshModal()" style="background:#0f172a; border:1px solid #10b981; color:#34d399; font-size:9px; padding:2px 5px; border-radius:4px; font-family:monospace; font-weight:bold; white-space:nowrap; cursor:pointer;" title="Aynı Ağda/Cihazda Aktif Çalışan Sekme Sayısı — Ağ Durumunu Görmek İçin Tıklayın">🟢 1</span>
                     <span id="webgpuBadge" onclick="toggleWebGpuMode()" style="background:#0f172a; border:1px solid #64748b; color:#94a3b8; font-size:9px; padding:2px 4px; border-radius:4px; font-family:monospace; font-weight:bold; white-space:nowrap; cursor:pointer;" title="WebGPU GPU Hızlandırma — Açmak/Kapatmak İçin Tıklayın">GPU</span>
-                    <select id="gpuIntensitySelect" onchange="onGpuIntensityChange()" style="background:#0f172a; border:1px solid #334155; color:#94a3b8; font-size:9px; padding:1px 2px; border-radius:4px; font-family:monospace; cursor:pointer;" title="WebGPU İş Parçacığı Yoğunluğu (Arayüz Akıcılığı / Hız Dengesi)">
+                    <select id="gpuIntensitySelect" onchange="onGpuIntensityChange()" style="background:#0f172a; border:1px solid #334155; color:#94a3b8; font-size:9px; padding:1px 1px; width:50px; max-width:50px; border-radius:4px; font-family:monospace; cursor:pointer;" title="WebGPU İş Parçacığı Yoğunluğu (Arayüz Akıcılığı / Hız Dengesi)">
                         <option value="LOW">Düşük</option>
                         <option value="MEDIUM" selected>Orta</option>
                         <option value="HIGH">Yüksek</option>
                         <option value="ULTRA">Ultra</option>
-                        <option value="MAX">Maks (64K)</option>
+                        <option value="MAX">Maks</option>
                     </select>
                 </div>
 
                 <!-- SAĞ: ÖN / SON EK BLOĞU -->
-                <div class="hw-prefix-right" style="display:inline-flex; align-items:center; justify-content:flex-end; flex:1 1 auto; min-width:0; max-width:128px;">
-                    <div id="blockPrefix" style="display:inline-flex; align-items:center; gap:2px; width:100%; max-width:128px; min-width:0; padding:1px 3px; border-radius:4px; border:1px solid #334155; background:#0f172a; transition:all 0.2s ease; opacity:0.85; box-sizing:border-box; height:24px;">
-                        <button type="button" id="btnFixModeToggle" onclick="event.stopPropagation(); toggleFixMode()" style="padding:1px 4px; height:22px; font-size:9.5px; font-weight:bold; border-radius:3px; cursor:pointer; flex-shrink:0; white-space:nowrap; background:#0c4a6e; color:#38bdf8; border:1px solid #0284c7; display:inline-flex; align-items:center; gap:2px;" title="Ön Ek (MSB) ile Son Ek (LSB) Arasında Geçiş Yapın">
+                <div class="hw-prefix-right" style="display:inline-flex; align-items:center; justify-content:flex-end; gap:3px; flex:1 1 auto; min-width:0; max-width:148px;">
+                    <div id="blockPrefix" style="display:inline-flex; align-items:center; gap:2px; flex:1 1 0; width:auto; max-width:104px; min-width:0; padding:1px 3px; border-radius:4px; border:1px solid #334155; background:#0f172a; transition:all 0.2s ease; opacity:0.85; box-sizing:border-box; height:24px;">
+                        <button type="button" id="btnFixModeToggle" onclick="event.stopPropagation(); toggleFixMode()" style="padding:1px 4px; height:22px; font-size:9.5px; font-weight:bold; border-radius:3px; cursor:pointer; flex-shrink:0; white-space:nowrap; background:#0c4a6e; color:#38bdf8; border:1px solid #0284c7; display:inline-flex; align-items:center; gap:2px;" title="Ön Ek (MSB) → Son Ek (LSB) → 🚫 Hariç Tut modları arasında geçiş yapın">
                             Ön
                         </button>
-                        <span id="badgePrefixState" style="color:#64748b; font-weight:bold; font-family:monospace; font-size:10px; flex-shrink:0; opacity:0.8;" title="Hex Değeri">0x</span>
+                        <span id="badgePrefixState" style="display:none; color:#64748b; font-weight:bold; font-family:monospace; font-size:10px; flex-shrink:0; opacity:0.8;" title="Hex Değeri">0x</span>
                         <input type="text" id="prefixInput" class="prefix-input-box" value="" style="padding:1px 2px; height:22px; font-size:10px; font-family:monospace; flex:1; min-width:20px; width:30px; border-radius:3px; color:#94a3b8; background:#1e293b; border:1px solid #334155; opacity:0.7;" oninput="onPrefixInput()" onclick="event.stopPropagation()" placeholder="Ön Ek">
+                    </div>
+                    <div id="blockExcl" style="display:none; align-items:center; gap:1px; flex:0 0 auto; padding:1px 2px; border-radius:4px; border:1px solid #334155; background:#0f172a; opacity:0.65; box-sizing:border-box; height:24px; transition:all 0.2s ease;" title="🚫 Hariç tut: Ön/Son/🚫 düğmesiyle bu moda geç. Yazdığın hex haneler (örn 1,2,a,b) 🎯 GPU Hex-Maske joker hanelerinde denenmez.">
+                        
+                        <input type="text" id="exclInput" maxlength="31" hidden placeholder="12ab" oninput="onExclInput()" onclick="event.stopPropagation()" style="padding:1px 2px; height:22px; font-size:10px; font-family:monospace; width:48px; min-width:20px; border-radius:3px; color:#94a3b8; background:#1e293b; border:1px solid #334155;">
+                        <select id="exclFree" onchange="onExclFreeChange()" onclick="event.stopPropagation()" title="CPU hassasiyeti: en düşük kaç hane serbest taranır (az = daha çok atlama, biraz daha yavaş)" style="height:22px; width:26px; font-size:9px; font-family:monospace; padding:0; border-radius:3px; color:#94a3b8; background:#1e293b; border:1px solid #334155;"><option value="5">5</option><option value="4" selected>4</option><option value="3">3</option></select>
+                        
+                        <select id="exclRoll" onchange="onExclRollChange()" onclick="event.stopPropagation()" title="Otomatik yenile: seti belirli aralıklarla yeniden rastgele seç (aktifken)" style="height:22px; width:34px; font-size:9px; font-family:monospace; padding:0; border-radius:3px; color:#94a3b8; background:#1e293b; border:1px solid #334155;"><option value="0" selected>↻ –</option><option value="60">↻1d</option><option value="300">↻5d</option><option value="900">↻15d</option></select>
                     </div>
                 </div>
 
@@ -1750,7 +1751,7 @@
             <div class="sweep-sub-row">
                 <div class="auto-slider-buttons-wrapper">
                     <div id="groupAutoSliderSpeed" class="auto-slider-speed-group" style="flex:0 0 auto; padding:2px 4px; gap:4px;">
-                        <input type="number" id="autoSliderTimeVal" min="0.2" max="9999" step="any" value="10" onchange="onAutoSliderTimeChange(false)" oninput="onAutoSliderTimeChange(true)" title="Kaydıraç Adım Süresi (en düşük 0.2 sn / 200 ms)" style="width:46px; height:20px; background:#0f172a; color:#38bdf8; border:1px solid #334155; border-radius:4px; font-size:11px; font-family:monospace; font-weight:bold; text-align:center; padding:0 4px; outline:none; box-sizing:border-box;">
+                        <input type="number" id="autoSliderTimeVal" min="0.05" max="99.99" step="any" value="10" onchange="onAutoSliderTimeChange(false)" oninput="onAutoSliderTimeChange(true)" title="Kaydıraç Adım Süresi (en fazla 2 tam + 2 ondalık hane, örn: 0.19 – 99)" style="width:46px; height:20px; background:#0f172a; color:#38bdf8; border:1px solid #334155; border-radius:4px; font-size:11px; font-family:monospace; font-weight:bold; text-align:center; padding:0 4px; outline:none; box-sizing:border-box;">
                         <span id="autoSliderAutoProg" title="Oto (Bitince Zıpla): Seçili pencere %100 tarandığında (Kanguru/Rho: 2.0×√W) anında sonraki bloğa sıçrar" style="display:none; width:46px; height:20px; background:#0f172a; color:#34d399; border:1px solid #334155; border-radius:4px; font-size:11px; font-family:monospace; font-weight:bold; align-items:center; justify-content:center; box-sizing:border-box; user-select:none;">Oto</span>
                         <select id="autoSliderTimeUnit" onchange="onAutoSliderTimeChange(false)" title="Zaman Birimi (Oto: Bitince Zıpla / sn / dk / sa)" style="width:46px; height:20px; background:#0f172a; color:#e2e8f0; border:1px solid #334155; border-radius:4px; font-size:11px; font-family:monospace; padding:0 2px; outline:none; cursor:pointer; box-sizing:border-box;">
                             <option value="AUTO" selected title="Pencere taraması bitince otomatik zıpla">Oto</option>
@@ -2147,6 +2148,7 @@ let activeRangeMode = 'PHYSICS'; // 'PERCENT', 'HEX', 'PREFIX', 'GRID'
 let userHexStart = null;
 let userHexEnd   = null;
 let userPrefix   = '';
+var exclUiMode = false;
 let userFixMode  = 'PREFIX'; // 'PREFIX' (Ön Ek - MSB Alt Aralık) veya 'SUFFIX' (Son Ek - LSB)
 try {
     const savedFix = localStorage.getItem('SIRIUS_FIX_MODE');
@@ -2651,9 +2653,11 @@ let _autoFinishWarnedWideKey = '';
 let _autoFinishLegacyBridgeNotified = false;
 let _userPinnedMicroSpan = null;
 let _activeNarrowDurationSec = null;
+let _activeNarrowBits = null; // 🔢 Bit bazlı daraltma aktifse N
+let _lastSelectedNarrowBits = 19; // 🔢 ⏱️ butonu için varsayılan / son seçili bit
 // ⏱️ Seçili süre (varsayılan 10 sn, kalıcı) ve kullanıcı bilinçli olarak daraltmayı kapattı mı?
 let _selectedNarrowDurationSec = (function () {
-    try { const v = Number(localStorage.getItem('sirius_narrow_dur')); if ([10, 60, 300, 3600].indexOf(v) >= 0) return v; } catch (_) {}
+    try { const v = Number(localStorage.getItem('sirius_narrow_dur')); if ([1, 10, 60, 300, 3600].indexOf(v) >= 0) return v; } catch (_) {}
     return 10;
 })();
 let _narrowUserDisabled = false;
@@ -2663,9 +2667,69 @@ let _narrowUserDisabled = false;
     else setTimeout(initPills, 0);
 })();
 
+function updateNarrowBitPills() {
+    document.querySelectorAll('.narrow-bit-pill').forEach((p) => {
+        if (p.dataset.origStyle === undefined) p.dataset.origStyle = p.getAttribute('style') || '';
+        const isSel = (_activeNarrowBits !== null && Number(p.dataset.bits) === _activeNarrowBits);
+        p.setAttribute('style', p.dataset.origStyle);
+        p.classList.toggle('active', isSel);
+        if (isSel) {
+            p.style.background = '#0284c7';
+            p.style.color = '#ffffff';
+            p.style.borderColor = '#fde68a';
+            p.style.boxShadow = '0 0 10px rgba(56,189,248,0.9)';
+            p.style.fontWeight = '800';
+        }
+    });
+    const customInp = document.getElementById('inpCustomNarrowBits');
+    if (customInp) {
+        const isCustom = (_activeNarrowBits !== null && [19, 38, 57, 76].indexOf(_activeNarrowBits) < 0);
+        if (isCustom) {
+            customInp.value = String(_activeNarrowBits);
+            customInp.style.background = '#0284c7';
+            customInp.style.color = '#ffffff';
+            customInp.style.borderColor = '#fde68a';
+            customInp.style.boxShadow = '0 0 10px rgba(56,189,248,0.9)';
+        } else {
+            customInp.style.background = '#0f172a';
+            customInp.style.color = '#e2e8f0';
+            customInp.style.borderColor = '#334155';
+            customInp.style.boxShadow = 'none';
+            if (_activeNarrowBits === null) customInp.value = '';
+        }
+    }
+}
+
+function applyCustomNarrowBits() {
+    const inp = document.getElementById('inpCustomNarrowBits');
+    if (!inp) return;
+    const raw = String(inp.value || '').trim();
+    if (!raw) {
+        if (_activeNarrowBits !== null) toggleDurationNarrowBtn();
+        return;
+    }
+    const v = Math.round(Number(raw));
+    if (!Number.isFinite(v) || v < 1) return;
+    const b = Math.max(1, Math.min(256, v));
+    inp.value = String(b);
+    narrowSliderToDuration(10, 'AUTO', true, b);
+}
+
+function narrowSliderToBits(bits) {
+    bits = Math.max(1, Math.min(256, Math.round(Number(bits) || 1)));
+    if (_activeNarrowBits === bits) {
+        // Aynı düğmeye tekrar tıklama: kapat (tam uzaya dön)
+        toggleDurationNarrowBtn();
+        return;
+    }
+    narrowSliderToDuration(10, 'AUTO', true, bits);
+}
+
 function updateNarrowDurationPills() {
-    const applied = (_activeNarrowDurationSec && _activeNarrowDurationSec > 0) ? _activeNarrowDurationSec : null;
-    const sel = applied || (_narrowUserDisabled ? null : _selectedNarrowDurationSec);
+    if (!(_activeNarrowDurationSec && _activeNarrowDurationSec > 0)) _activeNarrowBits = null;
+    try { updateNarrowBitPills(); } catch (_) {}
+    const applied = (_activeNarrowDurationSec && _activeNarrowDurationSec > 0 && _activeNarrowBits === null) ? _activeNarrowDurationSec : null;
+    const sel = applied || ((_narrowUserDisabled || _activeNarrowBits !== null) ? null : _selectedNarrowDurationSec);
     document.querySelectorAll('.narrow-dur-pill').forEach((p) => {
         if (p.dataset.origStyle === undefined) p.dataset.origStyle = p.getAttribute('style') || '';
         if (p.dataset.origText === undefined) p.dataset.origText = p.textContent.trim();
@@ -2705,7 +2769,7 @@ function updateDurationNarrowBtnStyle() {
         btn.style.color = '#ffffff';
         btn.style.boxShadow = '0 0 10px rgba(16,185,129,0.85)';
         btn.classList.add('active');
-        const lbl = (typeof _formatDurationTrShort === 'function') ? _formatDurationTrShort(_activeNarrowDurationSec) : (_activeNarrowDurationSec + ' sn');
+        const lbl = (_activeNarrowBits !== null) ? (_activeNarrowBits + ' bit') : ((typeof _formatDurationTrShort === 'function') ? _formatDurationTrShort(_activeNarrowDurationSec) : (_activeNarrowDurationSec + ' sn'));
         btn.title = `⏱️ Aktif: ${lbl} pencere (kapatmak için tıklayın)`;
     } else {
         btn.style.background = 'transparent';
@@ -2713,7 +2777,7 @@ function updateDurationNarrowBtnStyle() {
         btn.style.color = '#34d399';
         btn.style.boxShadow = 'none';
         btn.classList.remove('active');
-        btn.title = '⏱️ 10 sn Pencere Daraltma (Aktif/Pasif)';
+        btn.title = `⏱️ ${_lastSelectedNarrowBits || 19} bit Pencere Daraltma (Aktif/Pasif)`;
     }
 }
 
@@ -2759,7 +2823,7 @@ function toggleDurationNarrowBtn() {
         }
         return;
     }
-    narrowSliderToDuration(_selectedNarrowDurationSec || 10, 'AUTO', false);
+    narrowSliderToDuration(10, 'AUTO', false, _lastSelectedNarrowBits || 19);
 }
 
 const AUTO_SLIDER_SPEEDS = {
@@ -2777,6 +2841,42 @@ function isAutoSliderOnFinishMode() {
     try { return localStorage.getItem('sirius_slider_time_unit') === 'AUTO'; } catch (_) { return false; }
 }
 
+// 🧮 Çoklu bulmaca (dairesel): pencere her bulmacanın KENDİ aralığına orantılı uygulanır (mikro pencerede aynı mutlak genişlik).
+// Toplam iş = Σ pencere_i. Aktif pencereyi N ile çarpmak yalnızca bulmaca boyutları eşitse doğrudur.
+function _multiTargetRanges(bounds, chainMult) {
+    try {
+        if (!(typeof isCircularMode !== 'undefined' && isCircularMode)) return null;
+        const list = (typeof unsolvedList !== 'undefined' && Array.isArray(unsolvedList)) ? unsolvedList : [];
+        if (list.length < 2 || list.length !== Math.max(1, Number(chainMult || 1))) return null;
+        const actId = String(bounds.target.id);
+        let Ra = 0n, tot = 0n;
+        const rs = list.map(function (p) {
+            const R = toBigIntSafe(p.origEnd || p.end) - toBigIntSafe(p.origStart || p.start);
+            if (String(p.id) === actId) Ra = R;
+            tot += R;
+            return R;
+        });
+        if (Ra <= 0n || tot <= 0n) return null;
+        return { list: list, ranges: rs, Ra: Ra, totalRange: tot };
+    } catch (_) { return null; }
+}
+function _isSliderMicroSteps() {
+    try {
+        const minEl = document.getElementById('rangeSliderMin');
+        const maxEl = document.getElementById('rangeSliderMax');
+        const mn = minEl ? parseFloat(minEl.value || 0) : 0;
+        const mx = maxEl ? parseFloat(maxEl.value || 1000000000000) : 1000000000000;
+        return (mx - mn) <= 1;
+    } catch (_) { return false; }
+}
+// Toplam tarama anahtarı (Σ W_i). null = çoklu bulmaca hesabı uygulanamaz
+function _multiTargetTotalWindowKeys(Wactive, bounds, chainMult) {
+    const mt = _multiTargetRanges(bounds, chainMult);
+    if (!mt) return null;
+    if (_isSliderMicroSteps()) return Wactive * BigInt(mt.list.length);
+    return (Wactive * mt.totalRange) / mt.Ra;
+}
+
 function estimateCurrentWindowFinishSec() {
     try {
         const bounds = (typeof getHexTargetBounds === 'function') ? getHexTargetBounds() : null;
@@ -2789,11 +2889,15 @@ function estimateCurrentWindowFinishSec() {
         const spd = Math.max(1, Number(ref.rate || ref.speed || 4.8e8));
         const isProb = (ref.engineKind === 'KANGAROO');
         const chainMult = Math.max(1, Number(ref.chainMult || 1));
-        const log2Work = isProb ? (1.0 + 0.5 * log2W) : (log2W + Math.log2(chainMult)); // 2.0 * sqrt(W) = 2^(1 + 0.5*log2(W))
+        let log2Work = isProb ? (1.0 + 0.5 * log2W) : (log2W + Math.log2(chainMult)); // 2.0 * sqrt(W) = 2^(1 + 0.5*log2(W))
+        if (!isProb && chainMult > 1) {
+            const _tot = _multiTargetTotalWindowKeys(W, bounds, chainMult);
+            if (_tot !== null && _tot > 0n) log2Work = _bigIntLog2Approx(_tot);
+        }
         const log2Sec = log2Work - Math.log2(spd);
         const estSec = (log2Sec > 100) ? Infinity : Math.pow(2, log2Sec);
         return {
-            W, log2W, estSec, chainMult,
+            W, log2W, log2Work, estSec, chainMult,
             engineKind: ref.engineKind,
             engineLabel: ref.modeLabel || ref.engineLabel || 'Standart',
             isProbabilistic: isProb,
@@ -2867,9 +2971,13 @@ function checkAutoFinishWindowSafety(forceToast = false) {
     return est;
 }
 
+let _autoFinishWindowGen = 0;
+
 function resetAutoFinishWindowProgress() {
+    _autoFinishWindowGen++;
     _autoFinishWindowSteps = 0;
     _autoFinishLastProgress = 0;
+    _lastAutoFinishJumpAt = Date.now();
     if (_autoFinishJumpTimer) {
         clearTimeout(_autoFinishJumpTimer);
         _autoFinishJumpTimer = null;
@@ -2886,6 +2994,7 @@ function ensureSelectedDurationWindow(allowRefit) {
         if (typeof isSliderSyncBusy !== 'undefined' && isSliderSyncBusy) return;
         const dur = (_activeNarrowDurationSec && _activeNarrowDurationSec > 0) ? _activeNarrowDurationSec : _selectedNarrowDurationSec;
         if (!(dur > 0)) return;
+        if (_activeNarrowBits !== null && _activeNarrowDurationSec) return; // bit penceresi sabit genişlikte kayar
         if (!_activeNarrowDurationSec) {
             narrowSliderToDuration(dur, 'AUTO', false);
             return;
@@ -2900,17 +3009,58 @@ function ensureSelectedDurationWindow(allowRefit) {
     } catch (_) {}
 }
 
+// 🛑 Pencere bitti + zıplama (Oto kaydıraç) kapalı: aynı aralığı tekrar tekrar taramamak için aramayı durdur
+function autoStopOnWindowDone(reason, meta) {
+    try {
+        if (typeof isRunning === 'undefined' || !isRunning) return false;
+        if (typeof isAutoSliderActive !== 'undefined' && isAutoSliderActive) return false;
+        if (window._autoStopWindowBusy) return true;
+        window._autoStopWindowBusy = true;
+        setTimeout(() => { window._autoStopWindowBusy = false; }, 1500);
+        if (typeof showToast === 'function') showToast('🛑 <strong>Pencere tarandı</strong> — zıplama kapalı olduğu için arama durduruldu.', 5000);
+        if (typeof toggleHunter === 'function') toggleHunter();
+        return true;
+    } catch (_) { return false; }
+}
+
+// 🐢 Mikro pencerede (bit modu / çok küçük pencere) zıplama tabanı: işçilerin yeni aralığı alıp gerçekten taraması için bekle
+const MICRO_HOP_MIN_MS = 1500;
+const STALE_WINDOW_GRACE_MS = 350;
+function _isMicroAutoWindow() {
+    try {
+        if (_activeNarrowBits !== null && _activeNarrowBits <= 20) return true;
+        const est = estimateCurrentWindowFinishSec();
+        return Boolean(est && (est.log2W <= 20 || (Number.isFinite(est.estSec) && est.estSec < 1.5)));
+    } catch (_) { return false; }
+}
+function _autoFinishMinHopMs() {
+    return _isMicroAutoWindow() ? MICRO_HOP_MIN_MS : 200;
+}
+
 function onEngineRangeCompleted(reason = 'EXACT_100', meta = null) {
+    if (typeof autoStopOnWindowDone === 'function' && autoStopOnWindowDone(reason, meta)) return true;
     if (typeof isRunning === 'undefined' || !isRunning || !isAutoSliderActive || !isAutoSliderOnFinishMode()) return false;
     const now = Date.now();
-    const minHopMs = 200;
     const elapsed = now - _lastAutoFinishJumpAt;
+    const src = (meta && meta.source) ? String(meta.source) : '';
+    const isNativeEngine = (src === 'OPENCL' || src === 'OPENCL_LEGACY' || src === 'WEBGPU');
+    // Yalnızca CPU yedek sayımından gelen bayat bitişi düşür; OpenCL/WebGPU bitişi sessionId doğrulamalıdır ve motor durduğu için asla düşürülmez!
+    if (!isNativeEngine && _lastAutoFinishJumpAt > 0 && elapsed < STALE_WINDOW_GRACE_MS) {
+        return true;
+    }
+    const minHopMs = _autoFinishMinHopMs();
     if (elapsed < minHopMs) {
         if (!_autoFinishJumpTimer) {
+            const scheduledGen = _autoFinishWindowGen;
             _autoFinishJumpTimer = setTimeout(() => {
                 _autoFinishJumpTimer = null;
-                onEngineRangeCompleted(reason, meta);
-            }, minHopMs - elapsed);
+                if (scheduledGen !== _autoFinishWindowGen) return;
+                if (typeof isRunning === 'undefined' || !isRunning || !isAutoSliderActive || !isAutoSliderOnFinishMode()) return;
+                _lastAutoFinishJumpAt = Date.now();
+                ensureSelectedDurationWindow(true);
+                resetAutoFinishWindowProgress();
+                stepAutoSlider();
+            }, Math.max(20, minHopMs - elapsed));
         }
         return true;
     }
@@ -2924,6 +3074,7 @@ function onEngineRangeCompleted(reason = 'EXACT_100', meta = null) {
 function updateAutoFinishNativeProgress(progressFrac) {
     if (typeof isRunning === 'undefined' || !isRunning || !isAutoSliderActive || !isAutoSliderOnFinishMode()) return;
     if (typeof progressFrac !== 'number' || !isFinite(progressFrac)) return;
+    if (_lastAutoFinishJumpAt > 0 && _isMicroAutoWindow()) progressFrac = Math.min(0.999, Math.max(0, (Date.now() - _lastAutoFinishJumpAt) / MICRO_HOP_MIN_MS));
     const prevPct = Math.floor(_autoFinishLastProgress * 100);
     _autoFinishLastProgress = Math.min(0.999, Math.max(0, progressFrac));
     const nextPct = Math.floor(_autoFinishLastProgress * 100);
@@ -2935,14 +3086,37 @@ function updateAutoFinishNativeProgress(progressFrac) {
 }
 
 function trackAutoFinishFallbackSteps(deltaKeys, sourceKind = 'CPU') {
-    if (typeof isRunning === 'undefined' || !isRunning || !isAutoSliderActive || !isAutoSliderOnFinishMode()) return;
+    if (typeof isRunning === 'undefined' || !isRunning) return;
+    const _autoFinTrack = Boolean(isAutoSliderActive && isAutoSliderOnFinishMode());
+    // ⏱️ Süre/bit penceresi aktif ama zıplama kapalı: pencere tamamlanınca arama durur
+    const _narrowStopTrack = Boolean(!isAutoSliderActive && _activeNarrowDurationSec && _activeNarrowDurationSec > 0);
+    if (!_autoFinTrack && !_narrowStopTrack) return;
+    if (_narrowStopTrack && _activeNarrowBits === null && !window._narrowRefitDone && (Date.now() - (window._narrowAppliedAt || Date.now())) > 2500) {
+        // Pencere tahmini hızla hesaplanmıştı; canlı hız oturunca bir kez yeniden ayarla
+        window._narrowRefitDone = true;
+        narrowSliderToDuration(_activeNarrowDurationSec, 'AUTO', false);
+        return;
+    }
+    // Zıplama/daraltma/bulmaca değişiminden hemen sonra gelen sayımlar eski pencereye aittir: tüm pencerelerde yok say
+    if (_autoFinTrack && _lastAutoFinishJumpAt > 0) {
+        const _since = Date.now() - _lastAutoFinishJumpAt;
+        if (_isMicroAutoWindow()) {
+            // Mikro pencerede ilerleme = taban bekleme süresinin dolma oranı (adım sayımı anında %100 olduğu için %0'da kalıyordu)
+            const _mf = Math.min(0.999, Math.max(0, _since / MICRO_HOP_MIN_MS));
+            const _pp = Math.floor(_autoFinishLastProgress * 100), _np = Math.floor(_mf * 100);
+            _autoFinishLastProgress = _mf;
+            const _tn = Date.now();
+            if (_np !== _pp && (_tn - _autoFinishLastUiTick >= 120)) { _autoFinishLastUiTick = _tn; syncAutoSliderTimeInputVisibility(_mf); }
+        }
+        if (_since < STALE_WINDOW_GRACE_MS) return; // eski pencereye ait sayımları yok say
+    }
     const dk = Number(deltaKeys || 0);
     if (dk <= 0) return;
     if (window.siriusOpenClBridge && window.siriusOpenClBridge.running && window.siriusOpenClBridge._hasNativeRangeTelemetry === true) return;
     _autoFinishWindowSteps += dk;
     const est = estimateCurrentWindowFinishSec();
     if (!est || est.W <= 0n) return;
-    const log2Target = est.isProbabilistic ? (1.0 + 0.5 * est.log2W) : (est.log2W + Math.log2(Math.max(1, est.chainMult || 1)));
+    const log2Target = est.isProbabilistic ? (1.0 + 0.5 * est.log2W) : (Number.isFinite(est.log2Work) ? est.log2Work : (est.log2W + Math.log2(Math.max(1, est.chainMult || 1))));
     if (log2Target > 90) {
         syncAutoSliderTimeInputVisibility(0);
         return;
@@ -2970,7 +3144,7 @@ function getCustomAutoSliderMs() {
     const rawStr = valEl ? String(valEl.value || '') : String(localStorage.getItem('sirius_slider_time_val') || '10');
     const rawVal = parseFloat(rawStr.replace(',', '.'));
     if (rawUnitStr === 'AUTO') {
-        const savedVal = (isNaN(rawVal) || rawVal < 0.2) ? 10 : Math.min(9999, rawVal);
+        const savedVal = (isNaN(rawVal) || rawVal < 0.05) ? 10 : Math.min(99.99, rawVal);
         AUTO_SLIDER_SPEEDS.CUSTOM.intervalMs = 0;
         AUTO_SLIDER_SPEEDS.CUSTOM.label = '⚡ Oto (Bitince)';
         AUTO_SLIDER_SPEEDS.AUTO.intervalMs = 0;
@@ -2980,9 +3154,9 @@ function getCustomAutoSliderMs() {
     const rawUnit = parseInt(rawUnitStr, 10);
     const unit = (rawUnit === 1 || rawUnit === 60000 || rawUnit === 3600000) ? rawUnit : 1000;
     const unitTxt = (unit === 3600000) ? 'sa' : ((unit === 60000) ? 'dk' : ((unit === 1) ? 'ms' : 'sn'));
-    const minVal = (unit === 1) ? 200 : ((unit === 1000) ? 0.2 : 0.05);
-    const val = (isNaN(rawVal) || rawVal < minVal) ? minVal : Math.min(9999, rawVal);
-    const ms = Math.max(200, Math.round(val * unit));
+    const minVal = (unit === 1) ? 100 : ((unit === 1000) ? 0.1 : 0.05);
+    const val = (isNaN(rawVal) || rawVal < minVal) ? minVal : Math.min(99.99, rawVal);
+    const ms = Math.max(100, Math.round(val * unit));
     AUTO_SLIDER_SPEEDS.CUSTOM.intervalMs = ms;
     AUTO_SLIDER_SPEEDS.CUSTOM.label = `${val} ${unitTxt}`;
     AUTO_SLIDER_SPEEDS.AUTO.intervalMs = ms;
@@ -2991,6 +3165,16 @@ function getCustomAutoSliderMs() {
 }
 
 function onAutoSliderTimeChange(isTyping = false) {
+    if (isTyping) {
+        const valEl = document.getElementById('autoSliderTimeVal');
+        if (valEl && valEl.value) {
+            const s = String(valEl.value).replace(',', '.');
+            const parts = s.split('.');
+            const intPart = parts[0].replace(/\D/g, '').slice(0, 2);
+            const fixed = parts.length > 1 ? (intPart + '.' + parts[1].replace(/\D/g, '').slice(0, 2)) : intPart;
+            if (fixed !== s) valEl.value = fixed;
+        }
+    }
     const info = getCustomAutoSliderMs();
     if (!isTyping && !info.isAutoFinish) {
         const valEl = document.getElementById('autoSliderTimeVal');
@@ -3208,6 +3392,7 @@ function setSliderRegime(regime, isRemoteSync = false, forceState = null) {
                 const availW = (!isMicroPin && pSpan > curW) ? (pSpan - curW) : pSpan;
                 let nMin = part.partMinStep;
                 let claimMax = part.partMaxStep;
+                let claimMeta = null;
                 if (typeof window !== 'undefined' && window.SiriusFeistelBayesian) {
                     const target = (typeof getActiveTarget === 'function') ? getActiveTarget() : null;
                     const puzzleId = target ? target.id : 71;
@@ -3220,6 +3405,7 @@ function setSliderRegime(regime, isRemoteSync = false, forceState = null) {
                     });
                     nMin = claim.minStep;
                     claimMax = claim.maxStep;
+                    claimMeta = { epoch: claim.epoch || (claim.stats && claim.stats.epoch) || 1, blockId: claim.blockId, seed: claim.seed || (claim.stats && claim.stats.seed) };
                 }
                 let fHexMin, fHexMax, nMax;
                 if (typeof _pickFeistelSubWindowInBlock === 'function') {
@@ -3227,7 +3413,7 @@ function setSliderRegime(regime, isRemoteSync = false, forceState = null) {
                         part.tStart, part.tEnd, part.total,
                         part.partStart, part.partEnd,
                         part.partMinStep, part.partMaxStep,
-                        nMin, claimMax, curW, isMicroPin
+                        nMin, claimMax, curW, isMicroPin, claimMeta
                     );
                     fHexMin = picked.fHexMin;
                     fHexMax = picked.fHexMax;
@@ -3559,6 +3745,7 @@ function startAutoSliderTimer() {
         currentAutoSliderIntervalMs = 0;
         ensureSelectedDurationWindow(true);
         resetAutoFinishWindowProgress();
+        _lastAutoFinishJumpAt = Date.now(); // ilk pencere de en az taban süre taransın
         checkAutoFinishWindowSafety(false);
         return;
     }
@@ -3664,7 +3851,9 @@ function stepAutoSlider() {
         const puzzleId = target ? target.id : 71;
         const isMicroPin = (span <= 1n);
         if (!isMicroPin && span >= (partSpan * 90n / 100n)) {
-            span = partSpan / 16n;
+            const _fbSt = window.SiriusFeistelBayesian.getStats(puzzleId);
+            const _fbN = (_fbSt && _fbSt.totalBlocks > 0) ? BigInt(_fbSt.totalBlocks) : 16n;
+            span = partSpan / _fbN;
             if (span < 1000n) span = 1000n;
         }
         const availableSpan = (!isMicroPin && partSpan > span) ? (partSpan - span) : partSpan;
@@ -3680,7 +3869,8 @@ function stepAutoSlider() {
                 tStart, tEnd, total,
                 part.partStart, part.partEnd,
                 partMinStep, partMaxStep,
-                claim.minStep, claim.maxStep, span, isMicroPin
+                claim.minStep, claim.maxStep, span, isMicroPin,
+                { epoch: claim.epoch || (claim.stats && claim.stats.epoch) || 1, blockId: claim.blockId, seed: claim.seed || (claim.stats && claim.stats.seed) }
             );
             feistelExactHexMin = picked.fHexMin;
             feistelExactHexMax = picked.fHexMax;
@@ -3874,7 +4064,8 @@ window.siriusJumpToFeistelBlock = function (claim) {
             part.tStart, part.tEnd, part.total,
             part.partStart, part.partEnd,
             part.partMinStep, part.partMaxStep,
-            claim.minStep, claim.maxStep, curW, isMicroPin
+            claim.minStep, claim.maxStep, curW, isMicroPin,
+            { epoch: claim.epoch || (claim.stats && claim.stats.epoch) || 1, blockId: claim.blockId, seed: claim.seed || (claim.stats && claim.stats.seed) }
         );
         nMin = picked.nMin; nMax = picked.nMax;
         fHexMin = picked.fHexMin; fHexMax = picked.fHexMax;
@@ -3925,7 +4116,7 @@ function _cryptoRandomBigIntBelow(boundBig) {
     return (r256 * boundBig) >> 256n;
 }
 
-function _pickFeistelSubWindowInBlock(tStart, tEnd, total, partStart, partEnd, partMinStep, partMaxStep, claimMinStep, claimMaxStep, curStepSpan, isMicroPin) {
+function _pickFeistelSubWindowInBlock(tStart, tEnd, total, partStart, partEnd, partMinStep, partMaxStep, claimMinStep, claimMaxStep, curStepSpan, isMicroPin, claimMeta = null) {
     const TOTAL_STEPS = 1000000000000n;
     const limStart = (typeof partStart === 'bigint') ? partStart : tStart;
     const limEnd = (typeof partEnd === 'bigint') ? partEnd : tEnd;
@@ -3962,18 +4153,35 @@ function _pickFeistelSubWindowInBlock(tStart, tEnd, total, partStart, partEnd, p
     const blkKeySpan = blkHexMax > blkHexMin ? (blkHexMax - blkHexMin) : 0n;
 
     let fHexMin, fHexMax;
+    const _ep0 = BigInt(Math.max(0, (Number(claimMeta && claimMeta.epoch) || 1) - 1));
+    const _bId = BigInt(Math.max(0, Number(claimMeta && claimMeta.blockId) || 0));
+    const _sd = BigInt((Number(claimMeta && claimMeta.seed) || 0x51A105) >>> 0);
+    const _bgcd = (a, b) => { while (b !== 0n) { const t = a % b; a = b; b = t; } return a; };
     if (blkKeySpan > targetKeySpan) {
-        // 2^k blok kenarına (000000 / ffffff) kilitlenmeyi tamamen kır: blok içine 256-bit uniform rastgele ofset!
-        const keyRoom = blkKeySpan - targetKeySpan;
-        fHexMin = blkHexMin + _cryptoRandomBigIntBelow(keyRoom + 1n);
+        // 🎯 Tur (epoch) bazlı deterministik %0 çakışmalı alt-dilim (Altın Oran aralarında asal adım)
+        const subSlots = blkKeySpan / targetKeySpan;
+        if (subSlots >= 2n) {
+            let stride = (subSlots * 6180339887498949n) / 10000000000000000n;
+            if (stride < 1n) stride = 1n;
+            while (_bgcd(stride, subSlots) !== 1n) {
+                stride += 1n;
+                if (stride >= subSlots) stride = 1n;
+            }
+            const phase = ((_bId * 0x9E3779B97F4A7C15n) ^ (_sd * 0xBF58476D1CE4E5B9n)) % subSlots;
+            const slotIdx = (phase + (_ep0 % subSlots) * stride) % subSlots;
+            fHexMin = blkHexMin + slotIdx * targetKeySpan;
+        } else {
+            const keyRoom = blkKeySpan - targetKeySpan;
+            fHexMin = blkHexMin + ((_ep0 & 1n) === 0n ? 0n : keyRoom);
+        }
         fHexMax = fHexMin + targetKeySpan;
         if (fHexMax > limEnd) {
             fHexMax = limEnd;
             fHexMin = fHexMax > limStart + targetKeySpan ? (fHexMax - targetKeySpan) : limStart;
         }
     } else {
-        // Pencere tek bloktan büyükse dahi blok içi rastgele faz kayması ekle (0xXXXX000000... hizalanmasını kır!)
-        const jitter = blkKeySpan > 1n ? _cryptoRandomBigIntBelow(blkKeySpan) : 0n;
+        // Pencere >= 1 blok ise tur bazlı deterministik faz kayması uygula (0xXXXX000000... hizalanmasını ve tur tekrarını kır)
+        const jitter = blkKeySpan > 1n ? (((_bId * 0x9E3779B9n + _ep0 * 0xBF58476Dn + _sd) % blkKeySpan)) : 0n;
         fHexMin = blkHexMin + jitter;
         fHexMax = fHexMin + targetKeySpan;
         if (fHexMax > limEnd) {
@@ -4136,7 +4344,7 @@ function computeEngineWindowForDuration(durationSec, opts) {
     };
 }
 
-function narrowSliderToDuration(durationSec = 10, modeOverride = 'AUTO', fromPopover = false) {
+function narrowSliderToDuration(durationSec = 10, modeOverride = 'AUTO', fromPopover = false, bitsOverride = null) {
     const bounds = (typeof getHexTargetBounds === 'function') ? getHexTargetBounds() : null;
     if (!bounds) return;
     const { target, tStart, tEnd, total } = bounds;
@@ -4149,8 +4357,28 @@ function narrowSliderToDuration(durationSec = 10, modeOverride = 'AUTO', fromPop
     const limitMaxStep = (part && part.isPartitioned) ? Number(part.partMaxStep) : 1000000000000;
     const limitSpan = limitEnd > limitStart ? (limitEnd - limitStart) : 1n;
 
-    const win = computeEngineWindowForDuration(durationSec, { mode: modeOverride });
-    const targetSpan = win.span;
+    let targetSpan;
+    let _winInfo = null;
+    if (bitsOverride !== null) {
+        targetSpan = (1n << BigInt(bitsOverride)) - 1n; // N bit = 2^N anahtarlık pencere (min..maks farkı 2^N-1)
+        if (targetSpan < 1n) targetSpan = 1n;
+    } else {
+        _winInfo = computeEngineWindowForDuration(durationSec, { mode: modeOverride });
+        targetSpan = _winInfo.span;
+        // Çoklu bulmaca: pencereler bulmaca aralığına orantılı -> süreyi toplam işe göre dağıt (Σ W_i = hız × süre)
+        if (_winInfo.engineKind === 'STD' && _winInfo.chainMult > 1) {
+            const _mt = _multiTargetRanges(bounds, _winInfo.chainMult);
+            // Pencere bir kaydıraç adımından (aralık/1e12) küçükse işçiler her bulmacaya AYNI mutlak genişliği uygular -> N×W zaten doğru
+            const _stepA = _mt ? (_mt.Ra / 1000000000000n) : 0n;
+            if (_mt && targetSpan > _stepA) {
+                let _w2 = (targetSpan * BigInt(_mt.list.length) * _mt.Ra) / _mt.totalRange;
+                // Mikro eşiğin (1 adım) altına düşürme: altında işçiler tüm bulmacalara aynı mutlak genişliği uygular
+                if (_w2 <= _stepA) _w2 = _stepA;
+                targetSpan = _w2;
+                if (targetSpan < 4096n) targetSpan = 4096n;
+            }
+        }
+    }
     const minEl = document.getElementById('rangeSliderMin');
     const maxEl = document.getElementById('rangeSliderMax');
     const TOTAL_STEPS = 1000000000000n;
@@ -4224,7 +4452,11 @@ function narrowSliderToDuration(durationSec = 10, modeOverride = 'AUTO', fromPop
     _userPinnedMicroSpan = clampedFull ? null : ((newMax > newMin) ? (newMax - newMin) : 1n);
     _activeNarrowDurationSec = clampedFull ? null : Math.max(0.2, Number(durationSec) || 10);
     _narrowUserDisabled = false;
-    if ([10, 60, 300, 3600].indexOf(Number(durationSec)) >= 0) {
+    _activeNarrowBits = (clampedFull || bitsOverride === null) ? null : bitsOverride;
+    if (_activeNarrowBits !== null) _lastSelectedNarrowBits = _activeNarrowBits;
+    window._narrowAppliedAt = Date.now();
+    if (fromPopover) window._narrowRefitDone = false;
+    if (bitsOverride === null && [1, 10, 60, 300, 3600].indexOf(Number(durationSec)) >= 0) {
         _selectedNarrowDurationSec = Number(durationSec);
         try { localStorage.setItem('sirius_narrow_dur', String(_selectedNarrowDurationSec)); } catch (_) {}
     }
@@ -4247,11 +4479,14 @@ function narrowSliderToDuration(durationSec = 10, modeOverride = 'AUTO', fromPop
         const eHex = newMax.toString(16);
         const sSh = sHex.length <= 12 ? sHex : (sHex.slice(0, 8) + '..' + sHex.slice(-4));
         const eSh = eHex.length <= 12 ? eHex : (eHex.slice(0, 8) + '..' + eHex.slice(-4));
+        const _etaLbl = (bitsOverride !== null) ? `${bitsOverride} bit` : (_winInfo ? _winInfo.etaLabel : `${durationSec} sn`);
+        const _modeLbl = (bitsOverride !== null) ? 'Bit' : (_winInfo ? _winInfo.modeLabel : '');
         if (clampedFull) {
-            showToast(`⏱️ <strong>#${target ? target.id : ''} Tam Uzay Zaten ≤ ${win.etaLabel}!</strong><br><span style="font-size:11px; color:#38bdf8;">${win.modeLabel} · 2^${effBits} anahtar (tam aralık korundu)</span>`, 3500);
+            const bitHint = (bitsOverride !== null) ? ` (daraltmak için &lt; ${Math.floor(Number(effBits))} bit girin)` : ' (tam aralık korundu)';
+            showToast(`⏱️ <strong>#${target ? target.id : ''} Tam Uzay Zaten ≤ ${_etaLbl}!</strong><br><span style="font-size:11px; color:#38bdf8;">${_modeLbl} · 2^${effBits} anahtar${bitHint}</span>`, 4000);
         } else {
             const microHint = (effSpan * TOTAL_STEPS < total) ? `<br><span style="font-size:10.5px; color:#94a3b8;">🧩 Feistel açıkken her adımda bu boyutta (2^${effBits}) yeni pencereye sıçrar.</span>` : '';
-            showToast(`⏱️ <strong>${win.etaLabel} ${win.modeLabel} Penceresi Kilitlendi!</strong><br><span style="font-size:11px; color:#34d399;">Genişlik: <b>2^${effBits}</b> anahtar [0x${sSh} – 0x${eSh}]</span>${microHint}`, 4000);
+            showToast(`🔢 <strong>${_etaLbl} ${_modeLbl} Penceresi Kilitlendi!</strong><br><span style="font-size:11px; color:#34d399;">Genişlik: <b>2^${effBits}</b> anahtar [0x${sSh} – 0x${eSh}]</span>${microHint}`, 4000);
         }
     }
 }
@@ -4774,7 +5009,14 @@ function selectModeFormula(mode) {
 }
 
 function toggleFixMode() {
-    userFixMode = (userFixMode === 'PREFIX') ? 'SUFFIX' : 'PREFIX';
+    if (exclUiMode) { exclUiMode = false; userFixMode = 'PREFIX'; }
+    else if (userFixMode === 'PREFIX') { userFixMode = 'SUFFIX'; }
+    else {
+        exclUiMode = true;
+        const _ex = document.getElementById('exclInput');
+        if (_ex && !_exclSanitize(_ex.value).length) exclRollNow(true, 3);
+    }
+    _exclApply();
     try {
         localStorage.setItem('SIRIUS_FIX_MODE', userFixMode);
     } catch(e) {}
@@ -4787,13 +5029,238 @@ function toggleFixMode() {
     updateModeVisuals();
     broadcastWorkerConfig();
     if (typeof showToast === 'function') {
-        if (userFixMode === 'SUFFIX') {
+        if (exclUiMode) {
+            showToast('🚫 <strong>Hariç Tut Modu</strong><br><span style="font-size:10.5px; color:#94a3b8;">Atlanacak hex haneleri yazın (örn: 1,2,a,b). Çalışan aramayı yeniden başlatın.</span>');
+        } else if (userFixMode === 'SUFFIX') {
             showToast('📌 <strong>Son Ek (LSB) Modu Aktif</strong><br><span style="font-size:10.5px; color:#94a3b8;">Sabit son ek filtresi için hex değeri girin (k ≡ Suffix mod 16ᴸ).</span>');
         } else {
             showToast('📌 <strong>Ön Ek (MSB) Modu Aktif</strong><br><span style="font-size:10.5px; color:#94a3b8;">Sabit ön ek alt aralığı için hex değeri girin.</span>');
         }
     }
 }
+
+// ✂️ HEX HARİÇ TUTMA (🎯 GPU Hex-Maske jokerleri için; 3 tık ile aktif)
+let exclHexActive = false;
+/* exclUiMode: erken tanımlı (var) */
+function _exclSetInput(el, v) { window._exclW = true; try { el.value = v; } finally { window._exclW = false; } }
+(function guardPrefixInput() {
+    function run() {
+        const el = document.getElementById('prefixInput');
+        if (!el || el._exclGuard) return;
+        const d = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+        Object.defineProperty(el, 'value', { configurable: true, get: function () { return d.get.call(this); }, set: function (v) { if (exclUiMode && !window._exclW) return; d.set.call(this, v); } });
+        el._exclGuard = true;
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
+})();
+function _exclApply() {
+    const d = _exclSanitize((document.getElementById('exclInput') || {}).value);
+    const was = exclHexActive;
+    exclHexActive = exclUiMode && d.length > 0 && d.length < 16;
+    try { localStorage.setItem('SIRIUS_EXCL_UI', exclUiMode ? '1' : '0'); } catch (e) {}
+    _exclSave();
+    updateExclVisuals();
+    return was !== exclHexActive;
+}
+let _exclClicks = 0, _exclClickTimer = null;
+
+function _exclSanitize(raw) {
+    const seen = new Set();
+    let out = '';
+    for (const ch of String(raw || '').toLowerCase()) {
+        if (/[0-9a-f]/.test(ch) && !seen.has(ch)) { seen.add(ch); out += ch; }
+    }
+    return out.split('').sort().join('');
+}
+
+function getExcludeHex() {
+    if (!exclHexActive) return '';
+    const el = document.getElementById('exclInput');
+    return _exclSanitize(el ? el.value : '');
+}
+
+function _exclSave() {
+    try {
+        const el = document.getElementById('exclInput');
+        localStorage.setItem('SIRIUS_EXCL_HEX', el ? el.value : '');
+        localStorage.setItem('SIRIUS_EXCL_ON', exclHexActive ? '1' : '0');
+    } catch (e) {}
+}
+
+function updateExclVisuals() {
+    const box = document.getElementById('blockExcl');
+    const dots = document.getElementById('exclDots');
+    const inp = document.getElementById('exclInput');
+    const btn = document.getElementById('btnExclToggle');
+    if (!box) return;
+    const digs = _exclSanitize(inp ? inp.value : '');
+    if (exclHexActive) {
+        box.style.border = '1px solid #f43f5e';
+        box.style.boxShadow = '0 0 6px rgba(244,63,94,0.3)';
+        box.style.opacity = '1';
+        if (dots) dots.textContent = '●●●';
+        if (inp) { inp.style.color = '#fb7185'; inp.style.opacity = '1'; }
+        if (btn) btn.title = 'Hariç tutma AKTİF: ' + digs + ' (Tıkla: kapat)';
+    } else {
+        box.style.border = '1px solid #334155';
+        box.style.boxShadow = 'none';
+        box.style.opacity = _exclClicks > 0 ? '0.9' : '0.65';
+        if (dots) dots.textContent = '●●●'.slice(0, _exclClicks) + '○○○'.slice(_exclClicks);
+        if (inp) { inp.style.color = '#94a3b8'; inp.style.opacity = '0.8'; }
+        if (btn) btn.title = 'Aktif etmek için ' + (3 - _exclClicks) + ' kez daha art arda tıkla';
+    }
+}
+
+let _exclRollTimer = null;
+
+function _exclTopDigits() {
+    try {
+        const t = (typeof currentTarget !== 'undefined' && currentTarget) ? currentTarget : null;
+        if (!t || typeof toBigIntSafe !== 'function') return null;
+        const sh = toBigIntSafe(t.origStart || t.start).toString(16);
+        const eh = toBigIntSafe(t.origEnd || t.end).toString(16);
+        if (sh.length !== eh.length) return null;
+        return [parseInt(sh[0], 16), parseInt(eh[0], 16)];
+    } catch (e) { return null; }
+}
+
+function _exclRandInt(n) {
+    try {
+        const a = new Uint32Array(1);
+        crypto.getRandomValues(a);
+        return a[0] % n;
+    } catch (e) { return Math.floor(Math.random() * n); }
+}
+
+function exclRollNow(silent, defK) {
+    const el = document.getElementById('exclInput');
+    if (!el) return;
+    let k = _exclSanitize(el.value).length;
+    if (k < 1 || k > 8) k = defK || 4;
+    const top = _exclTopDigits();
+    let pick = null;
+    for (let tries = 0; tries < 500 && !pick; tries++) {
+        const pool = [];
+        for (let d = 0; d < 16; d++) pool.push(d);
+        for (let i = 15; i > 0; i--) { const j = _exclRandInt(i + 1); const t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
+        const cand = pool.slice(0, k);
+        if (top) {
+            let left = false;
+            for (let d = top[0]; d <= top[1]; d++) { if (cand.indexOf(d) < 0) { left = true; break; } }
+            if (!left) continue;
+        }
+        pick = cand;
+    }
+    if (!pick) return;
+    pick.sort(function (a, b) { return a - b; });
+    el.value = pick.map(function (d) { return d.toString(16); }).join('');
+    const pi = document.getElementById('prefixInput'); if (pi && exclUiMode) _exclSetInput(pi, el.value);
+    _exclSave();
+    updateExclVisuals();
+    if (exclHexActive && typeof broadcastWorkerConfig === 'function') { try { broadcastWorkerConfig(); } catch (e) {} }
+    if (!silent && typeof showToast === 'function') {
+        showToast('🎲 <strong>Yeni set:</strong> ' + el.value + (exclHexActive ? '' : '<br><span style="font-size:10.5px; color:#94a3b8;">Aktif etmek için 🚫 moduna geç.</span>'));
+    }
+}
+
+function _exclRestartRoll() {
+    if (_exclRollTimer) { clearInterval(_exclRollTimer); _exclRollTimer = null; }
+    const sel = document.getElementById('exclRoll');
+    const sec = sel ? (parseInt(sel.value, 10) || 0) : 0;
+    if (sec > 0) {
+        _exclRollTimer = setInterval(function () { if (exclHexActive) exclRollNow(true); }, sec * 1000);
+    }
+}
+
+function onExclRollChange() {
+    try {
+        const sel = document.getElementById('exclRoll');
+        localStorage.setItem('SIRIUS_EXCL_ROLL', sel ? sel.value : '0');
+    } catch (e) {}
+    _exclRestartRoll();
+}
+
+function getExcludeFree() {
+    const el = document.getElementById('exclFree');
+    const v = el ? parseInt(el.value, 10) : 4;
+    return (v >= 3 && v <= 5) ? v : 4;
+}
+
+function onExclFreeChange() {
+    try { localStorage.setItem('SIRIUS_EXCL_FREE', String(getExcludeFree())); } catch (e) {}
+    if (exclHexActive && typeof broadcastWorkerConfig === 'function') { try { broadcastWorkerConfig(); } catch (e) {} }
+}
+
+function onExclInput() {
+    _exclApply();
+    if (exclUiMode && typeof broadcastWorkerConfig === 'function') { try { broadcastWorkerConfig(); } catch (e) {} }
+}
+
+function onExclButtonClick() {
+    if (exclHexActive) {
+        exclHexActive = false;
+        _exclClicks = 0;
+        _exclSave();
+        updateExclVisuals();
+        if (typeof broadcastWorkerConfig === 'function') { try { broadcastWorkerConfig(); } catch (e) {} }
+        if (typeof showToast === 'function') showToast('🚫 <strong>Hariç tutma kapatıldı</strong>');
+        return;
+    }
+    _exclClicks++;
+    if (_exclClickTimer) clearTimeout(_exclClickTimer);
+    if (_exclClicks >= 3) {
+        _exclClicks = 0;
+        const digs = getExcludeHexRaw();
+        if (!digs) {
+            updateExclVisuals();
+            if (typeof showToast === 'function') showToast('⚠️ Önce hariç tutulacak haneleri yaz (örn: 1,2,a,b)');
+            return;
+        }
+        if (digs.length >= 16) {
+            updateExclVisuals();
+            if (typeof showToast === 'function') showToast('⚠️ 16 haneyi birden hariç tutamazsın');
+            return;
+        }
+        exclHexActive = true;
+        _exclSave();
+        updateExclVisuals();
+        if (typeof broadcastWorkerConfig === 'function') { try { broadcastWorkerConfig(); } catch (e) {} }
+        if (typeof showToast === 'function') {
+            showToast('🚫 <strong>Hariç tutma AKTİF</strong><br><span style="font-size:10.5px; color:#94a3b8;">' + digs.split('').join(', ') + ' haneleri atlanır (GPU Hex-Maske jokerleri + CPU/WASM üst haneleri; sağdaki sayı = serbest kalan alt hane). Çalışan aramayı yeniden başlat.</span>');
+        }
+        return;
+    }
+    _exclClickTimer = setTimeout(function () { _exclClicks = 0; updateExclVisuals(); }, 3000);
+    updateExclVisuals();
+}
+
+function getExcludeHexRaw() {
+    const el = document.getElementById('exclInput');
+    return _exclSanitize(el ? el.value : '');
+}
+
+(function initExclHex() {
+    function run() {
+        try {
+            const el = document.getElementById('exclInput');
+            if (!el) return;
+            const v = localStorage.getItem('SIRIUS_EXCL_HEX');
+            if (typeof v === 'string') el.value = v.replace(/,/g, '');
+            const fr = localStorage.getItem('SIRIUS_EXCL_FREE');
+            const fe = document.getElementById('exclFree');
+            if (fe && (fr === '3' || fr === '4' || fr === '5')) fe.value = fr;
+            const rl = localStorage.getItem('SIRIUS_EXCL_ROLL');
+            const re = document.getElementById('exclRoll');
+            if (re && (rl === '60' || rl === '300' || rl === '900')) re.value = rl;
+            exclUiMode = localStorage.getItem('SIRIUS_EXCL_UI') === '1';
+            exclHexActive = exclUiMode && getExcludeHexRaw().length > 0 && getExcludeHexRaw().length < 16;
+        } catch (e) {}
+        updateExclVisuals();
+        try { updateModeVisuals(); } catch (e) {}
+        _exclRestartRoll();
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
+})();
 
 function updateModeVisuals() {
     const f = activeFormula;
@@ -4803,13 +5270,24 @@ function updateModeVisuals() {
     const btnFix = document.getElementById('btnFixModeToggle');
     const isSuffix = (userFixMode === 'SUFFIX');
 
+    const bEx = document.getElementById('blockExcl');
+    if (bEx) bEx.style.display = exclUiMode ? 'inline-flex' : 'none';
+    if (bPre) bPre.style.maxWidth = exclUiMode ? '68px' : '104px';
+    if (badgePre) badgePre.style.display = 'none';
+    
     if (btnFix) {
-        if (isSuffix) {
+        if (exclUiMode) {
+            btnFix.innerHTML = '🚫';
+            btnFix.style.background = '#3f1d2e';
+            btnFix.style.color = '#fb7185';
+            btnFix.style.borderColor = '#be123c';
+            btnFix.title = 'Hariç Tut Modu (Tıklayın: Ön Ek moduna geçer)';
+        } else if (isSuffix) {
             btnFix.innerHTML = 'Son';
             btnFix.style.background = '#2e1065';
             btnFix.style.color = '#c084fc';
             btnFix.style.borderColor = '#9333ea';
-            btnFix.title = 'Son Ek (LSB) Modu Aktif (Tıklayın: Ön Ek moduna geçer)';
+            btnFix.title = 'Son Ek (LSB) Modu Aktif (Tıklayın: 🚫 Hariç Tut moduna geçer)';
         } else {
             btnFix.innerHTML = 'Ön';
             btnFix.style.background = '#0c4a6e';
@@ -4819,7 +5297,7 @@ function updateModeVisuals() {
         }
     }
 
-    const preOn = Boolean(((f === 'PREFIX') ? true : isPrefixFilterActive) && userPrefix);
+    const preOn = Boolean(!exclUiMode && ((f === 'PREFIX') ? true : isPrefixFilterActive) && userPrefix);
 
     if (bPre) {
         if (!preOn) {
@@ -4855,6 +5333,17 @@ function updateModeVisuals() {
                 inPre.value = userPrefix;
                 inPre.title = isSuffix ? `Sabit Son Ek: ...${userPrefix}` : `Sabit Ön Ek: 0x${userPrefix}`;
             }
+        }
+    }
+    if (inPre) {
+        const ex = document.getElementById('exclInput');
+        if (exclUiMode) {
+            if (inPre.dataset.m !== 'x') { _exclSetInput(inPre, ex ? ex.value : ''); inPre.dataset.m = 'x'; }
+            inPre.maxLength = 31; inPre.placeholder = '1,2,a,b'; inPre.title = 'Hariç tutulacak hex haneler';
+            inPre.style.opacity = exclHexActive ? '1' : '0.8'; inPre.style.color = exclHexActive ? '#fb7185' : '#94a3b8';
+            if (bPre) { bPre.style.border = exclHexActive ? '1px solid #f43f5e' : '1px solid #334155'; bPre.style.boxShadow = exclHexActive ? '0 0 6px rgba(244,63,94,0.3)' : 'none'; bPre.style.opacity = '1'; }
+        } else if (inPre.dataset.m === 'x') {
+            inPre.value = userPrefix || ''; inPre.dataset.m = ''; inPre.removeAttribute('maxlength');
         }
     }
 }
@@ -5350,6 +5839,13 @@ function updatePrefixForTarget(targetStart, targetEnd) {
 function onPrefixInput() {
     const pInput = document.getElementById('prefixInput');
     if (!pInput) return;
+    if (exclUiMode) {
+        const ex = document.getElementById('exclInput');
+        if (ex) ex.value = pInput.value;
+        onExclInput();
+        updateModeVisuals();
+        return;
+    }
     let raw = pInput.value.trim().replace(/^0x/i, '').replace(/[^0-9a-f]/gi, '').toLowerCase();
     userPrefix = raw;
     const target = isCircularMode ? (unsolvedList[circularIndex] || currentTarget) : currentTarget;
@@ -7967,13 +8463,8 @@ function toggleManualRangePopover(btn, event) {
         }
     }
 
+    if (typeof updateNarrowBitPills === 'function') { try { updateNarrowBitPills(); } catch (_) {} }
     pop.style.display = 'flex';
-    if (minInp) {
-        setTimeout(() => {
-            minInp.focus();
-            minInp.select();
-        }, 50);
-    }
 }
 
 function applyManualRangePercent(minPct, maxPct) {
@@ -8636,14 +9127,17 @@ function selectSinglePuzzle(p, isRemoteSync = false) {
         kangarooPeers[KANGAROO_TAB_ID].isCircularMode = false;
     }
 
-    // ✂️ Önceki bulmacadan kalan uzay kırpmasını (%25, %50, dilimler) sıfırla
+    // ✂️ Önceki bulmacadan kalan uzay kırpmasını (%25, %50, dilimler) sıfırla; seçili bit daraltmasını koru
+    const _prevNarrowBits = (typeof _activeNarrowBits === 'number' && _activeNarrowBits > 0) ? _activeNarrowBits : null;
     isSpaceCropped = false;
     spaceCropStart = null;
     spaceCropEnd = null;
     spaceCropMinPct = 0;
     spaceCropMaxPct = 100;
     if (typeof _activeNarrowDurationSec !== 'undefined') _activeNarrowDurationSec = null;
+    if (typeof _activeNarrowBits !== 'undefined') _activeNarrowBits = null;
     if (typeof _userPinnedMicroSpan !== 'undefined') _userPinnedMicroSpan = null;
+    if (typeof resetAutoFinishWindowProgress === 'function') resetAutoFinishWindowProgress();
     if (typeof updateDurationNarrowBtnStyle === 'function') updateDurationNarrowBtnStyle();
     if (typeof updateCropUI === 'function') updateCropUI(0, 100);
 
@@ -8784,6 +9278,13 @@ function selectSinglePuzzle(p, isRemoteSync = false) {
     if (!solvedInfo && typeof currentSwarmTotal !== 'undefined') {
         if (typeof applySwarmPartitioning === 'function') {
             applySwarmPartitioning(currentSwarmIndex, currentSwarmTotal);
+        }
+    }
+    // 🔢 Bulmaca değişiminde seçili bit daraltmasını applySwarmPartitioning SONRASINDA uygula (üzerine yazılmasın)
+    if (!solvedInfo && _prevNarrowBits !== null && typeof narrowSliderToDuration === 'function') {
+        narrowSliderToDuration(10, 'AUTO', false, _prevNarrowBits);
+        if (typeof isAutoSliderActive !== 'undefined' && isAutoSliderActive && typeof isRunning !== 'undefined' && isRunning && typeof startAutoSliderTimer === 'function') {
+            startAutoSliderTimer();
         }
     }
     
@@ -13621,6 +14122,66 @@ let workerTargetSwitchTs = 0;
         return x;
     }
 
+    // 🚫 HEX HARİÇ TUTMA (CPU/WASM yolu): anahtarın üst hanelerinde (en düşük 5 hane hariç) yasaklı hane olan bloklar atlanır
+    function _exclMaskOf(str) {
+        let m = 0;
+        const t = String(str || '').toLowerCase();
+        for (let i = 0; i < t.length; i++) {
+            const d = parseInt(t[i], 16);
+            if (!isNaN(d)) m |= (1 << d);
+        }
+        return (m === 0xFFFF) ? 0 : m;
+    }
+    function _exclBadPrefix(p, m) {
+        while (p >= 16n) { // en baştaki (ilk) hane yasaklanmaz
+            if ((m >> Number(p & 15n)) & 1) return true;
+            p >>= 4n;
+        }
+        return false;
+    }
+    // p'den büyük/eşit, hiçbir hanesi yasaklı olmayan en küçük sayı (yoksa null)
+    function _exclNextAllowed(p, m) {
+        const allowed = [];
+        for (let d = 0; d < 16; d++) if (!((m >> d) & 1)) allowed.push(d);
+        if (!allowed.length) return null;
+        const minA = allowed[0];
+        const dg = p.toString(16).split('').map(function (c) { return parseInt(c, 16); });
+        const n = dg.length;
+        let bad = -1;
+        for (let i = 1; i < n; i++) { if ((m >> dg[i]) & 1) { bad = i; break; } }
+        if (bad < 0) return p;
+        for (let j = bad; j >= 0; j--) {
+            let nd = -1;
+            if (j === 0) { if (dg[0] < 15) nd = dg[0] + 1; }
+            else for (let k = 0; k < allowed.length; k++) { if (allowed[k] > dg[j]) { nd = allowed[k]; break; } }
+            if (nd >= 0) {
+                dg[j] = nd;
+                for (let t = j + 1; t < n; t++) dg[t] = minA;
+                return BigInt('0x' + dg.map(function (x) { return x.toString(16); }).join(''));
+            }
+        }
+        let lead = -1;
+        lead = 1;
+        if (lead < 0) return null;
+        const out = [lead];
+        for (let t = 0; t < n; t++) out.push(minA);
+        return BigInt('0x' + out.map(function (x) { return x.toString(16); }).join(''));
+    }
+    // [key, key+span) bloğu tamamen yasak mı? (üst ön ek iki ucunda da yasaklıysa)
+    function _exclBlockDead(key, span, sh, m) {
+        const pa = key >> sh, pb = (key + span - 1n) >> sh;
+        if (pb - pa > 64n) return false;
+        for (let p = pa; p <= pb; p++) { if (_exclBadPrefix(p, m)) return true; }
+        return false;
+    }
+    // Doğrusal modda: blok tamamen yasaksa bir sonraki geçerli bloğun başlangıç anahtarını döndür
+    function _exclJump(key, span, sh, m) {
+        if (!_exclBlockDead(key, span, sh, m)) return key;
+        const q = _exclNextAllowed(((key + span - 1n) >> sh) + 1n, m);
+        if (q === null) return null;
+        return q << sh;
+    }
+
     function workerRunNovaV2Batch(actT, isEffectivePrefix, algoMode = 'NOVA_V2_SIMD') {
         if (typeof self.NovaWasmEngine !== 'object' || !self.NovaWasmEngine || !actT) return false;
         if (actT.isUncompressed || (cfg && cfg.scanUncompressedPool)) return false;
@@ -13674,6 +14235,18 @@ let workerTargetSwitchTs = 0;
             activeRunner = workerNovaRunner;
         }
 
+        const _exclM = useOrbitD6 ? 0 : _exclMaskOf(cfg && cfg.excludeHex);
+        let _exclSh = 0n;
+        let _exclBatches = 16;
+        let _exclMacroMax = 32;
+        let _exclFreeN = 0;
+        if (_exclM) {
+            _exclFreeN = Math.max(3, Math.min(5, Math.floor(Number(cfg && cfg.excludeFree) || 4)));
+            _exclSh = BigInt(4 * _exclFreeN);
+            const _nb = Math.max(1, Math.round(Math.pow(16, _exclFreeN) / activeRunner.batchStride));
+            _exclBatches = Math.min(16, _nb);
+            _exclMacroMax = Math.min(32, _nb);
+        }
         const isLinearMode = (modeStr === 'NOVA_V2_SIMD');
         const useFeistel = !isLinearMode;
         const modeTag = (isLinearMode ? 'NV2L_' : 'NV2B_') + modeStr + (useOrbitD6 ? '_D6' : '');
@@ -13687,7 +14260,7 @@ let workerTargetSwitchTs = 0;
         const globalWIdNum = swarmIdxNum * totalWNum + wIdNum;
         const nvStdStrat = (cfg && cfg.stdBaseStrategy) ? String(cfg.stdBaseStrategy) : 'START_0';
         const nvStdRatio = (cfg && typeof cfg.stdAlgorithmStartOffsetRatio === 'number') ? cfg.stdAlgorithmStartOffsetRatio : 0.0;
-        const sig = `${modeTag}|${actT.id}|${s.toString(16)}|${e.toString(16)}|${targetH160}|${globalWIdNum}|${globalTotalWNum}|${nvStdStrat}|${nvStdRatio}`;
+        const sig = `${modeTag}|${actT.id}|${s.toString(16)}|${e.toString(16)}|${targetH160}|${globalWIdNum}|${globalTotalWNum}|${nvStdStrat}|${nvStdRatio}${_exclM ? ('|X' + _exclM + '_' + _exclFreeN) : ''}`;
 
         let st = workerNovaStateMap.get(sig);
         if (!st) {
@@ -13700,8 +14273,10 @@ let workerTargetSwitchTs = 0;
             if (useFeistel) {
                 const batchStrideBigInit = BigInt(activeRunner.batchStride);
                 const maxMacroB = useOrbitD6 ? 8 : 32;
-                const macroBatches = span >= (BigInt(maxMacroB) * batchStrideBigInit) ? maxMacroB : (span >= (8n * batchStrideBigInit) ? 8 : 2);
+                let macroBatches = span >= (BigInt(maxMacroB) * batchStrideBigInit) ? maxMacroB : (span >= (8n * batchStrideBigInit) ? 8 : 2);
+                if (_exclM && macroBatches > _exclMacroMax) macroBatches = _exclMacroMax;
                 const macroSize = BigInt(macroBatches) * batchStrideBigInit;
+        if (_exclM) { const _exclSpan = (macroSize > BigInt(_exclBatches) * batchStrideBigInit) ? macroSize : BigInt(_exclBatches) * batchStrideBigInit; while ((1n << _exclSh) < _exclSpan) _exclSh += 4n; }
                 const totalBlocksBig = (span + macroSize - 1n) / macroSize;
                 const seed64 = workerSessionSeed64();
                 let h1 = (seed64 ^ 0x9E3779B97F4A7C15n) & 0xFFFFFFFFFFFFFFFFn;
@@ -13894,6 +14469,7 @@ let workerTargetSwitchTs = 0;
         let solvedKey = null;
         let matchedH160 = null;
         const batchStrideBig = BigInt(activeRunner.batchStride);
+        st.exclM = _exclM; st.exclSh = _exclSh;
         const _dispCursorFrom = st.cursorKey;
 
         if (st.useFeistel) {
@@ -13905,6 +14481,10 @@ let workerTargetSwitchTs = 0;
                     ? ((BigInt(st.permuter.permute(Number(idx))) + st.stratShift) % st.totalBlocksBig)
                     : ((st.weylStart + idx * st.weylStride) % st.totalBlocksBig);
                 const bStart = s + blkIdx * st.macroSize;
+                if (_exclM && _exclBlockDead(bStart, st.macroSize, _exclSh, _exclM)) {
+                    st.blockCursor += st.totalWBig;
+                    continue;
+                }
                 activeRunner.setStartKey(bStart);
                 const res = activeRunner.scanBatches(st.macroBatches, s, e);
                 totalChecked += res.keysChecked || 0;
@@ -13920,9 +14500,25 @@ let workerTargetSwitchTs = 0;
             if (activeRunner._linearSig !== sig || activeRunner._linearNextKey !== st.cursorKey) {
                 activeRunner.setStartKey(st.cursorKey);
             }
-            const linBatches = useOrbitD6 ? 4 : 16;
+            const linBatches = useOrbitD6 ? 4 : (_exclM ? _exclBatches : 16);
             const linBatchBig = BigInt(linBatches);
+            if (_exclM) {
+                // Blok boyutu 16^L'yi aşarsa ön ek kaydırmasını büyüt (Feistel yoluyla aynı mantık)
+                const _sp = linBatchBig * batchStrideBig;
+                while ((1n << _exclSh) < _sp) _exclSh += 4n;
+                st.exclSh = _exclSh;
+            }
             do {
+                if (_exclM) {
+                    let _g = 0;
+                    while (_g++ < 4) {
+                        let _jk = _exclJump(st.cursorKey, linBatchBig * batchStrideBig, _exclSh, _exclM);
+                        if (_jk === st.cursorKey) break;
+                        if (_jk === null || _jk > st.wMax) _jk = st.wMin;
+                        st.cursorKey = _jk;
+                        activeRunner.setStartKey(st.cursorKey);
+                    }
+                }
                 const res = activeRunner.scanBatches(linBatches, s, e);
                 totalChecked += res.keysChecked || 0;
                 st.cursorKey += linBatchBig * batchStrideBig;
@@ -14015,6 +14611,13 @@ let workerTargetSwitchTs = 0;
     // ve her güncellemede 64'ün katı kadar ilerler; bu yüzden son hanesi hep 0'dı. Gösterim için, bu aralıkta
     // TAMAMEN taranmış iç bölgeden (kenarlardan bir batchStride içeride) rastgele gerçek bir anahtar örneklenir.
     function _novaDisplayKey(st, fromKey, strideBig, maxKey) {
+        let k = _novaDisplayKey0(st, fromKey, strideBig, maxKey);
+        if (st && st.exclM && typeof k === 'bigint') {
+            for (let t = 0; t < 40 && _exclBadPrefix(k >> st.exclSh, st.exclM); t++) k = _novaDisplayKey0(st, fromKey, strideBig, maxKey);
+        }
+        return k;
+    }
+    function _novaDisplayKey0(st, fromKey, strideBig, maxKey) {
         try {
             if (st.useFeistel) {
                 // Feistel: imleç, son taranan makro bloğun başlangıcıdır; blok [cursorKey, cursorKey + macroSize) tamamen taranır
@@ -14060,6 +14663,8 @@ let workerTargetSwitchTs = 0;
             workerAutoIndex = (workerAutoIndex + 1) % activeAutoList.length;
             novaDispatchAlgo = activeAutoList[workerAutoIndex];
         }
+        // 🎯 Hex-Maske köprüsüz (CPU) çalışırsa: hızlı WASM doğrusal yoluna yönlendir (Hariç tutma burada uygulanır)
+        if (curAlgo === 'MASK_SCAN_GPU') novaDispatchAlgo = 'NOVA_V2_SIMD';
         if (_NOVA_STD_FAST_SET.has(novaDispatchAlgo) || curAlgo === 'GLV_6X_BIDIR' || curAlgo === 'SPHERICAL_ORBITAL') {
             const isQuantumFusion = (novaDispatchAlgo === 'SPHERICAL_ORBITAL');
             const forceNoGlv = (novaDispatchAlgo !== 'GLV_6X_BIDIR' && novaDispatchAlgo !== 'SPHERICAL_ORBITAL');
@@ -15758,9 +16363,11 @@ function getCurrentWorkerConfig() {
         userHexStart: (userHexStart !== null && userHexStart !== undefined) ? userHexStart.toString(16) : null,
         userHexEnd: (userHexEnd !== null && userHexEnd !== undefined) ? userHexEnd.toString(16) : null,
         isPrefixFilterActive: Boolean(isPrefixFilterActive && userPrefix),
+        excludeHex: (typeof getExcludeHex === 'function') ? getExcludeHex() : '',
+        excludeFree: (typeof getExcludeFree === 'function') ? getExcludeFree() : 4,
         isGridFilterActive: isGridFilterActive,
         userFixMode: (typeof userFixMode === 'string' ? userFixMode : 'PREFIX'),
-        userPrefix: userPrefix || (document.getElementById('prefixInput')?.value.trim().replace(/^0x/i, '').replace(/[^0-9a-f]/gi, '').toLowerCase() || ''),
+        userPrefix: exclUiMode ? '' : userPrefix || ((exclUiMode ? '' : (document.getElementById('prefixInput')?.value || '')).trim().replace(/^0x/i, '').replace(/[^0-9a-f]/gi, '').toLowerCase() || ''),
         userGridCell: (userGridCell !== null && userGridCell !== undefined) ? userGridCell : 0,
         isGridAutoJump: isGridAutoJump,
         isDualSliderActive: isDualSliderActive,
@@ -16525,7 +17132,7 @@ function updateWebGpuBadge() {
             const lblTag = isLvMode ? ('🔮 Las Vegas' + lvStgTag) : '⚡ Mega-BSGS';
             b.innerText = eff > 0
                 ? (lblTag + meta + ': ' + formatEffectiveKeySpeed(eff))
-                : (lblTag + meta + ': Tablo Hazırlanıyor...');
+                : (lblTag + meta + ' ⏳');
             b.title = 'Native 64-Bit OpenCL ' + (isLvMode ? 'Las Vegas Yapısal Alt-Uzay Avcısı' : 'GPU Mega-BSGS') + ' (' + window.siriusOpenClBridge.device + ', ' + window.siriusOpenClBridge.computeUnits + ' CU, ' + window.siriusOpenClBridge.vramMb + ' MB VRAM)\n' +
                 'Etkin Hız: ' + formatEffectiveKeySpeed(eff) + ' | Ham Dev Adım: ' + (raw / 1e6).toFixed(2) + ' Mgiant/s\n' +
                 'GPU Tablo: M=' + (mTab ? mTab.toLocaleString('tr-TR') : '?') + ' (Adım S=' + ((window.siriusOpenClBridge.bsgsStride || 0).toLocaleString('tr-TR')) + ', ' + (window.siriusOpenClBridge.bsgsVramMb || 0) + ' MB VRAM, 0B Python RAM)\n' +
@@ -17620,6 +18227,7 @@ function startWebGpuForCurrentConfig() {
                 _trackOclStart(window.siriusOpenClBridge.startMaskScan({
                     intensity: oclIntensity,
                     maskHex: maskHex,
+                    excludeHex: (typeof getExcludeHex === 'function') ? getExcludeHex() : '',
                     targetHash160: h160,
                     id: tgt ? tgt.id : 'mask',
                     addr: tgt ? tgt.addr : '',
@@ -17715,7 +18323,9 @@ function startWebGpuForCurrentConfig() {
                         if (typeof isAutoSliderOnFinishMode === 'function' && isAutoSliderOnFinishMode() && typeof isAutoSliderActive !== 'undefined' && isAutoSliderActive && typeof onEngineRangeCompleted === 'function') {
                             onEngineRangeCompleted('EXACT_100', { source: 'WEBGPU', wrapCount: wrapCount });
                             return;
-                        }
+                        } else if (typeof autoStopOnWindowDone === 'function' && autoStopOnWindowDone('EXACT_100', { source: 'WEBGPU', wrapCount: wrapCount })) {
+ return;
+ }
                     },
                     onWin: function(foundKey, tgt, winAlgoId) {
                         if (!isRunning) return;
@@ -17761,7 +18371,9 @@ function startWebGpuForCurrentConfig() {
             if (typeof isAutoSliderOnFinishMode === 'function' && isAutoSliderOnFinishMode() && typeof isAutoSliderActive !== 'undefined' && isAutoSliderActive && typeof onEngineRangeCompleted === 'function') {
                 onEngineRangeCompleted('EXACT_100', { source: 'WEBGPU', wrapCount: wrapCount });
                 return;
-            }
+            } else if (typeof autoStopOnWindowDone === 'function' && autoStopOnWindowDone('EXACT_100', { source: 'WEBGPU', wrapCount: wrapCount })) {
+ return;
+ }
             if (window.siriusWebGpu) window.siriusWebGpu.statusText = 'Tur #' + (wrapCount + 1);
             if (typeof updateWebGpuBadge === 'function') updateWebGpuBadge();
             if (typeof showToast === 'function') {
@@ -19013,6 +19625,7 @@ function saveLastUiSession() {
             sliderMaxStep: maxEl ? Number(maxEl.value || 1000000000000) : 1000000000000,
             userPinnedMicroSpanHex: (typeof _userPinnedMicroSpan === 'bigint' && _userPinnedMicroSpan > 0n) ? _userPinnedMicroSpan.toString(16) : null,
             activeNarrowDurationSec: (typeof _activeNarrowDurationSec === 'number' && _activeNarrowDurationSec > 0) ? _activeNarrowDurationSec : null,
+            activeNarrowBits: (typeof _activeNarrowBits === 'number') ? _activeNarrowBits : null,
             isAutoSliderActive: Boolean(typeof isAutoSliderActive !== 'undefined' && isAutoSliderActive),
             autoSliderRegime: (typeof autoSliderRegime !== 'undefined') ? autoSliderRegime : null,
             autoSliderSpeed: (typeof autoSliderSpeed !== 'undefined') ? autoSliderSpeed : null,
@@ -19174,6 +19787,7 @@ function restoreLastUiSession() {
                             try { _userPinnedMicroSpan = BigInt('0x' + s.userPinnedMicroSpanHex); } catch (_) {}
                         }
                         _activeNarrowDurationSec = (typeof s.activeNarrowDurationSec === 'number' && s.activeNarrowDurationSec > 0) ? s.activeNarrowDurationSec : null;
+                        _activeNarrowBits = (_activeNarrowDurationSec && typeof s.activeNarrowBits === 'number') ? s.activeNarrowBits : null;
                         if (typeof updateDurationNarrowBtnStyle === 'function') updateDurationNarrowBtnStyle();
                         if (minEl) minEl.value = Math.max(0, Math.min(1000000000000, Math.round(Number(((sMin - bounds.tStart) * TOTAL_STEPS) / bounds.total))));
                         if (maxEl) maxEl.value = Math.max(0, Math.min(1000000000000, Math.round(Number(((sMax - bounds.tStart) * TOTAL_STEPS) / bounds.total))));

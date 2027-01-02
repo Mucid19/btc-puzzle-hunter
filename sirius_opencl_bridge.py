@@ -486,6 +486,19 @@ def _t4d_factor_threads(num_threads):
     return tuple(dims)
 
 
+# ==================== HEX-MASK: HARİÇ TUTULAN HANELER ====================
+MASK_EXCL_LOW_CAP_NIBS = 6  # Hariç-tutma aktifken GPU doğrusal bloğu en çok 6 nibble (16,7M anahtar): üst jokerler hariç-tutma farkındalıklı
+
+
+def _mask_excl_digits(cfg):
+    """cfg['excludeHex'] -> {0..15} kümesi. Ayraç (virgül/boşluk) serbest, tekrarlar yok sayılır."""
+    out = set()
+    for ch in str(cfg.get("excludeHex") or "").lower():
+        if ch in "0123456789abcdef":
+            out.add(int(ch, 16))
+    return out
+
+
 class Hypercube4DTensorPlan:
     """True 4-Dimensional Tensor-Lattice EC Search Plan (v239):
     - Micro (inside every GPU thread): Centered 4D hyper-tile (9x7x5x3 = 945, H=472) across 4 orthogonal bit-scales.
@@ -15491,6 +15504,8 @@ class OpenCLNativeEngine:
         h160 = str(cfg.get("targetHash160") or "").strip().lower().replace("0x", "")
         if len(h160) != 40:
             return {"ok": False, "error": "Geçerli hedef targetHash160 gerekli"}
+        if len(_mask_excl_digits(cfg)) >= 16:
+            return {"ok": False, "error": "Hariç tutulan hane sayısı 16 olamaz (en az 1 hane serbest kalmalı)"}
         fixed_val = 0
         free_nibs = []
         n_len = len(raw_mask)
@@ -15526,7 +15541,7 @@ class OpenCLNativeEngine:
             daemon=True,
         )
         self._thread.start()
-        return {"ok": True, "mode": "MASK_SCAN", "mask": raw_mask, "freeBits": len(free_nibs) * 4, "threads": nt, "device": self.device_name, "sessionId": my_sess}
+        return {"ok": True, "mode": "MASK_SCAN", "mask": raw_mask, "excluded": "".join("%x" % d for d in sorted(_mask_excl_digits(cfg))), "freeBits": len(free_nibs) * 4, "threads": nt, "device": self.device_name, "sessionId": my_sess}
 
     def _run_mask_scan_loop(self, my_sess, raw_mask, fixed_val, free_nibs, h160, num_threads, cfg):
         cl = self.cl
@@ -15557,15 +15572,22 @@ class OpenCLNativeEngine:
         contig = 1
         while (low_nib + contig) in free_set:
             contig += 1
+        # 🚫 Hariç tutulan haneler: jokerler yalnızca izinli hanelerle (karışık tabanlı sayaç) gezilir
+        excl_set = _mask_excl_digits(cfg)
+        allowed = [d for d in range(16) if d not in excl_set]
+        radix = len(allowed)
+        if excl_set:
+            contig = min(contig, MASK_EXCL_LOW_CAP_NIBS)
         hi_nibs = free_nibs[contig:]
         stride = 1 << (low_nib * 4)
         low_span = 1 << (contig * 4)
-        hi_total = 1 << (len(hi_nibs) * 4)
+        hi_total = radix ** len(hi_nibs)
 
         def scatter_hi(hi_idx):
             v = fixed_val
-            for bit_pos, nib_idx in enumerate(hi_nibs):
-                v |= ((hi_idx >> (bit_pos * 4)) & 0xF) << (nib_idx * 4)
+            for nib_idx in hi_nibs:
+                hi_idx, r = divmod(hi_idx, radix)
+                v |= allowed[r] << (nib_idx * 4)
             return v
 
         case_a = (low_span >= STEPS_PER_THREAD) and (low_span >= num_threads * STEPS_PER_THREAD or hi_total <= 256)
@@ -15645,7 +15667,7 @@ class OpenCLNativeEngine:
                 start_linear = ocl_compute_seed_anchor(cfg, 0, total_mask_space - 1, min(kpd, total_mask_space), 0)
         # Resume checkpoint for GPU Mask-Scan (ONLY unsolved puzzles!)
         use_mckpt = (not cfg.get("exactStart") and bool(cfg.get("persistCkpt", True)) and not self._is_solved_target(cfg.get("id"), cfg))
-        mckpt_key = f"MASK_{cfg.get('id') or 'x'}_{raw_mask}_{h160[:12]}"
+        mckpt_key = f"MASK_{cfg.get('id') or 'x'}_{raw_mask}_{h160[:12]}" + (("_x" + "".join("%x" % d for d in sorted(excl_set))) if excl_set else "")
         m_res = self._load_mode_ckpt(mckpt_key) if use_mckpt else None
         if isinstance(m_res, dict) and 0 <= int(m_res.get("hiIdx", -1)) < hi_total:
             hi_idx = int(m_res["hiIdx"])
@@ -15764,8 +15786,10 @@ class OpenCLNativeEngine:
                     hv = scatter_hi(h_i)
                     hi_vals[tid] = hv
                     pt = base_fixed_pt
+                    rem_i = h_i
                     for bp, row in enumerate(hi_nib_pts):
-                        dig = (h_i >> (bp * 4)) & 0xF
+                        rem_i, r_i = divmod(rem_i, radix)
+                        dig = allowed[r_i]
                         if dig:
                             pt = pt_add(pt, row[dig])
                     x8, y8 = int_to_u32x8(pt[0]), int_to_u32x8(pt[1])

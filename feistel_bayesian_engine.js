@@ -22,12 +22,38 @@
     'use strict';
 
     const VALID_BITS = [8, 10, 12, 14];
-    const VALID_MODES = ['HYBRID_2ADIC_FEISTEL', 'PRIME_WEYL', 'HILBERT_2ADIC', 'FEISTEL', 'VDC2'];
+    const AUTO_ROTATE_MODES = ['PRIME_WEYL', 'HYBRID_2ADIC_FEISTEL', 'HILBERT_2ADIC', 'FEISTEL', 'VDC2'];
+    const VALID_MODES = ['AUTO', 'HYBRID_2ADIC_FEISTEL', 'PRIME_WEYL', 'HILBERT_2ADIC', 'FEISTEL', 'VDC2'];
+    const MODE_SHORT_LABELS = {
+        PRIME_WEYL: 'Altın Asal',
+        HYBRID_2ADIC_FEISTEL: '2-Adik+Feistel',
+        HILBERT_2ADIC: 'Hilbert 2D',
+        FEISTEL: 'Feistel',
+        VDC2: 'Van der Corput'
+    };
     const GOLDEN_PRIMES = { 8: 157, 10: 631, 12: 2531, 14: 10133 };
     const SOLVED_PUZZLE_POSITIONS = [[30,92.4414],[31,95.8002],[32,44.0511],[33,66.1814],[34,64.5306],[35,17.0723],[36,23.3646],[37,45.8852],[38,6.9359],[39,17.7705],[40,82.5631],[41,32.6273],[42,31.6664],[43,68.4796],[44,75.1319],[45,13.6667],[46,46.1122],[47,70.0566],[48,35.8607],[49,45.3482],[50,8.5604],[51,82.8555],[52,87.25],[53,50.184],[54,10.7387],[55,66.7854],[56,22.7317],[57,91.8545],[58,38.7617],[59,82.1704],[60,96.8983],[61,23.6674],[62,69.4986],[63,95.0096],[64,92.9844],[65,65.7115],[66,25.6217],[67,79.7837],[68,49.0089],[69,0.7205],[70,64.3984],[75,19.3169],[80,82.8929],[85,9.0344],[90,40.2349],[95,28.8725],[100,36.9812],[105,43.3914],[110,67.979],[115,51.4942],[120,38.3274],[125,77.032],[130,62.1997],[135,71.2132]];
     const DEFAULT_BITS = 10; // 1024 blok
-    const DEFAULT_MODE = 'HYBRID_2ADIC_FEISTEL';
+    const DEFAULT_MODE = 'AUTO';
     const DEFAULT_SEED = 0x51A105;
+
+    function generateRandomSeed() {
+        try {
+            if (root && root.crypto && typeof root.crypto.getRandomValues === 'function') {
+                const a = new Uint32Array(1);
+                root.crypto.getRandomValues(a);
+                return (a[0] || DEFAULT_SEED) >>> 0;
+            }
+        } catch (_) {}
+        return ((Math.floor(Math.random() * 0xFFFFFFFE) + 1) >>> 0);
+    }
+
+    function resolveEffectiveMode(mode, epoch) {
+        if (mode === 'AUTO') {
+            return AUTO_ROTATE_MODES[(Math.max(1, Number(epoch) || 1) - 1) % AUTO_ROTATE_MODES.length];
+        }
+        return mode;
+    }
     const STORAGE_PREFIX = 'SIRIUS_BAYESIAN_MAP_V1_';
 
     const memoryStorage = new Map();
@@ -341,7 +367,7 @@
                     bits,
                     totalBlocks,
                     mode: DEFAULT_MODE,
-                    seed: DEFAULT_SEED,
+                    seed: generateRandomSeed(),
                     antiHerding: false,
                     preferMsb9Zero: false,
                     epoch: 1,
@@ -425,10 +451,12 @@
                 ? state.cursor
                 : (Number(state.tabCursors[cursorKey] ?? tIdx) % N);
 
+            const epochSeed = (state.seed ^ Math.imul(Math.max(1, state.epoch) - 1, 0x9E3779B9)) >>> 0;
+            const effMode = resolveEffectiveMode(state.mode, state.epoch);
             for (let attempt = 0; attempt < N; attempt++) {
                 const step = (startCursor + attempt) % N;
                 if (tTotal > 1 && (step % tTotal) !== tIdx) continue;
-                const blockId = ZeroCollisionDistributor.mapStepToBlock(step, state.bits, state.mode, state.seed);
+                const blockId = ZeroCollisionDistributor.mapStepToBlock(step, state.bits, effMode, epochSeed);
                 if (state.status[blockId] !== 0) continue;
                 return { blockId, nextCursor: (step + 1) % N, cursorKey };
             }
@@ -508,6 +536,8 @@
             return {
                 blockId: chosenId,
                 totalBlocks: N,
+                epoch: state.epoch,
+                seed: state.seed,
                 minStep: bounds.minStep,
                 maxStep: bounds.maxStep,
                 pctMin: (chosenId / N) * 100,
@@ -546,6 +576,8 @@
             return {
                 blockId: id,
                 totalBlocks: N,
+                epoch: state.epoch,
+                seed: state.seed,
                 minStep: bounds.minStep,
                 maxStep: bounds.maxStep,
                 pctMin: (id / N) * 100,
@@ -587,6 +619,7 @@
             for (let i = 0; i < state.totalBlocks; i++) state.status[i] = 0;
             state.epoch = 1;
             state.cursor = 0;
+            state.seed = generateRandomSeed();
             state.tabCursors = {};
             state.activeBlockId = null;
             this._saveState(state, true);
@@ -713,6 +746,8 @@
     <button type="button" id="btnBayesClose" style="background:#1e293b;color:#cbd5e1;border:1px solid #334155;border-radius:8px;padding:5px 11px;cursor:pointer;font-size:12px;font-weight:700;">✕ Kapat</button>
   </div>
 
+  <div id="bayesWarnBanner" style="display:none;background:#451a03;border:1px solid #d97706;color:#fde68a;border-radius:8px;padding:6px 10px;margin-bottom:10px;font-size:11px;line-height:1.4;"></div>
+
   <div id="bayesKpiGrid" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:12px;"></div>
 
   <div style="background:#090f1f;border:1px solid #1e293b;border-radius:10px;padding:10px;margin-bottom:12px;">
@@ -720,7 +755,7 @@
       <span style="font-size:12px;font-weight:600;color:#cbd5e1;">Isı Haritası <span style="color:#64748b;font-weight:400;">(Tık: zıpla · Sağ tık: işaretle)</span></span>
       <div style="display:flex;gap:10px;font-size:11px;color:#94a3b8;align-items:center;flex-wrap:wrap;">
         <span><span style="display:inline-block;width:9px;height:9px;background:#1e293b;border:1px solid #334155;vertical-align:middle;"></span> Açık</span>
-        <span><span style="display:inline-block;width:9px;height:9px;background:#10b981;vertical-align:middle;"></span> Taranan</span>
+        <span><span style="display:inline-block;width:9px;height:9px;background:#10b981;vertical-align:middle;"></span> <span id="bayesLegendScannedLbl">Taranan</span></span>
         <span><span style="display:inline-block;width:9px;height:9px;background:#fbbf24;vertical-align:middle;"></span> Aktif</span>
         <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;color:#f472b6;font-weight:600;">
           <input id="bayesShowSolvedPins" type="checkbox" style="margin:0;cursor:pointer;">
@@ -739,6 +774,7 @@
         <label style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
           <span>Mod</span>
           <select id="bayesCfgMode" style="background:#090f1f;color:#e2e8f0;border:1px solid #334155;border-radius:6px;padding:4px 8px;font-size:11.5px;">
+            <option value="AUTO">🎲 Otomatik (Tur Bazlı)</option>
             <option value="PRIME_WEYL">Altın Asal (Steinhaus)</option>
             <option value="HILBERT_2ADIC">Hilbert 2D</option>
             <option value="HYBRID_2ADIC_FEISTEL">2-Adik + Feistel</option>
@@ -965,8 +1001,9 @@
         const state = tracker.getPuzzleState(t.id);
         const st = tracker.getStats(t.id);
 
+        const effModeTag = (state.mode === 'AUTO') ? ` (${MODE_SHORT_LABELS[resolveEffectiveMode(state.mode, st.epoch)] || 'Oto'})` : '';
         document.getElementById('bayesModalTargetLbl').textContent =
-            `#${t.id}${t.reward ? ' (' + t.reward + ')' : ''} • Tur #${st.epoch} • Kalan ${st.remainingBlocks.toLocaleString('tr-TR')}/${st.totalBlocks.toLocaleString('tr-TR')}`;
+            `#${t.id}${t.reward ? ' (' + t.reward + ')' : ''} • Tur #${st.epoch}${effModeTag} • Kalan ${st.remainingBlocks.toLocaleString('tr-TR')}/${st.totalBlocks.toLocaleString('tr-TR')}`;
 
         // Canli daraltilmis pencere ve Oto modu verilerini oku
         const est = (root && typeof root.estimateCurrentWindowFinishSec === 'function') ? root.estimateCurrentWindowFinishSec() : null;
@@ -980,11 +1017,13 @@
         const jumpTxt = isAutoFin ? `Oto · ~${etaTxt}` : (customT ? `${customT.val} ${customT.unitTxt}` : '—');
 
         const kpis = [
-            { l: 'Taranan', v: `${st.localScanned.toLocaleString('tr-TR')} / ${st.totalBlocks.toLocaleString('tr-TR')}`, c: '#34d399' },
+            { l: isAutoFin ? 'Taranan' : 'Ziyaret', v: `${st.localScanned.toLocaleString('tr-TR')} / ${st.totalBlocks.toLocaleString('tr-TR')}`, c: '#34d399' },
             { l: 'Kapsama', v: `%${st.coveragePct.toFixed(2)}`, c: '#38bdf8' },
-            { l: 'Pencere', v: winBitsTxt, c: '#a78bfa' },
+            { l: 'Pencere', v: winBitsTxt, c: (est && blkBits > 0 && est.log2W > blkBits + 0.05) ? '#f59e0b' : '#a78bfa' },
             { l: 'Zıplama', v: jumpTxt, c: '#fbbf24' }
         ];
+        const legLbl = document.getElementById('bayesLegendScannedLbl');
+        if (legLbl) legLbl.textContent = isAutoFin ? 'Taranan' : 'Ziyaret';
         document.getElementById('bayesKpiGrid').innerHTML = kpis.map(k =>
             `<div style="background:#131c31;border:1px solid #1e293b;border-radius:7px;padding:4px 7px;line-height:1.25;min-width:0;overflow:hidden;" title="${k.l}: ${k.v}">
                <div style="font-size:9px;color:#94a3b8;text-transform:uppercase;">${k.l}</div>
@@ -993,11 +1032,29 @@
         ).join('');
 
         const mapState = (root && typeof root.siriusGetSliderMapState === 'function') ? root.siriusGetSliderMapState() : null;
+        const isFeistelOn = Boolean(mapState ? (mapState.autoSliderRegime === 'FEISTEL') : (root && root.autoSliderRegime === 'FEISTEL'));
         const actBtn = document.getElementById('btnBayesActivateRegime');
         if (actBtn) {
-            const isFeistelOn = Boolean(mapState ? (mapState.autoSliderRegime === 'FEISTEL') : (root && root.autoSliderRegime === 'FEISTEL'));
             actBtn.textContent = isFeistelOn ? '✅ Feistel Aktif' : '🧩 Feistel Aç';
             actBtn.style.background = isFeistelOn ? '#059669' : '#7c3aed';
+        }
+
+        const warnEl = document.getElementById('bayesWarnBanner');
+        if (warnEl) {
+            const warns = [];
+            if (!isFeistelOn) warns.push('🧩 Blok takibi için <b>Feistel</b> rejimi aktif olmalı.');
+            if (est && blkBits > 0 && est.log2W > blkBits + 0.05) {
+                warns.push(`⚠️ Pencere (<b>2^${est.log2W.toFixed(1)}</b>) 1 bloktan (<b>2^${blkBits.toFixed(1)}</b>) büyük — bit daraltma (🎯) önerilir.`);
+            }
+            if (!isAutoFin) {
+                warns.push('⏱️ Sabit zamanlayıcı aktif: blok tamamlanmadan zıplar. Tam tarama için sol panelden birimi <b>Oto</b> yapın.');
+            }
+            if (warns.length > 0) {
+                warnEl.innerHTML = warns.join('<br>');
+                warnEl.style.display = 'block';
+            } else {
+                warnEl.style.display = 'none';
+            }
         }
 
         const metaEl = document.getElementById('bayesWindowMeta');
